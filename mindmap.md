@@ -207,6 +207,7 @@
 - Catatan: aturan dicari dari banyak kombinasi -> angka cenderung optimis; ranking live dari koin ber-data 4h (bisa lebih sempit dari riset 209 koin); prioritas bila 1 koin lolos >1 strategi: surge, bear, calm
 - Kode: konstanta TG_*, tg_features/tg_rule_checks/tg_rank_universe/thread_tg_scan/run_thread_tg, cabang sizing flat, peta nama/dashboard/Kandidat Terdekat/Strategy Control/Performance. Uji: py_compile OK (Mas Budi); tes simulasi belum
 - Status: deploy 29/11 (commit 92d0505)
+- Tambahan 29/11 (c546637, Mas Budi: "jadikan saja keduanya Haiku"): AI_DECISION_MODEL Sonnet 5 -> Haiku 4.5 (sama dgn AI_DECISION_MODEL_BABAK1); hampir semua keputusan sudah Haiku, jadi efek biaya kecil
 ### hammer-capitulation (f2003d8, 28/11, Mas Budi: "BOLEH") -- STRATEGI BARU Hammer-Kapitulasi-4h (key hammer_cap_4h), uang asli $6, maks 3 deal
 - Sinyal tiap candle 4h tutup (+2 menit), tanpa gerbang BTC: candle hijau, sumbu bawah > 1,5x badan, volume > 3x rata-rata 20 candle, RSI14 < 36, ATR < 9%, volume 24 jam >= $2 juta; BTCUSDT, koin pembungkus/stablecoin/EUR, bStocks dikecualikan
 - Exit B: stop tier x1.0, trailing aktif di 2x ambang tier, tahan maks 6 candle 4h (24 jam); tanpa add fund, tanpa AI, BB-Upper arm-early OFF
