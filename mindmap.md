@@ -199,14 +199,14 @@
 - Notif Telegram "sudah normal kembali" tetap dari _anthropic_ai_call (tidak ada notif baru); biaya ~sepersekian sen/panggilan
 - Uji: simulasi gagal/berhasil/sudah-OK -> down/ok/skip, py_compile OK
 - Status: deploy 29/11 (commit e4b0ad1)
-### top-gainer-strategies (HASH, 29/11, Mas Budi: "DIPERBOLEHKAN ... DISERTAKAN SAJA") -- 3 STRATEGI BARU uang asli $6, maks 3 deal per strategi, tanpa add fund, tanpa AI
+### top-gainer-strategies (92d0505, 29/11, Mas Budi: "DIPERBOLEHKAN ... DISERTAKAN SAJA") -- 3 STRATEGI BARU uang asli $6, maks 3 deal per strategi, tanpa add fund, tanpa AI
 - Kejadian: tiap candle 4h tutup (+2 menit), koin masuk top-10 kenaikan 24 jam (6 candle 4h, universe koin non-excluded dgn volume 24j >= $2 juta) DAN naik >= 5%; thread T-TG (uji tanpa order saat restart). Buy-semua-top-gainer = -0,4..-0,6%/deal, jadi disaring 3 cara
 - tg_calm_4h TG-CalmOverbought-4h: RSI14 >= 78, volume < 2,2x, sumbu atas >= 21% range; exit A (stop x1,1, trailing 4x, tahan 15 candle). 1 menit: 439 deal +1,37%, WR 55%, latih +1,87 / uji +0,72, 5/5 tahun
 - tg_bear_4h TG-BearQuiet-4h: BTC ST1D turun, harga >= 15% di atas EMA20, volume < 1,66x, candle naik >= 0,59%; exit B (stop x1,0, trailing 2x, tahan 6 candle). 184 deal +1,21%, WR 68%, latih +0,98 / uji +1,62, 5/5 tahun
 - tg_surge_4h TG-BTCSurge-4h: BTC ST1D naik, BTC 7 hari >= +10%, ATR < 3,2%; exit A. 347 deal +2,04%, WR 63%, latih +2,47 / uji +1,43, 4/5 tahun (2022 -3,6%); hanya menyala setelah BTC melonjak
 - Catatan: aturan dicari dari banyak kombinasi -> angka cenderung optimis; ranking live dari koin ber-data 4h (bisa lebih sempit dari riset 209 koin); prioritas bila 1 koin lolos >1 strategi: surge, bear, calm
 - Kode: konstanta TG_*, tg_features/tg_rule_checks/tg_rank_universe/thread_tg_scan/run_thread_tg, cabang sizing flat, peta nama/dashboard/Kandidat Terdekat/Strategy Control/Performance. Uji: py_compile OK (Mas Budi); tes simulasi belum
-- Status: deploy 29/11 (commit HASH)
+- Status: deploy 29/11 (commit 92d0505)
 ### hammer-capitulation (f2003d8, 28/11, Mas Budi: "BOLEH") -- STRATEGI BARU Hammer-Kapitulasi-4h (key hammer_cap_4h), uang asli $6, maks 3 deal
 - Sinyal tiap candle 4h tutup (+2 menit), tanpa gerbang BTC: candle hijau, sumbu bawah > 1,5x badan, volume > 3x rata-rata 20 candle, RSI14 < 36, ATR < 9%, volume 24 jam >= $2 juta; BTCUSDT, koin pembungkus/stablecoin/EUR, bStocks dikecualikan
 - Exit B: stop tier x1.0, trailing aktif di 2x ambang tier, tahan maks 6 candle 4h (24 jam); tanpa add fund, tanpa AI, BB-Upper arm-early OFF
