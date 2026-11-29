@@ -272,6 +272,7 @@ HARD_STOP_MULT_BY_STRATEGY = {
     # mengecil dari -12.3% ke -6.8%, WR nyaris sama (54.2% vs 54.8%).
     'bbsnap_8h': 0.6,
     'hammer_cap_4h': 1.0,   # 28/11/2026 Hammer-Kapitulasi-4h exit B: stop = tier base x1.0 (see HC_* REMARK near thread_hammer_scan)
+    'tg_calm_4h': 1.1, 'tg_surge_4h': 1.1, 'tg_bear_4h': 1.0,   # 29/11/2026 top-gainer strategies (exit A K1.1 / exit B K1.0)
 }
 # 06/10/2026 (permintaan Mas Budi): brkX2-4h, setelah posisi pernah untung >= BRKX2_4H_BE_TRIGGER_PCT,
 # batas jual dipindah ke harga beli (entry +0.1%). Setelah biaya 0.2%, hasil keluar sekitar -0.1%,
@@ -432,7 +433,8 @@ def _candle_seconds_for_strategy(strat: str) -> float:
     if strat == 'reversal':
         return REVERSAL_SECONDS_PER_CANDLE
     if strat in ('brkX2_4h', 'brkX2_crossema', 'hunting_4h', 'akum_entry_a', 'akum_entry_b', 'trend_confirm_4h',
-                 'panic_bounce_4h', 'wyckoff_spring_4h', 'hammer_cap_4h'):   # 18/11/2026: PB4H was missing, Wyckoff-Spring-4h new; 28/11/2026 Hammer-Kapitulasi-4h
+                 'panic_bounce_4h', 'wyckoff_spring_4h', 'hammer_cap_4h',
+                 'tg_calm_4h', 'tg_bear_4h', 'tg_surge_4h'):   # 18/11/2026: PB4H was missing, Wyckoff-Spring-4h new; 28/11/2026 Hammer-Kapitulasi-4h; 29/11/2026 top-gainer strategies
         return STRAT4H_SECONDS
     if strat == 'kb1d':
         return 86400   # 18/11/2026: KeltnerBreak-1D was missing (fell back to 12h)
@@ -1918,6 +1920,10 @@ STRATEGY_CONFIG_DEFAULTS = {
     "wyckoff_spring_4h": {"strategy_enabled": True, "sizing_enabled": True, "base_usd": 6, "add_usd": 0, "cooldown_enabled": True, "ai_call_open": False, "ai_call_close": False, "max_deals": 3, "close_sell_pct": 100},
     # 28/11/2026 Hammer-Kapitulasi-4h (see HC_* REMARK near thread_hammer_scan): pure rules, no AI, no add fund, flat $6, max 3.
     "hammer_cap_4h": {"strategy_enabled": True, "sizing_enabled": True, "base_usd": 6, "add_usd": 0, "cooldown_enabled": True, "ai_call_open": False, "ai_call_close": False, "max_deals": 3, "close_sell_pct": 100},
+    # 29/11/2026 top-gainer strategies (see TG_* REMARK near thread_tg_scan): pure rules, no AI, no add fund, flat $6, max 3 each.
+    "tg_calm_4h": {"strategy_enabled": True, "sizing_enabled": True, "base_usd": 6, "add_usd": 0, "cooldown_enabled": True, "ai_call_open": False, "ai_call_close": False, "max_deals": 3, "close_sell_pct": 100},
+    "tg_bear_4h": {"strategy_enabled": True, "sizing_enabled": True, "base_usd": 6, "add_usd": 0, "cooldown_enabled": True, "ai_call_open": False, "ai_call_close": False, "max_deals": 3, "close_sell_pct": 100},
+    "tg_surge_4h": {"strategy_enabled": True, "sizing_enabled": True, "base_usd": 6, "add_usd": 0, "cooldown_enabled": True, "ai_call_open": False, "ai_call_close": False, "max_deals": 3, "close_sell_pct": 100},
     "kb1d": {"strategy_enabled": True, "sizing_enabled": True, "base_usd": 6, "add_usd": 0, "cooldown_enabled": True, "ai_call_open": False, "ai_call_close": False, "max_deals": 3, "close_sell_pct": 100, "btc_gate_enabled": True},
 }
 # 26/09/2026 (permintaan Mas Budi, insiden JTO/USDT closing trailing terlalu dini): ai_call_close
@@ -10351,7 +10357,7 @@ def open_deal_with_sizing(symbol: str, score: int, strategy: str = 'brkX2',
         if size_mult and size_mult != 1.0:   # 21/11/2026 'wk-htf-size': coin >= 10% below EMA20 1D -> base x2
             target = round(target * size_mult, 2)
             log(f"[SIZING] {symbol} Wyckoff-Spring-4h lolos cek HTF 1D -> modal ${target:.2f} (x{size_mult:g}, patch wk-htf-size)")
-    elif strategy == 'hammer_cap_4h':   # 28/11/2026 Hammer-Kapitulasi-4h: flat base_usd ($6), no add-fund, no size multiplier
+    elif strategy == 'hammer_cap_4h' or strategy in TG_KEYS:   # 28/11/2026 Hammer-Kapitulasi-4h; 29/11/2026 top-gainer strategies: flat base_usd ($6), no add-fund, no size multiplier
         target  = float(_cfg_base if _cfg_base else 6.0)
         add_usd = 0
     elif strategy == 'trend_confirm_4h' and TC4H_V2_ENABLED:   # 10/11/2026 tc4h-v2: flat $8, no add-fund
@@ -11609,6 +11615,11 @@ WK_ARM_MULT_ = 5.5         # Wyckoff-Spring-4h (see WK_* REMARK near thread_wyck
 WK_MAX_HOLD_CANDLES_ = 15  # x 4h (60 h)
 HC_ARM_MULT = 2.0          # Hammer-Kapitulasi-4h exit B (28/11/2026): trailing arms at 2x the tier threshold
 HC_MAX_HOLD_CANDLES = 6    # x 4h (24 h)
+# 29/11/2026 Top-gainer strategies (see TG_* REMARK near thread_tg_scan). calm/surge = exit A (K1.1, arm 4x, hold 15 candles = 60 h), bear = exit B (K1.0, arm 2x, hold 6 candles = 24 h)
+TG_NAME_BY_KEY = {'tg_calm_4h': 'TG-CalmOverbought-4h', 'tg_bear_4h': 'TG-BearQuiet-4h', 'tg_surge_4h': 'TG-BTCSurge-4h'}
+TG_KEYS = tuple(TG_NAME_BY_KEY)
+TG_ARM_MULT_BY_STRAT = {'tg_calm_4h': 4.0, 'tg_surge_4h': 4.0, 'tg_bear_4h': 2.0}
+TG_MAX_HOLD_BY_STRAT = {'tg_calm_4h': 15, 'tg_surge_4h': 15, 'tg_bear_4h': 6}
 KB1D_MAX_HOLD_DAYS = 5
 KB12H_AKTIF_ATR_RANGE = (2.0, 4.0)
 KB12H_AKTIF_BASE_MULT = 3.0
@@ -11822,6 +11833,8 @@ def get_arm_pct(atr_pct: float, strategy: str = None) -> float:
         return base * WK_ARM_MULT_    # 18/11/2026 Wyckoff-Spring-4h
     if strategy == 'hammer_cap_4h':
         return base * HC_ARM_MULT     # 28/11/2026 Hammer-Kapitulasi-4h
+    if strategy in TG_ARM_MULT_BY_STRAT:
+        return base * TG_ARM_MULT_BY_STRAT[strategy]   # 29/11/2026 top-gainer strategies
     if strategy == 'trend_confirm_4h' and globals().get('TC4H_V2_ENABLED'):
         return base * TC4H_V2_ARM_MULT   # 10/11/2026 tc4h-v2
     return base
@@ -11890,6 +11903,8 @@ def compute_deal_urgency(sym: str, d: dict):
         hold_limit_sec = WK_MAX_HOLD_CANDLES_ * STRAT4H_SECONDS
     elif strat == 'hammer_cap_4h':
         hold_limit_sec = HC_MAX_HOLD_CANDLES * STRAT4H_SECONDS
+    elif strat in TG_MAX_HOLD_BY_STRAT:
+        hold_limit_sec = TG_MAX_HOLD_BY_STRAT[strat] * STRAT4H_SECONDS   # 29/11/2026
     else:
         hold_limit_sec = MAX_HOLD_DAYS * SECONDS_PER_CANDLE
     hours_to_timeout = max(0.0, (hold_limit_sec - (now - opened_ts)) / 3600) if opened_ts > 0 else None
@@ -12483,6 +12498,7 @@ BB_UPPER_TF_BY_STRATEGY = {
     'panic_bounce_4h': '4h',   # 14/11/2026 PantulanPanik-4h (BB arm-early OFF)
     'wyckoff_spring_4h': '4h', # 18/11/2026 Wyckoff-Spring-4h (BB arm-early OFF)
     'hammer_cap_4h': '4h',     # 28/11/2026 Hammer-Kapitulasi-4h (BB arm-early OFF)
+    'tg_calm_4h': '4h', 'tg_bear_4h': '4h', 'tg_surge_4h': '4h',   # 29/11/2026 top-gainer strategies (BB arm-early OFF)
     'kb1d': '1d',          # 09/11/2026 KeltnerBreak-1D (live ATR on the daily candle; BB arm-early is OFF for it)
 }
 
@@ -13223,7 +13239,7 @@ HB_STRAT_LABEL = {
     'brkX2_12h_closed': 'KeltnerBreak-12h', 'brkX2_4h': 'brkX2-4h', 'trend_confirm_4h': 'TrenKonfirmasi-4h',
     'reversal': 'Reversal-8h', 'brkX2_crossema': 'CrossEMA-4h', 'hunting_4h': 'Hunting-4h',
     'akum_entry_a': 'Akumulasi-4h A', 'akum_entry_b': 'Akumulasi-4h B', 'mombreak_1h': 'MomentumBreak-1h',
-    'decouple_4h': 'Decouple-4h', 'kb1d': 'KeltnerBreak-1D', 'panic_bounce_4h': 'PantulanPanik-4h', 'wyckoff_spring_4h': 'Wyckoff-Spring-4h', 'hammer_cap_4h': 'Hammer-Kapitulasi-4h', 'dipbuy_universe': 'Dip-Buy Universe',
+    'decouple_4h': 'Decouple-4h', 'kb1d': 'KeltnerBreak-1D', 'panic_bounce_4h': 'PantulanPanik-4h', 'wyckoff_spring_4h': 'Wyckoff-Spring-4h', 'hammer_cap_4h': 'Hammer-Kapitulasi-4h', 'tg_calm_4h': 'TG-CalmOverbought-4h', 'tg_bear_4h': 'TG-BearQuiet-4h', 'tg_surge_4h': 'TG-BTCSurge-4h', 'dipbuy_universe': 'Dip-Buy Universe',
     'bbsnap_4h': 'BBSnap-4h', 'bbsnap_8h': 'BBSnap-8h', 'topgainers_4h': 'Top Gainers-4h',
 }
 _hb_daily_notes_date = [None]
@@ -13625,7 +13641,10 @@ def heartbeat_general_tick():
                            (csv_progress('kb1d'), 'KeltnerBreak-1D', 'kb1d'),
                            (csv_progress('panic_bounce_4h'), 'PantulanPanik-4h', 'panic_bounce_4h'),
                            (csv_progress('wyckoff_spring_4h'), 'Wyckoff-Spring-4h', 'wyckoff_spring_4h'),
-                           (csv_progress('hammer_cap_4h'), 'Hammer-Kapitulasi-4h', 'hammer_cap_4h')):
+                           (csv_progress('hammer_cap_4h'), 'Hammer-Kapitulasi-4h', 'hammer_cap_4h'),
+                           (csv_progress('tg_calm_4h'), 'TG-CalmOverbought-4h', 'tg_calm_4h'),
+                           (csv_progress('tg_bear_4h'), 'TG-BearQuiet-4h', 'tg_bear_4h'),
+                           (csv_progress('tg_surge_4h'), 'TG-BTCSurge-4h', 'tg_surge_4h')):
         live_lines.append(f"• {label}  {_hb_detail(p['n'], p['win'], p['total_pct']) if p else _hb_detail(0, 0, 0.0)}")
         live_lines.append(_hb_speed_line(_hb_recent.get(skey)))
     msg_parts = [
@@ -13756,6 +13775,7 @@ SCAN_BLOCKERS_LIVE_KEYS = {
     "KeltnerBreak-1D", "PantulanPanik-4h",   # 14/11/2026 'nearmiss-kb1d-pb4h'
     "Wyckoff-Spring-4h",                     # 18/11/2026
     "Hammer-Kapitulasi-4h",                  # 28/11/2026
+    "TG-CalmOverbought-4h", "TG-BearQuiet-4h", "TG-BTCSurge-4h",   # 29/11/2026
 }
 
 def get_scan_blockers() -> dict:
@@ -14993,7 +15013,7 @@ def thread2_monitor():
         _bbupper_min_cushion = BB_UPPER_MIN_ARM_PROFIT_BY_STRATEGY.get(strat, 0)
         # 08/11/2026 patch 'kb12h-exit-fix': BB-Upper arm-early/tighten OFF for KeltnerBreak-12h
         # (would arm far below the new 4x threshold -- see KB12H_ARM_MULT REMARK).
-        _bbupper_touched = (strat != 'hunting_4h' and strat not in KB12H_STRATS and strat not in ('kb1d', 'panic_bounce_4h', 'wyckoff_spring_4h', 'hammer_cap_4h')
+        _bbupper_touched = (strat != 'hunting_4h' and strat not in KB12H_STRATS and strat not in ('kb1d', 'panic_bounce_4h', 'wyckoff_spring_4h', 'hammer_cap_4h') and strat not in TG_KEYS
                              and not (strat == 'trend_confirm_4h' and TC4H_V2_ENABLED)
                              and live_bb_upper is not None and peak >= live_bb_upper
                              and prof_peak >= _bbupper_min_cushion)
@@ -15630,6 +15650,9 @@ def thread2_monitor():
         elif strat == 'hammer_cap_4h':
             hold_limit_sec = HC_MAX_HOLD_CANDLES * STRAT4H_SECONDS
             hold_label = f"batas {HC_MAX_HOLD_CANDLES} candle 4h (Hammer-Kapitulasi-4h)"
+        elif strat in TG_MAX_HOLD_BY_STRAT:
+            hold_limit_sec = TG_MAX_HOLD_BY_STRAT[strat] * STRAT4H_SECONDS
+            hold_label = f"batas {TG_MAX_HOLD_BY_STRAT[strat]} candle 4h ({TG_NAME_BY_KEY[strat]})"   # 29/11/2026
         elif strat in KB12H_STRATS:
             # 08/11/2026 patch 'kb12h-aplus': 10 x 12h (120h) instead of MAX_HOLD_DAYS (5)
             hold_limit_sec = KB12H_MAX_HOLD_CANDLES * SECONDS_PER_CANDLE
@@ -15676,6 +15699,7 @@ def thread2_monitor():
                 else PB4H_MAX_HOLD_CANDLES if d.get('strategy') == 'panic_bounce_4h'
                 else WK_MAX_HOLD_CANDLES_ if d.get('strategy') == 'wyckoff_spring_4h'
                 else HC_MAX_HOLD_CANDLES if d.get('strategy') == 'hammer_cap_4h'
+                else TG_MAX_HOLD_BY_STRAT[d.get('strategy')] if d.get('strategy') in TG_MAX_HOLD_BY_STRAT
                 else MAX_HOLD_DAYS
             )
             hold_candle_now = int(elapsed_sec / candle_sec)
@@ -15808,7 +15832,7 @@ def thread2_monitor():
                 'brkX2_crossema': 'CrossEMA-4h', 'hunting_4h': 'Hunting-4h',
                 'akum_entry_a': 'Akumulasi-4h Entry A', 'akum_entry_b': 'Akumulasi-4h Entry B',
                 'trend_confirm_4h': 'TrenKonfirmasi-4h', 'mombreak_1h': 'MomentumBreak-1h',
-                'decouple_4h': 'Decouple-4h', 'kb1d': 'KeltnerBreak-1D', 'panic_bounce_4h': 'PantulanPanik-4h', 'wyckoff_spring_4h': 'Wyckoff-Spring-4h', 'hammer_cap_4h': 'Hammer-Kapitulasi-4h',
+                'decouple_4h': 'Decouple-4h', 'kb1d': 'KeltnerBreak-1D', 'panic_bounce_4h': 'PantulanPanik-4h', 'wyckoff_spring_4h': 'Wyckoff-Spring-4h', 'hammer_cap_4h': 'Hammer-Kapitulasi-4h', 'tg_calm_4h': 'TG-CalmOverbought-4h', 'tg_bear_4h': 'TG-BearQuiet-4h', 'tg_surge_4h': 'TG-BTCSurge-4h',
                 'rvolbreak_1h': 'RVOLBreak-1h', 'dipbuy_universe': 'Dip-Buy Universe',
                 'bbsnap_4h': 'BBSnap-4h', 'bbsnap_8h': 'BBSnap-8h', 'topgainers_4h': 'Top Gainers-4h',
             }
@@ -19086,6 +19110,7 @@ _dashboard_state = {
         "PantulanPanik-4h": [],    # 14/11/2026 'nearmiss-kb1d-pb4h'
         "Wyckoff-Spring-4h": [],   # 18/11/2026
         "Hammer-Kapitulasi-4h": [],   # 28/11/2026
+        "TG-CalmOverbought-4h": [], "TG-BearQuiet-4h": [], "TG-BTCSurge-4h": [],   # 29/11/2026
         "Decouple-4h": [],
         "Dip-Buy Universe": [],
         "MomentumBreak-1h": [],
@@ -20319,7 +20344,7 @@ def get_deal_override(sym: str, key: str, default: bool = True) -> bool:
     return load_deal_overrides().get(sym, {}).get(key, default)
 
 # ── Inline JS untuk dashboard (ASCII-only, served via /dash.js) ──────────────
-_DASH_JS = 'var _refreshTimer=null;\nvar _curStrat=\'KeltnerBreak-12h\';\n// 16/10/2026 (permintaan Mas Budi): auto-refresh 30 detik (reload seluruh halaman) DIHAPUS --\n// diganti tombol Refresh manual per-bagian (lihat refreshFragment() di bawah + refreshPerfChart/\n// loadStrategyConfig/loadAutoSellConfig yg sudah ada). startRefresh() sengaja dibiarkan ada TAPI\n// no-op (bukan dihapus total) krn pauseRefresh()/resumeRefresh() masih dipanggil di banyak tempat\n// lain (edit/close/addfund/scan dkk) sbg guard sebelum-sesudah AJAX -- dengan _refreshTimer selalu\n// null, keduanya otomatis jadi no-op aman, tidak perlu ubah satu-satu titik panggilnya.\nfunction startRefresh(){}\nfunction stopRefresh(){if(_refreshTimer){clearInterval(_refreshTimer);_refreshTimer=null;}}\nfunction isPauseChecked(){return false;}\nvar _activeDealsAutoRefreshPaused=false;\nfunction pauseRefresh(){stopRefresh();_activeDealsAutoRefreshPaused=true;}\nfunction resumeRefresh(){_activeDealsAutoRefreshPaused=false;}\nfunction onPauseRefreshToggle(checked){}\nfunction togglePauseRefresh(checked){}\n// 03/11/2026 (permintaan Mas Budi): Active Deals auto-refresh TERBATAS -- beda dari full-page\n// 30-detik yg DIHAPUS 16/10/2026 (permintaan dia jg) krn ganggu -- ini cuma fragment tabel\n// Active Deals (reuse refreshFragment(), AJAX innerHTML, BUKAN reload halaman), interval 3\n// menit (dipilih Mas Budi sendiri, lebih longgar dari 30/60s yg saya tawarkan -- masih hati-\n// hati soal beban Binance, lihat REMARK \'polling dashboard jadi sumber TERBESAR 429\' dekat\n// PIVOT_RESISTANCE_CACHE_TTL_SEC). Skip siklus kalau _activeDealsAutoRefreshPaused true --\n// guard yg SAMA dipakai editEntry/rowAddFund/rowCloseDeal/dkk (pauseRefresh/resumeRefresh di\n// sekeliling AJAX masing2), jadi otomatis ikut lindungi timer ini juga tanpa ubah titik lain.\nsetInterval(function(){\n  if(_activeDealsAutoRefreshPaused)return;\n  if(!document.getElementById(\'active-deals-content\'))return;\n  refreshFragment(\'/fragment/active_deals\',\'active-deals-content\');\n}, 180000);\nfunction refreshFragment(url,domId){\n  var el=document.getElementById(domId);\n  if(!el)return;\n  var old=el.style.opacity;el.style.opacity=\'0.5\';\n  fetch(url).then(function(r){return r.text();}).then(function(html){\n    el.innerHTML=html;el.style.opacity=old||\'1\';\n  }).catch(function(e){el.style.opacity=old||\'1\';alert(\'Gagal refresh: \'+e);});\n}\n\nfunction refreshDealRow(sym){\n  var row=document.getElementById(\'row-\'+sym);\n  if(!row)return;\n  var btn=document.getElementById(\'rrbtn-\'+sym);\n  var oldText=btn?btn.textContent:null;\n  if(btn){btn.disabled=true;btn.textContent=\'...\';}\n  row.style.opacity=\'0.5\';\n  fetch(\'/fragment/active_deal_row?sym=\'+encodeURIComponent(sym)).then(function(r){return r.text();}).then(function(html){\n    var tmp=document.createElement(\'tbody\');\n    tmp.innerHTML=html;\n    var newRow=tmp.querySelector(\'tr\');\n    if(newRow){row.replaceWith(newRow);}else{row.style.opacity=\'1\';}\n  }).catch(function(e){\n    row.style.opacity=\'1\';\n    if(btn){btn.disabled=false;btn.textContent=oldText;}\n    alert(\'Gagal refresh deal: \'+e);\n  });\n}\n\n// Definisi secondary per strategi\nvar STRAT_SECONDARY={\n  \'KeltnerBreak-12h\':[],  // 25/10/2026 (patch \'manual-scan-keltner-sync\'): formula LAMA (7 checkbox) diganti 1 syarat tunggal (breakout Keltner) sejak 03/10/2026, tool ini kelewat -- sekarang kosong (sama pola \'MomentumBreak-1h\'), lihat primary-status\n  \'brkX2-4h\':[\n    {key:\'vol\',label:\'Vol>=0.25xMA\'},{key:\'rsi\',label:\'RSI<60\'},{key:\'stoch\',label:\'Stoch%K<80\'},\n    {key:\'htf\',label:\'12h candle bullish\'},{key:\'perf\',label:\'Perf>=0.5\'}\n  ]\n};\n\nfunction onStratSelect(strat){\n  _curStrat=strat;\n  // Update dropdown kandidat\n  var opts=document.querySelectorAll(\'.nm-opt\');\n  var count=0;\n  opts.forEach(function(o){\n    var show=o.getAttribute(\'data-strat\')===strat;\n    o.style.display=show?\'\':\'none\';\n    if(show)count++;\n  });\n  document.getElementById(\'nm-count\').textContent=\'(\'+count+\' kandidat dari scan terakhir)\';\n  // Reset pair select\n  var sel=document.getElementById(\'pair-select\');if(sel)sel.value=\'\';\n  // Reset panel\n  var panel=document.getElementById(\'pair-detail\');if(panel)panel.style.display=\'none\';\n  // Update secondary grid\n  renderSecondaryGrid(strat);\n  // Reset primary status\n  var ps=document.getElementById(\'primary-status\');\n  if(ps)ps.innerHTML=\'<span style="color:var(--muted)">-- pilih pair untuk lihat nilai aktual --</span>\';\n}\n\nfunction renderSecondaryGrid(strat){\n  var grid=document.getElementById(\'secondary-grid\');\n  if(!grid)return;\n  var defs=STRAT_SECONDARY[strat]||[];\n  grid.innerHTML=defs.map(function(d){\n    return \'<div class="sec-item" data-key="\'+d.key+\'"><label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:11px"><input type="checkbox" class="sec-cb" data-key="\'+d.key+\'" checked style="cursor:pointer"><span class="sec-label">\'+d.label+\'</span><span class="sec-actual" style="color:var(--muted)">--</span><span class="sec-status">--</span></label></div>\';\n  }).join(\'\');\n  // Re-attach event listeners\n  grid.querySelectorAll(\'.sec-cb\').forEach(function(cb){\n    cb.addEventListener(\'change\',function(){\n      fetch(\'/manual_filter\',{method:\'POST\',headers:{\'Content-Type\':\'application/x-www-form-urlencoded\'},body:\'key=\'+this.dataset.key+\'&value=\'+this.checked});\n    });\n  });\n}\n\ndocument.addEventListener(\'DOMContentLoaded\',function(){\n  startRefresh();\n  onStratSelect(\'KeltnerBreak-12h\');\n  restoreActiveDealsSort();\n  loadBtcGateStatus();\n});\n\nfunction miniCandlesSvg(candles){\n  var w=54,h=20;\n  if(!candles||!candles.length)return \'\';\n  var lo=Math.min.apply(null,candles.map(function(c){return c.l;}));\n  var hi=Math.max.apply(null,candles.map(function(c){return c.h;}));\n  if(hi<=lo)hi=lo+1e-9;\n  var n=candles.length,cw=w/n;\n  function y(v){return h-(v-lo)/(hi-lo)*h;}\n  var bars=candles.map(function(c,i){\n    var x=i*cw+cw/2,up=c.c>=c.o,color=up?\'var(--green)\':\'var(--red)\';\n    var yTop=y(Math.max(c.o,c.c)),yBot=y(Math.min(c.o,c.c));\n    if(yBot-yTop<1)yBot=yTop+1;\n    var bw=Math.max(2,cw*0.6);\n    return \'<line x1="\'+x+\'" y1="\'+y(c.h)+\'" x2="\'+x+\'" y2="\'+y(c.l)+\'" stroke="\'+color+\'" stroke-width="1"/><rect x="\'+(x-bw/2)+\'" y="\'+yTop+\'" width="\'+bw+\'" height="\'+(yBot-yTop)+\'" fill="\'+color+\'"/>\';\n  }).join(\'\');\n  return \'<svg width="\'+w+\'" height="\'+h+\'" style="vertical-align:middle">\'+bars+\'</svg>\';\n}\n\nvar BTC_GATE_STATUS_ORDER=[\'brkX2\',\'brkX2_12h_closed\',\'brkX2_4h\',\'decouple_4h\',\'dipbuy_universe\',\'mombreak_1h\',\'trend_confirm_4h\',\'kb1d\',\'panic_bounce_4h\',\'wyckoff_spring_4h\',\'hammer_cap_4h\'];\nfunction loadBtcGateStatus(){\n  var el=document.getElementById(\'btc-gate-status-badges\');\n  if(!el)return;\n  fetch(\'/api/btc_gate_status\').then(function(r){return r.json();}).then(function(d){\n    var html=BTC_GATE_STATUS_ORDER.filter(function(k){return d[k];}).map(function(k){\n      var s=d[k];\n      var color=s.status===\'ok\'?\'var(--green)\':(s.status===\'blocked\'?\'var(--red)\':\'var(--green)\');\n      var text=s.status===\'ok\'?\'LOLOS\':(s.status===\'blocked\'?\'TERBLOKIR\':\'TIDAK DIBERLAKUKAN\');\n      var tip=(s.syarat||\'\').replace(/"/g,\'&quot;\');\n      var detailLine=s.live_detail?(\'<div style="font-size:9px;color:var(--muted);margin-top:1px">\'+s.live_detail+\'</div>\'):\'\';\n      var chartsLine=\'\';\n      if(s.candles){\n        chartsLine=\'<div style="display:flex;gap:10px;align-items:center;margin-top:2px">\'+Object.keys(s.candles).map(function(tfKey){\n          return \'<span style="font-size:8px;color:var(--muted);display:inline-flex;align-items:center;gap:2px">\'+tfKey+\' \'+miniCandlesSvg(s.candles[tfKey])+\'</span>\';\n        }).join(\'\')+\'</div>\';\n      }\n      return \'<span style="margin-right:14px;white-space:nowrap;display:inline-block;vertical-align:top" title="\'+tip+\'"><b>\'+s.label+\':</b> <span style="color:\'+color+\'">\'+text+\'</span>\'+detailLine+chartsLine+\'</span>\';\n    }).join(\'\');\n    el.innerHTML=html;\n  }).catch(function(e){el.textContent=\'Error: \'+e;});\n}\n\nfunction onPairSelect(sym){\n  var panel=document.getElementById(\'pair-detail\');\n  if(!sym){panel.style.display=\'none\';return;}\n  panel.style.display=\'block\';\n  panel.innerHTML=\'Mengambil data \'+sym.replace(\'USDT\',\'/USDT\')+\'...\';\n  pauseRefresh();\n  fetch(\'/api/strategy_detail?sym=\'+encodeURIComponent(sym)+\'&strat=\'+encodeURIComponent(_curStrat))\n    .then(function(r){return r.json();})\n    .then(function(d){\n      resumeRefresh();\n      if(d.error){panel.innerHTML=\'Error: \'+d.error;return;}\n      // Update primary\n      var ps=document.getElementById(\'primary-status\');\n      ps.innerHTML=d.primary.map(function(p){return badge(p.ok,p.label+\' (\'+p.actual+\')\');}).join(\' \');\n      // Update secondary\n      d.secondary.forEach(function(s){updateSec(s.key,s.actual,s.ok);});\n      // Panel ringkasan\n      var allP=d.primary_ok;\n      panel.innerHTML=\'<b style="color:\'+(allP?\'var(--green)\':\'var(--red)\')+\'">\'+sym.replace(\'USDT\',\'/USDT\')+\'</b> | \'+\n        d.primary.map(function(p){return (p.ok?\'<span style="color:var(--green)">\':\'<span style="color:var(--red)">\') + p.label+\': \'+p.actual+\'</span>\';}).join(\' | \')+\n        \' | \'+(allP?\'<span style="color:var(--green)">Primary OK</span>\':\'<span style="color:var(--red)">Primary GAGAL</span>\');\n    })\n    .catch(function(e){resumeRefresh();panel.innerHTML=\'Error: \'+e;});\n}\n\nfunction updateSec(key,actual,ok){\n  document.querySelectorAll(\'.sec-item[data-key="\'+key+\'"]\').forEach(function(item){\n    var a=item.querySelector(\'.sec-actual\'),s=item.querySelector(\'.sec-status\');\n    if(a)a.textContent=\'(skrg \'+actual+\')\';\n    if(s)s.innerHTML=ok?\'<span style="color:var(--green)">OK</span>\':\'<span style="color:var(--red)">X</span>\';\n  });\n}\n\nfunction doManualScan(){\n  var btn=document.getElementById(\'btn-scan\'),st=document.getElementById(\'scan-status\');\n  btn.disabled=true;btn.textContent=\'Scanning...\';\n  st.textContent=\'Sedang scan semua pair... (30-60 detik)\';\n  pauseRefresh();\n  fetch(\'/manual_scan\',{method:\'POST\'}).then(function(r){return r.json();}).then(function(data){\n    btn.disabled=false;btn.textContent=\'Scan Sekarang\';\n    st.textContent=\'Selesai \'+data.ts+\' -- \'+data.pairs.length+\' pair dievaluasi\';\n    renderResults(data.pairs);resumeRefresh();\n  }).catch(function(e){btn.disabled=false;btn.textContent=\'Scan Sekarang\';st.textContent=\'Error: \'+e;resumeRefresh();});\n}\n\nfunction promptOpenLong(){\n  var sel=document.getElementById(\'pair-select\');\n  var sym=sel?sel.value:\'\';\n  if(!sym){alert(\'Pilih pair dari dropdown dulu.\');return;}\n  var ss=document.getElementById(\'strat-select\');var strat=ss?ss.value:\'KeltnerBreak-12h\';\n  if(!confirm(\'Open Long [\'+strat+\']: \'+sym.replace(\'USDT\',\'/USDT\')+\'?\'))return;\n  execOpenLong(sym,strat);\n}\n\nfunction execOpenLong(sym,strat){\n  var fd=new FormData();fd.append(\'sym\',sym);fd.append(\'strat\',strat||\"KeltnerBreak-12h\");\n  var st=document.getElementById(\'scan-status\');\n  if(st)st.textContent=\'Membuka deal \'+sym+\'...\';\n  pauseRefresh();\n  fetch(\'/manual_open\',{method:\'POST\',body:fd}).then(function(r){return r.json();}).then(function(data){\n    resumeRefresh();\n    var msg=data.ok?(\'BERHASIL: \'+sym+\' Score=\'+data.score+\' Target=$\'+data.target_usd):(\'GAGAL: \'+data.error);\n    if(st)st.textContent=msg;alert(msg);\n  }).catch(function(e){resumeRefresh();alert(\'Error: \'+e);});\n}\n\nfunction renderResults(pairs){\n  var el=document.getElementById(\'scan-results\');\n  var sample=pairs.find(function(p){return p.primary_ok;})||pairs[0];\n  if(sample){\n    document.getElementById(\'primary-status\').innerHTML=\n      sample.secondaries?sample.secondaries.map(function(s){return badge(s.ok,s.key+\':\'+s.actual);}).join(\' \'):\'\';\n    if(sample.secondaries)sample.secondaries.forEach(function(s){updateSec(s.key,s.actual,s.ok);});\n  }\n  var cands=pairs.filter(function(p){return p.primary_ok;}).slice(0,20);\n  if(cands.length===0){el.innerHTML=\'<div class="empty">Tidak ada pair lolos syarat primary.</div>\';return;}\n  var rows=cands.map(function(p){\n    var sb=p.secondaries.map(function(s){return \'<span style="color:\'+(s.ok?\'var(--green)\':\'var(--red)\')+\';font-size:10px">\'+s.key+\':\'+s.actual+\'</span>\';}).join(\' \');\n    var ab=p.all_ok?\'<span style="color:var(--green);font-weight:600">LOLOS</span>\':\'<span style="color:var(--yellow)">primary OK</span>\';\n    var ob=\'<button onclick="execOpenLong(this.dataset.sym)" data-sym="\'+p.sym+\'" style="background:\'+(p.all_ok?\'var(--green)\':\'var(--yellow)\')+\';color:#000;border:none;border-radius:3px;padding:3px 8px;font-size:10px;cursor:pointer">\'+(p.all_ok?\'Open Sekarang\':\'Open & Bypass\')+\'</button>\';\n    return \'<tr><td class="sym">\'+p.sym.replace(\'USDT\',\'/USDT\')+\'</td><td>\'+ab+\'</td><td style="font-size:10px">\'+sb+\'</td><td>\'+ob+\'</td></tr>\';\n  }).join(\'\');\n  el.innerHTML=\'<table><thead><tr><th>Pair</th><th>isArmed</th><th>Secondary</th><th>Aksi</th></tr></thead><tbody>\'+rows+\'</tbody></table>\';\n}\n\nfunction badge(ok,label){return \'<span style="color:\'+(ok?\'var(--green)\':\'var(--red)\')+\';font-size:11px">[\'+(ok?\'OK\':\'X\')+\'] \'+label+\'</span>\';}\nfunction fmt(v){\n  if(v===undefined||v===null)return \'?\';\n  if(v>=1000)return v.toFixed(0);\n  if(v>=1)return v.toFixed(4);\n  if(v>=0.01)return v.toFixed(6);\n  if(v>=0.0001)return v.toFixed(8);\n  // harga sangat kecil seperti SHIB: pakai fixed decimal\n  var s=v.toFixed(10);\n  // hapus trailing zeros berlebihan tapi sisakan min 2 significant digits\n  return parseFloat(s).toPrecision(4);\n}\nfunction doOpenLong(sym){execOpenLong(sym);}\n\nfunction _setCookie(k,v){document.cookie=k+\'=\'+v+\';path=/;max-age=2592000\';}\n\nfunction _getCookie(k){var m=document.cookie.match(\'(^|;) ?\'+k+\'=([^;]*)(;|$)\');return m?m[2]:null;}\n\nfunction toggleCard(header){var card=header.parentElement;var name=\'c_\'+(card.querySelector(\'h2\').textContent.trim().replace(/[^a-zA-Z0-9]/g,\'_\').substring(0,20));card.classList.toggle(\'collapsed\');var collapsed=card.classList.contains(\'collapsed\');_setCookie(name,collapsed?\'1\':\'0\');}\n\nfunction restoreCards(){document.querySelectorAll(\'.card\').forEach(function(card){var h=card.querySelector(\'h2\');if(!h)return;var name=\'c_\'+(h.textContent.trim().replace(/[^a-zA-Z0-9]/g,\'_\').substring(0,20));if(_getCookie(name)===\'1\')card.classList.add(\'collapsed\');});}\n\nfunction editEntry(sym,curVal){\n  var v=prompt(\'Edit entry price untuk \'+sym.replace(\'USDT\',\'/USDT\')+\':\\n(harga aktual dari 3Commas)\',curVal);\n  if(v===null)return;\n  v=parseFloat(v);\n  if(isNaN(v)||v<=0){alert(\'Nilai tidak valid\');return;}\n  if(!confirm(\'Set entry \'+sym.replace(\'USDT\',\'/USDT\')+\' = \'+v+\'?\'))return;\n  var fd=new FormData();fd.append(\'sym\',sym);fd.append(\'field\',\'entry_price\');fd.append(\'value\',v);\n  pauseRefresh();\n  fetch(\'/edit_deal\',{method:\'POST\',body:fd})\n    .then(function(r){return r.json();})\n    .then(function(data){\n      resumeRefresh();\n      if(data.ok){\n        var el=document.getElementById(\'ep-\'+sym);\n        if(el)el.textContent=v;\n        alert(\'Entry \'+sym.replace(\'USDT\',\'/USDT\')+\' diupdate ke \'+v);\n      } else {\n        alert(\'Gagal: \'+data.error);\n      }\n    })\n    .catch(function(e){resumeRefresh();alert(\'Error: \'+e);});\n}\n\nfunction confirmCancelDeal(form, sym) {\n  var input = form.querySelector(\'input[name="pct"]\');\n  var pct = (input && input.value) ? parseFloat(input.value) : 100;\n  if (isNaN(pct) || pct <= 0 || pct > 100) { alert(\'Persentase cancel harus 1-100.\'); return false; }\n  var pair = sym.replace(\'USDT\',\'/USDT\');\n  var msg = pct >= 100\n    ? (\'Cancel deal \' + pair + \' SELURUHNYA?\\n\\nBot berhenti kelola pair ini (auto add fund/TP/close berhenti). Koin yang sudah dibeli TETAP di wallet, TIDAK dijual.\')\n    : (\'Cancel \' + pct + \'% dari deal \' + pair + \'?\\n\\nSisa \' + (100 - pct) + \'% TETAP jadi deal aktif (TP/trailing/close jalan normal). Bagian yang di-cancel berhenti dikelola bot, koin TETAP di wallet, TIDAK dijual.\');\n  return confirm(msg);\n}\n\nfunction rowCloseDeal(sym){\n  if(!confirm(\'CLOSE DEAL \'+sym.replace(\'USDT\',\'/USDT\')+\'?\\n\\nIni akan jual posisi ini sekarang juga di Binance.\'))return;\n  pauseRefresh();\n  var fd=new FormData();fd.append(\'sym\',sym);\n  fetch(\'/manual_close\',{method:\'POST\',body:fd})\n    .then(function(r){return r.json();})\n    .then(function(data){\n      resumeRefresh();\n      if(data.ok){\n        alert(\'Close \'+sym.replace(\'USDT\',\'/USDT\')+\' BERHASIL! Price=\'+data.price+\' Profit=\'+data.profit_pct+\'%\');\n        setTimeout(function(){window.location.reload();},1500);\n      } else {\n        alert(\'Close GAGAL: \'+data.error);\n      }\n    })\n    .catch(function(e){resumeRefresh();alert(\'Error: \'+e);});\n}\n\nfunction rowAddFund(sym){\n  var amtEl=document.getElementById(\'addfund-amt-\'+sym);\n  var amount=amtEl?amtEl.value.trim():\'\';\n  if(!confirm(\'ADD FUND untuk \'+sym.replace(\'USDT\',\'/USDT\')+\'?\\n\\nNominal: \'+(amount||\'otomatis sesuai sizing saat open\')+\'\\nAverage price akan diupdate otomatis.\'))return;\n  pauseRefresh();\n  var fd=new FormData();fd.append(\'sym\',sym);if(amount)fd.append(\'amount\',amount);\n  fetch(\'/manual_addfund\',{method:\'POST\',body:fd})\n    .then(function(r){return r.json();})\n    .then(function(data){\n      resumeRefresh();\n      if(data.ok){\n        alert(\'Add Fund \'+sym.replace(\'USDT\',\'/USDT\')+\' BERHASIL! +$\'+data.add_usd+\' @ \'+data.price+\' | Avg=\'+data.avg_price);\n        setTimeout(function(){window.location.reload();},1500);\n      } else {\n        alert(\'Add Fund \'+sym.replace(\'USDT\',\'/USDT\')+\' GAGAL: \'+data.error);\n      }\n    })\n    .catch(function(e){resumeRefresh();alert(\'Error: \'+e);});\n}\n\n\nfunction openAddFundAssetModal(){\n  var modal=document.getElementById(\'addfundasset-modal\');\n  var body=document.getElementById(\'addfundasset-modal-body\');\n  if(!modal||!body)return;\n  modal.style.display=\'flex\';\n  body.innerHTML=\'Memuat...\';\n  pauseRefresh();\n  var targets=[];\n  document.querySelectorAll(\'#active-deals-body tr\').forEach(function(tr){\n    var symTd=tr.querySelector(\'td.sym\');\n    if(!symTd)return;\n    var sym=symTd.textContent.replace(\'/USDT\',\'USDT\').trim();\n    var tds=tr.querySelectorAll(\'td\');\n    var strat=tds[1]?tds[1].textContent.trim():\'\';\n    targets.push({sym:sym, label:symTd.textContent.trim()+\' (\'+strat+\')\'});\n  });\n  fetch(\'/api/addfund_source_assets\').then(function(r){return r.json();}).then(function(d){\n    if(!d.ok){body.innerHTML=\'<div style="color:var(--red)">Error: \'+(d.error||\'gagal memuat aset\')+\'</div>\';return;}\n    if(targets.length===0){body.innerHTML=\'<div style="color:var(--red)">Tidak ada Active Deal untuk ditambah fund.</div>\';return;}\n    if(d.assets.length===0){body.innerHTML=\'<div style="color:var(--red)">Tidak ada aset nganggur senilai >= $5 yang bisa dijual (semua aset di wallet sudah jadi Active Deal, atau nilainya di bawah $5).</div>\';return;}\n    var targetOpts=targets.map(function(t){return \'<option value="\'+t.sym+\'">\'+t.label+\'</option>\';}).join(\'\');\n    var sourceOpts=d.assets.map(function(a){return \'<option value="\'+a.asset+\'" data-free="\'+a.free+\'" data-value="\'+a.value_usdt+\'">\'+a.asset+\' (\'+a.free+\', \\u2248$\'+a.value_usdt.toFixed(2)+\')</option>\';}).join(\'\');\n    body.innerHTML=\n      \'<label style="display:block;margin-bottom:8px">Add fund ke deal:<br>\'+\n      \'<select id="afa-target" style="width:100%;background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:4px;padding:5px;margin-top:3px;font-family:var(--font)">\'+targetOpts+\'</select></label>\'+\n      \'<label style="display:block;margin-bottom:8px">Sumber aset (dijual buat dapat USDT):<br>\'+\n      \'<select id="afa-source" onchange="updateAddFundAssetEstimate()" style="width:100%;background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:4px;padding:5px;margin-top:3px;font-family:var(--font)">\'+sourceOpts+\'</select></label>\'+\n      \'<label style="display:block;margin-bottom:10px">Jual berapa % dari saldo (default 100%):<br>\'+\n      \'<input type="number" id="afa-pct" min="1" max="100" value="100" oninput="updateAddFundAssetEstimate()" style="width:100%;background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:4px;padding:5px;margin-top:3px;font-family:var(--font)"></label>\'+\n      \'<div style="margin:4px 0 10px;padding:8px;border:1px solid var(--border);border-radius:6px">\'+\n      \'<div style="font-weight:600;color:var(--text);margin-bottom:6px">SYARAT (opsional)</div>\'+\n      \'<label style="display:block;margin-bottom:4px;cursor:pointer"><input type="checkbox" class="afa-cond" value="macd_hist_4h_turn"> MACD Histogram (4h) merah -&gt; merah muda, atau merah muda -&gt; hijau</label>\'+\n      \'<label style="display:block;margin-bottom:6px;cursor:pointer"><input type="checkbox" class="afa-cond" value="stoch_4h_k_above_d"> Stoch (4h) %K &gt; %D</label>\'+\n      \'<div style="font-size:10px;color:var(--muted)">Kalau ada yang dicentang: TIDAK langsung jalan. Bot cek tiap akhir 30 menit; eksekusi setelah SEMUA syarat benar 5x berturut-turut (hitungan ulang dari 0 tiap candle 4h baru). Batal sendiri kalau deal tutup, aset habis, atau lewat 7 hari.</div>\'+\n      \'</div>\'+\n      \'<div id="afa-estimate" style="margin-bottom:12px;color:var(--accent)"></div>\'+\n      \'<button type="button" onclick="submitAddFundFromAsset()" style="background:#7c5cff;color:#fff;border:none;border-radius:4px;padding:6px 14px;font-size:11px;cursor:pointer;font-weight:600;font-family:var(--font)">Eksekusi</button>\'+\n      \'<div id="afa-cond-list" style="margin-top:12px"></div>\';\n    updateAddFundAssetEstimate();\n    loadAddFundCondList();\n  }).catch(function(e){resumeRefresh();body.innerHTML=\'<div style="color:var(--red)">Error: \'+e+\'</div>\';});\n}\n\nfunction updateAddFundAssetEstimate(){\n  var sel=document.getElementById(\'afa-source\');\n  var pctEl=document.getElementById(\'afa-pct\');\n  var est=document.getElementById(\'afa-estimate\');\n  if(!sel||!pctEl||!est||!sel.options.length)return;\n  var opt=sel.options[sel.selectedIndex];\n  var value=parseFloat(opt.dataset.value)||0;\n  var pct=Math.min(100,Math.max(1,parseFloat(pctEl.value)||100));\n  var estimate=value*(pct/100);\n  est.textContent=\'\\u2248 jual \'+pct+\'% \'+opt.value+\' \\u2248 $\'+estimate.toFixed(2)+\' akan ditambahkan ke deal target\';\n}\n\nfunction submitAddFundFromAsset(){\n  var targetSel=document.getElementById(\'afa-target\');\n  var sourceSel=document.getElementById(\'afa-source\');\n  var pctEl=document.getElementById(\'afa-pct\');\n  if(!targetSel||!sourceSel||!pctEl)return;\n  var target=targetSel.value;\n  var source=sourceSel.value;\n  var pct=Math.min(100,Math.max(1,parseFloat(pctEl.value)||100));\n  var conds=[];\n  document.querySelectorAll(\'.afa-cond:checked\').forEach(function(cb){conds.push(cb.value);});\n  if(conds.length){\n    if(!confirm(\'Simpan sebagai ANTREAN BERSYARAT?\\n\\nJual \'+pct+\'% \'+source+\' lalu add fund ke \'+target.replace(\'USDT\',\'/USDT\')+\' HANYA setelah semua syarat yang dicentang benar 5x berturut-turut (dicek tiap akhir 30 menit).\'))return;\n    fetch(\'/api/addfund_conditional\',{method:\'POST\',headers:{\'Content-Type\':\'application/json\'},body:JSON.stringify({source_asset:source,target_symbol:target,pct:pct,conditions:conds})})\n      .then(function(r){return r.json();})\n      .then(function(d){if(d.ok){alert(\'Antrean bersyarat DISIMPAN. Bot akan eksekusi otomatis begitu syarat terpenuhi.\');loadAddFundCondList();}else{alert(\'GAGAL: \'+d.error);}})\n      .catch(function(e){alert(\'Error: \'+e);});\n    return;\n  }\n  if(!confirm(\'Jual \'+pct+\'% saldo \'+source+\' lalu tambahkan hasilnya (USDT) ke deal \'+target.replace(\'USDT\',\'/USDT\')+\'?\\n\\nIni akan eksekusi order JUAL market sungguhan di Binance, lalu BELI tambahan ke \'+target.replace(\'USDT\',\'/USDT\')+\'.\'))return;\n  var body=document.getElementById(\'addfundasset-modal-body\');\n  body.innerHTML=\'Memproses...\';\n  pauseRefresh();\n  fetch(\'/api/addfund_from_asset\',{method:\'POST\',headers:{\'Content-Type\':\'application/json\'},body:JSON.stringify({source_asset:source,target_symbol:target,pct:pct})})\n    .then(function(r){return r.json();})\n    .then(function(data){\n      resumeRefresh();\n      if(data.ok){\n        alert(\'BERHASIL! Jual \'+data.sold_qty+\' \'+source+\' -> $\'+data.proceeds_usdt.toFixed(2)+\' ditambahkan ke \'+data.target_symbol.replace(\'USDT\',\'/USDT\')+\' (avg baru \'+data.avg_price+\')\');\n        closeAddFundAssetModal();\n        setTimeout(function(){window.location.reload();},1000);\n      } else {\n        alert(\'GAGAL: \'+data.error);\n        body.innerHTML=\'<div style="color:var(--red)">Gagal: \'+data.error+\'</div><button type="button" onclick="openAddFundAssetModal()" style="margin-top:10px;background:var(--accent);color:#000;border:none;border-radius:4px;padding:5px 10px;font-size:11px;cursor:pointer;font-family:var(--font)">Coba lagi</button>\';\n      }\n    })\n    .catch(function(e){resumeRefresh();alert(\'Error: \'+e);});\n}\n\nfunction _afcEsc(s){return String(s==null?\'\':s).replace(/&/g,\'&amp;\').replace(/</g,\'&lt;\').replace(/>/g,\'&gt;\');}\n\nfunction loadAddFundCondList(){\n  var box=document.getElementById(\'afa-cond-list\');\n  if(!box)return;\n  fetch(\'/api/addfund_conditional\').then(function(r){return r.json();}).then(function(d){\n    if(!d.ok||!d.pending.length){box.innerHTML=\'\';return;}\n    box.innerHTML=\'<div style="font-weight:600;color:var(--text);margin-bottom:4px">Antrean bersyarat aktif</div>\'+d.pending.map(function(o){\n      var ex=(o.explain||[]).map(function(t){return \'<div style="font-size:10px;margin-top:2px;color:var(--text)">\'+_afcEsc(t)+\'</div>\';}).join(\'\');\n      return \'<div style="border:1px solid var(--border);border-radius:4px;padding:6px;margin-bottom:6px">\'+\'<div style="font-weight:600">\'+o.pct+\'% \'+_afcEsc(o.source_asset)+\' -&gt; \'+_afcEsc(o.target_symbol.replace(\'USDT\',\'/USDT\'))+\' &middot; dibuat \'+_afcEsc(o.created_at)+\'</div>\'+ex+\'<div style="margin-top:6px;text-align:right"><button type="button" data-id="\'+o.id+\'" onclick="cancelAddFundCond(this.dataset.id)" style="background:var(--red);color:#fff;border:none;border-radius:4px;padding:2px 8px;font-size:10px;cursor:pointer;font-family:var(--font)">Batal</button></div></div>\';\n    }).join(\'\');\n  }).catch(function(){box.innerHTML=\'\';});\n}\n\nfunction cancelAddFundCond(id){\n  if(!confirm(\'Batalkan antrean bersyarat ini?\'))return;\n  fetch(\'/api/addfund_conditional/cancel\',{method:\'POST\',headers:{\'Content-Type\':\'application/json\'},body:JSON.stringify({id:id})})\n    .then(function(r){return r.json();})\n    .then(function(d){if(!d.ok)alert(\'GAGAL: \'+d.error);loadAddFundCondList();});\n}\n\nfunction closeAddFundAssetModal(){\n  var modal=document.getElementById(\'addfundasset-modal\');\n  if(modal)modal.style.display=\'none\';\n  resumeRefresh();\n}\n\nfunction sortActiveDeals(mode){\n  _setCookie(\'active_deals_sort\',mode);\n  applyActiveDealsSort(mode);\n}\nfunction applyActiveDealsSort(mode){\n  var tbody=document.getElementById(\'active-deals-body\');\n  if(!tbody)return;\n  var rows=Array.prototype.slice.call(tbody.querySelectorAll(\'tr\'));\n  if(mode===\'performance\'){\n    rows.sort(function(a,b){return parseFloat(b.getAttribute(\'data-performance\'))-parseFloat(a.getAttribute(\'data-performance\'));});\n  } else if(mode===\'urgency\'){\n    rows.sort(function(a,b){return parseFloat(a.getAttribute(\'data-urgency\'))-parseFloat(b.getAttribute(\'data-urgency\'));});\n  } else {\n    return;\n  }\n  rows.forEach(function(row){tbody.appendChild(row);});\n}\nfunction restoreActiveDealsSort(){\n  var saved=_getCookie(\'active_deals_sort\')||\'default\';\n  var sel=document.getElementById(\'active-deals-sort\');\n  if(sel)sel.value=saved;\n  applyActiveDealsSort(saved);\n}\n'
+_DASH_JS = 'var _refreshTimer=null;\nvar _curStrat=\'KeltnerBreak-12h\';\n// 16/10/2026 (permintaan Mas Budi): auto-refresh 30 detik (reload seluruh halaman) DIHAPUS --\n// diganti tombol Refresh manual per-bagian (lihat refreshFragment() di bawah + refreshPerfChart/\n// loadStrategyConfig/loadAutoSellConfig yg sudah ada). startRefresh() sengaja dibiarkan ada TAPI\n// no-op (bukan dihapus total) krn pauseRefresh()/resumeRefresh() masih dipanggil di banyak tempat\n// lain (edit/close/addfund/scan dkk) sbg guard sebelum-sesudah AJAX -- dengan _refreshTimer selalu\n// null, keduanya otomatis jadi no-op aman, tidak perlu ubah satu-satu titik panggilnya.\nfunction startRefresh(){}\nfunction stopRefresh(){if(_refreshTimer){clearInterval(_refreshTimer);_refreshTimer=null;}}\nfunction isPauseChecked(){return false;}\nvar _activeDealsAutoRefreshPaused=false;\nfunction pauseRefresh(){stopRefresh();_activeDealsAutoRefreshPaused=true;}\nfunction resumeRefresh(){_activeDealsAutoRefreshPaused=false;}\nfunction onPauseRefreshToggle(checked){}\nfunction togglePauseRefresh(checked){}\n// 03/11/2026 (permintaan Mas Budi): Active Deals auto-refresh TERBATAS -- beda dari full-page\n// 30-detik yg DIHAPUS 16/10/2026 (permintaan dia jg) krn ganggu -- ini cuma fragment tabel\n// Active Deals (reuse refreshFragment(), AJAX innerHTML, BUKAN reload halaman), interval 3\n// menit (dipilih Mas Budi sendiri, lebih longgar dari 30/60s yg saya tawarkan -- masih hati-\n// hati soal beban Binance, lihat REMARK \'polling dashboard jadi sumber TERBESAR 429\' dekat\n// PIVOT_RESISTANCE_CACHE_TTL_SEC). Skip siklus kalau _activeDealsAutoRefreshPaused true --\n// guard yg SAMA dipakai editEntry/rowAddFund/rowCloseDeal/dkk (pauseRefresh/resumeRefresh di\n// sekeliling AJAX masing2), jadi otomatis ikut lindungi timer ini juga tanpa ubah titik lain.\nsetInterval(function(){\n  if(_activeDealsAutoRefreshPaused)return;\n  if(!document.getElementById(\'active-deals-content\'))return;\n  refreshFragment(\'/fragment/active_deals\',\'active-deals-content\');\n}, 180000);\nfunction refreshFragment(url,domId){\n  var el=document.getElementById(domId);\n  if(!el)return;\n  var old=el.style.opacity;el.style.opacity=\'0.5\';\n  fetch(url).then(function(r){return r.text();}).then(function(html){\n    el.innerHTML=html;el.style.opacity=old||\'1\';\n  }).catch(function(e){el.style.opacity=old||\'1\';alert(\'Gagal refresh: \'+e);});\n}\n\nfunction refreshDealRow(sym){\n  var row=document.getElementById(\'row-\'+sym);\n  if(!row)return;\n  var btn=document.getElementById(\'rrbtn-\'+sym);\n  var oldText=btn?btn.textContent:null;\n  if(btn){btn.disabled=true;btn.textContent=\'...\';}\n  row.style.opacity=\'0.5\';\n  fetch(\'/fragment/active_deal_row?sym=\'+encodeURIComponent(sym)).then(function(r){return r.text();}).then(function(html){\n    var tmp=document.createElement(\'tbody\');\n    tmp.innerHTML=html;\n    var newRow=tmp.querySelector(\'tr\');\n    if(newRow){row.replaceWith(newRow);}else{row.style.opacity=\'1\';}\n  }).catch(function(e){\n    row.style.opacity=\'1\';\n    if(btn){btn.disabled=false;btn.textContent=oldText;}\n    alert(\'Gagal refresh deal: \'+e);\n  });\n}\n\n// Definisi secondary per strategi\nvar STRAT_SECONDARY={\n  \'KeltnerBreak-12h\':[],  // 25/10/2026 (patch \'manual-scan-keltner-sync\'): formula LAMA (7 checkbox) diganti 1 syarat tunggal (breakout Keltner) sejak 03/10/2026, tool ini kelewat -- sekarang kosong (sama pola \'MomentumBreak-1h\'), lihat primary-status\n  \'brkX2-4h\':[\n    {key:\'vol\',label:\'Vol>=0.25xMA\'},{key:\'rsi\',label:\'RSI<60\'},{key:\'stoch\',label:\'Stoch%K<80\'},\n    {key:\'htf\',label:\'12h candle bullish\'},{key:\'perf\',label:\'Perf>=0.5\'}\n  ]\n};\n\nfunction onStratSelect(strat){\n  _curStrat=strat;\n  // Update dropdown kandidat\n  var opts=document.querySelectorAll(\'.nm-opt\');\n  var count=0;\n  opts.forEach(function(o){\n    var show=o.getAttribute(\'data-strat\')===strat;\n    o.style.display=show?\'\':\'none\';\n    if(show)count++;\n  });\n  document.getElementById(\'nm-count\').textContent=\'(\'+count+\' kandidat dari scan terakhir)\';\n  // Reset pair select\n  var sel=document.getElementById(\'pair-select\');if(sel)sel.value=\'\';\n  // Reset panel\n  var panel=document.getElementById(\'pair-detail\');if(panel)panel.style.display=\'none\';\n  // Update secondary grid\n  renderSecondaryGrid(strat);\n  // Reset primary status\n  var ps=document.getElementById(\'primary-status\');\n  if(ps)ps.innerHTML=\'<span style="color:var(--muted)">-- pilih pair untuk lihat nilai aktual --</span>\';\n}\n\nfunction renderSecondaryGrid(strat){\n  var grid=document.getElementById(\'secondary-grid\');\n  if(!grid)return;\n  var defs=STRAT_SECONDARY[strat]||[];\n  grid.innerHTML=defs.map(function(d){\n    return \'<div class="sec-item" data-key="\'+d.key+\'"><label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:11px"><input type="checkbox" class="sec-cb" data-key="\'+d.key+\'" checked style="cursor:pointer"><span class="sec-label">\'+d.label+\'</span><span class="sec-actual" style="color:var(--muted)">--</span><span class="sec-status">--</span></label></div>\';\n  }).join(\'\');\n  // Re-attach event listeners\n  grid.querySelectorAll(\'.sec-cb\').forEach(function(cb){\n    cb.addEventListener(\'change\',function(){\n      fetch(\'/manual_filter\',{method:\'POST\',headers:{\'Content-Type\':\'application/x-www-form-urlencoded\'},body:\'key=\'+this.dataset.key+\'&value=\'+this.checked});\n    });\n  });\n}\n\ndocument.addEventListener(\'DOMContentLoaded\',function(){\n  startRefresh();\n  onStratSelect(\'KeltnerBreak-12h\');\n  restoreActiveDealsSort();\n  loadBtcGateStatus();\n});\n\nfunction miniCandlesSvg(candles){\n  var w=54,h=20;\n  if(!candles||!candles.length)return \'\';\n  var lo=Math.min.apply(null,candles.map(function(c){return c.l;}));\n  var hi=Math.max.apply(null,candles.map(function(c){return c.h;}));\n  if(hi<=lo)hi=lo+1e-9;\n  var n=candles.length,cw=w/n;\n  function y(v){return h-(v-lo)/(hi-lo)*h;}\n  var bars=candles.map(function(c,i){\n    var x=i*cw+cw/2,up=c.c>=c.o,color=up?\'var(--green)\':\'var(--red)\';\n    var yTop=y(Math.max(c.o,c.c)),yBot=y(Math.min(c.o,c.c));\n    if(yBot-yTop<1)yBot=yTop+1;\n    var bw=Math.max(2,cw*0.6);\n    return \'<line x1="\'+x+\'" y1="\'+y(c.h)+\'" x2="\'+x+\'" y2="\'+y(c.l)+\'" stroke="\'+color+\'" stroke-width="1"/><rect x="\'+(x-bw/2)+\'" y="\'+yTop+\'" width="\'+bw+\'" height="\'+(yBot-yTop)+\'" fill="\'+color+\'"/>\';\n  }).join(\'\');\n  return \'<svg width="\'+w+\'" height="\'+h+\'" style="vertical-align:middle">\'+bars+\'</svg>\';\n}\n\nvar BTC_GATE_STATUS_ORDER=[\'brkX2\',\'brkX2_12h_closed\',\'brkX2_4h\',\'decouple_4h\',\'dipbuy_universe\',\'mombreak_1h\',\'trend_confirm_4h\',\'kb1d\',\'panic_bounce_4h\',\'wyckoff_spring_4h\',\'hammer_cap_4h\',\'tg_calm_4h\',\'tg_bear_4h\',\'tg_surge_4h\'];\nfunction loadBtcGateStatus(){\n  var el=document.getElementById(\'btc-gate-status-badges\');\n  if(!el)return;\n  fetch(\'/api/btc_gate_status\').then(function(r){return r.json();}).then(function(d){\n    var html=BTC_GATE_STATUS_ORDER.filter(function(k){return d[k];}).map(function(k){\n      var s=d[k];\n      var color=s.status===\'ok\'?\'var(--green)\':(s.status===\'blocked\'?\'var(--red)\':\'var(--green)\');\n      var text=s.status===\'ok\'?\'LOLOS\':(s.status===\'blocked\'?\'TERBLOKIR\':\'TIDAK DIBERLAKUKAN\');\n      var tip=(s.syarat||\'\').replace(/"/g,\'&quot;\');\n      var detailLine=s.live_detail?(\'<div style="font-size:9px;color:var(--muted);margin-top:1px">\'+s.live_detail+\'</div>\'):\'\';\n      var chartsLine=\'\';\n      if(s.candles){\n        chartsLine=\'<div style="display:flex;gap:10px;align-items:center;margin-top:2px">\'+Object.keys(s.candles).map(function(tfKey){\n          return \'<span style="font-size:8px;color:var(--muted);display:inline-flex;align-items:center;gap:2px">\'+tfKey+\' \'+miniCandlesSvg(s.candles[tfKey])+\'</span>\';\n        }).join(\'\')+\'</div>\';\n      }\n      return \'<span style="margin-right:14px;white-space:nowrap;display:inline-block;vertical-align:top" title="\'+tip+\'"><b>\'+s.label+\':</b> <span style="color:\'+color+\'">\'+text+\'</span>\'+detailLine+chartsLine+\'</span>\';\n    }).join(\'\');\n    el.innerHTML=html;\n  }).catch(function(e){el.textContent=\'Error: \'+e;});\n}\n\nfunction onPairSelect(sym){\n  var panel=document.getElementById(\'pair-detail\');\n  if(!sym){panel.style.display=\'none\';return;}\n  panel.style.display=\'block\';\n  panel.innerHTML=\'Mengambil data \'+sym.replace(\'USDT\',\'/USDT\')+\'...\';\n  pauseRefresh();\n  fetch(\'/api/strategy_detail?sym=\'+encodeURIComponent(sym)+\'&strat=\'+encodeURIComponent(_curStrat))\n    .then(function(r){return r.json();})\n    .then(function(d){\n      resumeRefresh();\n      if(d.error){panel.innerHTML=\'Error: \'+d.error;return;}\n      // Update primary\n      var ps=document.getElementById(\'primary-status\');\n      ps.innerHTML=d.primary.map(function(p){return badge(p.ok,p.label+\' (\'+p.actual+\')\');}).join(\' \');\n      // Update secondary\n      d.secondary.forEach(function(s){updateSec(s.key,s.actual,s.ok);});\n      // Panel ringkasan\n      var allP=d.primary_ok;\n      panel.innerHTML=\'<b style="color:\'+(allP?\'var(--green)\':\'var(--red)\')+\'">\'+sym.replace(\'USDT\',\'/USDT\')+\'</b> | \'+\n        d.primary.map(function(p){return (p.ok?\'<span style="color:var(--green)">\':\'<span style="color:var(--red)">\') + p.label+\': \'+p.actual+\'</span>\';}).join(\' | \')+\n        \' | \'+(allP?\'<span style="color:var(--green)">Primary OK</span>\':\'<span style="color:var(--red)">Primary GAGAL</span>\');\n    })\n    .catch(function(e){resumeRefresh();panel.innerHTML=\'Error: \'+e;});\n}\n\nfunction updateSec(key,actual,ok){\n  document.querySelectorAll(\'.sec-item[data-key="\'+key+\'"]\').forEach(function(item){\n    var a=item.querySelector(\'.sec-actual\'),s=item.querySelector(\'.sec-status\');\n    if(a)a.textContent=\'(skrg \'+actual+\')\';\n    if(s)s.innerHTML=ok?\'<span style="color:var(--green)">OK</span>\':\'<span style="color:var(--red)">X</span>\';\n  });\n}\n\nfunction doManualScan(){\n  var btn=document.getElementById(\'btn-scan\'),st=document.getElementById(\'scan-status\');\n  btn.disabled=true;btn.textContent=\'Scanning...\';\n  st.textContent=\'Sedang scan semua pair... (30-60 detik)\';\n  pauseRefresh();\n  fetch(\'/manual_scan\',{method:\'POST\'}).then(function(r){return r.json();}).then(function(data){\n    btn.disabled=false;btn.textContent=\'Scan Sekarang\';\n    st.textContent=\'Selesai \'+data.ts+\' -- \'+data.pairs.length+\' pair dievaluasi\';\n    renderResults(data.pairs);resumeRefresh();\n  }).catch(function(e){btn.disabled=false;btn.textContent=\'Scan Sekarang\';st.textContent=\'Error: \'+e;resumeRefresh();});\n}\n\nfunction promptOpenLong(){\n  var sel=document.getElementById(\'pair-select\');\n  var sym=sel?sel.value:\'\';\n  if(!sym){alert(\'Pilih pair dari dropdown dulu.\');return;}\n  var ss=document.getElementById(\'strat-select\');var strat=ss?ss.value:\'KeltnerBreak-12h\';\n  if(!confirm(\'Open Long [\'+strat+\']: \'+sym.replace(\'USDT\',\'/USDT\')+\'?\'))return;\n  execOpenLong(sym,strat);\n}\n\nfunction execOpenLong(sym,strat){\n  var fd=new FormData();fd.append(\'sym\',sym);fd.append(\'strat\',strat||\"KeltnerBreak-12h\");\n  var st=document.getElementById(\'scan-status\');\n  if(st)st.textContent=\'Membuka deal \'+sym+\'...\';\n  pauseRefresh();\n  fetch(\'/manual_open\',{method:\'POST\',body:fd}).then(function(r){return r.json();}).then(function(data){\n    resumeRefresh();\n    var msg=data.ok?(\'BERHASIL: \'+sym+\' Score=\'+data.score+\' Target=$\'+data.target_usd):(\'GAGAL: \'+data.error);\n    if(st)st.textContent=msg;alert(msg);\n  }).catch(function(e){resumeRefresh();alert(\'Error: \'+e);});\n}\n\nfunction renderResults(pairs){\n  var el=document.getElementById(\'scan-results\');\n  var sample=pairs.find(function(p){return p.primary_ok;})||pairs[0];\n  if(sample){\n    document.getElementById(\'primary-status\').innerHTML=\n      sample.secondaries?sample.secondaries.map(function(s){return badge(s.ok,s.key+\':\'+s.actual);}).join(\' \'):\'\';\n    if(sample.secondaries)sample.secondaries.forEach(function(s){updateSec(s.key,s.actual,s.ok);});\n  }\n  var cands=pairs.filter(function(p){return p.primary_ok;}).slice(0,20);\n  if(cands.length===0){el.innerHTML=\'<div class="empty">Tidak ada pair lolos syarat primary.</div>\';return;}\n  var rows=cands.map(function(p){\n    var sb=p.secondaries.map(function(s){return \'<span style="color:\'+(s.ok?\'var(--green)\':\'var(--red)\')+\';font-size:10px">\'+s.key+\':\'+s.actual+\'</span>\';}).join(\' \');\n    var ab=p.all_ok?\'<span style="color:var(--green);font-weight:600">LOLOS</span>\':\'<span style="color:var(--yellow)">primary OK</span>\';\n    var ob=\'<button onclick="execOpenLong(this.dataset.sym)" data-sym="\'+p.sym+\'" style="background:\'+(p.all_ok?\'var(--green)\':\'var(--yellow)\')+\';color:#000;border:none;border-radius:3px;padding:3px 8px;font-size:10px;cursor:pointer">\'+(p.all_ok?\'Open Sekarang\':\'Open & Bypass\')+\'</button>\';\n    return \'<tr><td class="sym">\'+p.sym.replace(\'USDT\',\'/USDT\')+\'</td><td>\'+ab+\'</td><td style="font-size:10px">\'+sb+\'</td><td>\'+ob+\'</td></tr>\';\n  }).join(\'\');\n  el.innerHTML=\'<table><thead><tr><th>Pair</th><th>isArmed</th><th>Secondary</th><th>Aksi</th></tr></thead><tbody>\'+rows+\'</tbody></table>\';\n}\n\nfunction badge(ok,label){return \'<span style="color:\'+(ok?\'var(--green)\':\'var(--red)\')+\';font-size:11px">[\'+(ok?\'OK\':\'X\')+\'] \'+label+\'</span>\';}\nfunction fmt(v){\n  if(v===undefined||v===null)return \'?\';\n  if(v>=1000)return v.toFixed(0);\n  if(v>=1)return v.toFixed(4);\n  if(v>=0.01)return v.toFixed(6);\n  if(v>=0.0001)return v.toFixed(8);\n  // harga sangat kecil seperti SHIB: pakai fixed decimal\n  var s=v.toFixed(10);\n  // hapus trailing zeros berlebihan tapi sisakan min 2 significant digits\n  return parseFloat(s).toPrecision(4);\n}\nfunction doOpenLong(sym){execOpenLong(sym);}\n\nfunction _setCookie(k,v){document.cookie=k+\'=\'+v+\';path=/;max-age=2592000\';}\n\nfunction _getCookie(k){var m=document.cookie.match(\'(^|;) ?\'+k+\'=([^;]*)(;|$)\');return m?m[2]:null;}\n\nfunction toggleCard(header){var card=header.parentElement;var name=\'c_\'+(card.querySelector(\'h2\').textContent.trim().replace(/[^a-zA-Z0-9]/g,\'_\').substring(0,20));card.classList.toggle(\'collapsed\');var collapsed=card.classList.contains(\'collapsed\');_setCookie(name,collapsed?\'1\':\'0\');}\n\nfunction restoreCards(){document.querySelectorAll(\'.card\').forEach(function(card){var h=card.querySelector(\'h2\');if(!h)return;var name=\'c_\'+(h.textContent.trim().replace(/[^a-zA-Z0-9]/g,\'_\').substring(0,20));if(_getCookie(name)===\'1\')card.classList.add(\'collapsed\');});}\n\nfunction editEntry(sym,curVal){\n  var v=prompt(\'Edit entry price untuk \'+sym.replace(\'USDT\',\'/USDT\')+\':\\n(harga aktual dari 3Commas)\',curVal);\n  if(v===null)return;\n  v=parseFloat(v);\n  if(isNaN(v)||v<=0){alert(\'Nilai tidak valid\');return;}\n  if(!confirm(\'Set entry \'+sym.replace(\'USDT\',\'/USDT\')+\' = \'+v+\'?\'))return;\n  var fd=new FormData();fd.append(\'sym\',sym);fd.append(\'field\',\'entry_price\');fd.append(\'value\',v);\n  pauseRefresh();\n  fetch(\'/edit_deal\',{method:\'POST\',body:fd})\n    .then(function(r){return r.json();})\n    .then(function(data){\n      resumeRefresh();\n      if(data.ok){\n        var el=document.getElementById(\'ep-\'+sym);\n        if(el)el.textContent=v;\n        alert(\'Entry \'+sym.replace(\'USDT\',\'/USDT\')+\' diupdate ke \'+v);\n      } else {\n        alert(\'Gagal: \'+data.error);\n      }\n    })\n    .catch(function(e){resumeRefresh();alert(\'Error: \'+e);});\n}\n\nfunction confirmCancelDeal(form, sym) {\n  var input = form.querySelector(\'input[name="pct"]\');\n  var pct = (input && input.value) ? parseFloat(input.value) : 100;\n  if (isNaN(pct) || pct <= 0 || pct > 100) { alert(\'Persentase cancel harus 1-100.\'); return false; }\n  var pair = sym.replace(\'USDT\',\'/USDT\');\n  var msg = pct >= 100\n    ? (\'Cancel deal \' + pair + \' SELURUHNYA?\\n\\nBot berhenti kelola pair ini (auto add fund/TP/close berhenti). Koin yang sudah dibeli TETAP di wallet, TIDAK dijual.\')\n    : (\'Cancel \' + pct + \'% dari deal \' + pair + \'?\\n\\nSisa \' + (100 - pct) + \'% TETAP jadi deal aktif (TP/trailing/close jalan normal). Bagian yang di-cancel berhenti dikelola bot, koin TETAP di wallet, TIDAK dijual.\');\n  return confirm(msg);\n}\n\nfunction rowCloseDeal(sym){\n  if(!confirm(\'CLOSE DEAL \'+sym.replace(\'USDT\',\'/USDT\')+\'?\\n\\nIni akan jual posisi ini sekarang juga di Binance.\'))return;\n  pauseRefresh();\n  var fd=new FormData();fd.append(\'sym\',sym);\n  fetch(\'/manual_close\',{method:\'POST\',body:fd})\n    .then(function(r){return r.json();})\n    .then(function(data){\n      resumeRefresh();\n      if(data.ok){\n        alert(\'Close \'+sym.replace(\'USDT\',\'/USDT\')+\' BERHASIL! Price=\'+data.price+\' Profit=\'+data.profit_pct+\'%\');\n        setTimeout(function(){window.location.reload();},1500);\n      } else {\n        alert(\'Close GAGAL: \'+data.error);\n      }\n    })\n    .catch(function(e){resumeRefresh();alert(\'Error: \'+e);});\n}\n\nfunction rowAddFund(sym){\n  var amtEl=document.getElementById(\'addfund-amt-\'+sym);\n  var amount=amtEl?amtEl.value.trim():\'\';\n  if(!confirm(\'ADD FUND untuk \'+sym.replace(\'USDT\',\'/USDT\')+\'?\\n\\nNominal: \'+(amount||\'otomatis sesuai sizing saat open\')+\'\\nAverage price akan diupdate otomatis.\'))return;\n  pauseRefresh();\n  var fd=new FormData();fd.append(\'sym\',sym);if(amount)fd.append(\'amount\',amount);\n  fetch(\'/manual_addfund\',{method:\'POST\',body:fd})\n    .then(function(r){return r.json();})\n    .then(function(data){\n      resumeRefresh();\n      if(data.ok){\n        alert(\'Add Fund \'+sym.replace(\'USDT\',\'/USDT\')+\' BERHASIL! +$\'+data.add_usd+\' @ \'+data.price+\' | Avg=\'+data.avg_price);\n        setTimeout(function(){window.location.reload();},1500);\n      } else {\n        alert(\'Add Fund \'+sym.replace(\'USDT\',\'/USDT\')+\' GAGAL: \'+data.error);\n      }\n    })\n    .catch(function(e){resumeRefresh();alert(\'Error: \'+e);});\n}\n\n\nfunction openAddFundAssetModal(){\n  var modal=document.getElementById(\'addfundasset-modal\');\n  var body=document.getElementById(\'addfundasset-modal-body\');\n  if(!modal||!body)return;\n  modal.style.display=\'flex\';\n  body.innerHTML=\'Memuat...\';\n  pauseRefresh();\n  var targets=[];\n  document.querySelectorAll(\'#active-deals-body tr\').forEach(function(tr){\n    var symTd=tr.querySelector(\'td.sym\');\n    if(!symTd)return;\n    var sym=symTd.textContent.replace(\'/USDT\',\'USDT\').trim();\n    var tds=tr.querySelectorAll(\'td\');\n    var strat=tds[1]?tds[1].textContent.trim():\'\';\n    targets.push({sym:sym, label:symTd.textContent.trim()+\' (\'+strat+\')\'});\n  });\n  fetch(\'/api/addfund_source_assets\').then(function(r){return r.json();}).then(function(d){\n    if(!d.ok){body.innerHTML=\'<div style="color:var(--red)">Error: \'+(d.error||\'gagal memuat aset\')+\'</div>\';return;}\n    if(targets.length===0){body.innerHTML=\'<div style="color:var(--red)">Tidak ada Active Deal untuk ditambah fund.</div>\';return;}\n    if(d.assets.length===0){body.innerHTML=\'<div style="color:var(--red)">Tidak ada aset nganggur senilai >= $5 yang bisa dijual (semua aset di wallet sudah jadi Active Deal, atau nilainya di bawah $5).</div>\';return;}\n    var targetOpts=targets.map(function(t){return \'<option value="\'+t.sym+\'">\'+t.label+\'</option>\';}).join(\'\');\n    var sourceOpts=d.assets.map(function(a){return \'<option value="\'+a.asset+\'" data-free="\'+a.free+\'" data-value="\'+a.value_usdt+\'">\'+a.asset+\' (\'+a.free+\', \\u2248$\'+a.value_usdt.toFixed(2)+\')</option>\';}).join(\'\');\n    body.innerHTML=\n      \'<label style="display:block;margin-bottom:8px">Add fund ke deal:<br>\'+\n      \'<select id="afa-target" style="width:100%;background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:4px;padding:5px;margin-top:3px;font-family:var(--font)">\'+targetOpts+\'</select></label>\'+\n      \'<label style="display:block;margin-bottom:8px">Sumber aset (dijual buat dapat USDT):<br>\'+\n      \'<select id="afa-source" onchange="updateAddFundAssetEstimate()" style="width:100%;background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:4px;padding:5px;margin-top:3px;font-family:var(--font)">\'+sourceOpts+\'</select></label>\'+\n      \'<label style="display:block;margin-bottom:10px">Jual berapa % dari saldo (default 100%):<br>\'+\n      \'<input type="number" id="afa-pct" min="1" max="100" value="100" oninput="updateAddFundAssetEstimate()" style="width:100%;background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:4px;padding:5px;margin-top:3px;font-family:var(--font)"></label>\'+\n      \'<div style="margin:4px 0 10px;padding:8px;border:1px solid var(--border);border-radius:6px">\'+\n      \'<div style="font-weight:600;color:var(--text);margin-bottom:6px">SYARAT (opsional)</div>\'+\n      \'<label style="display:block;margin-bottom:4px;cursor:pointer"><input type="checkbox" class="afa-cond" value="macd_hist_4h_turn"> MACD Histogram (4h) merah -&gt; merah muda, atau merah muda -&gt; hijau</label>\'+\n      \'<label style="display:block;margin-bottom:6px;cursor:pointer"><input type="checkbox" class="afa-cond" value="stoch_4h_k_above_d"> Stoch (4h) %K &gt; %D</label>\'+\n      \'<div style="font-size:10px;color:var(--muted)">Kalau ada yang dicentang: TIDAK langsung jalan. Bot cek tiap akhir 30 menit; eksekusi setelah SEMUA syarat benar 5x berturut-turut (hitungan ulang dari 0 tiap candle 4h baru). Batal sendiri kalau deal tutup, aset habis, atau lewat 7 hari.</div>\'+\n      \'</div>\'+\n      \'<div id="afa-estimate" style="margin-bottom:12px;color:var(--accent)"></div>\'+\n      \'<button type="button" onclick="submitAddFundFromAsset()" style="background:#7c5cff;color:#fff;border:none;border-radius:4px;padding:6px 14px;font-size:11px;cursor:pointer;font-weight:600;font-family:var(--font)">Eksekusi</button>\'+\n      \'<div id="afa-cond-list" style="margin-top:12px"></div>\';\n    updateAddFundAssetEstimate();\n    loadAddFundCondList();\n  }).catch(function(e){resumeRefresh();body.innerHTML=\'<div style="color:var(--red)">Error: \'+e+\'</div>\';});\n}\n\nfunction updateAddFundAssetEstimate(){\n  var sel=document.getElementById(\'afa-source\');\n  var pctEl=document.getElementById(\'afa-pct\');\n  var est=document.getElementById(\'afa-estimate\');\n  if(!sel||!pctEl||!est||!sel.options.length)return;\n  var opt=sel.options[sel.selectedIndex];\n  var value=parseFloat(opt.dataset.value)||0;\n  var pct=Math.min(100,Math.max(1,parseFloat(pctEl.value)||100));\n  var estimate=value*(pct/100);\n  est.textContent=\'\\u2248 jual \'+pct+\'% \'+opt.value+\' \\u2248 $\'+estimate.toFixed(2)+\' akan ditambahkan ke deal target\';\n}\n\nfunction submitAddFundFromAsset(){\n  var targetSel=document.getElementById(\'afa-target\');\n  var sourceSel=document.getElementById(\'afa-source\');\n  var pctEl=document.getElementById(\'afa-pct\');\n  if(!targetSel||!sourceSel||!pctEl)return;\n  var target=targetSel.value;\n  var source=sourceSel.value;\n  var pct=Math.min(100,Math.max(1,parseFloat(pctEl.value)||100));\n  var conds=[];\n  document.querySelectorAll(\'.afa-cond:checked\').forEach(function(cb){conds.push(cb.value);});\n  if(conds.length){\n    if(!confirm(\'Simpan sebagai ANTREAN BERSYARAT?\\n\\nJual \'+pct+\'% \'+source+\' lalu add fund ke \'+target.replace(\'USDT\',\'/USDT\')+\' HANYA setelah semua syarat yang dicentang benar 5x berturut-turut (dicek tiap akhir 30 menit).\'))return;\n    fetch(\'/api/addfund_conditional\',{method:\'POST\',headers:{\'Content-Type\':\'application/json\'},body:JSON.stringify({source_asset:source,target_symbol:target,pct:pct,conditions:conds})})\n      .then(function(r){return r.json();})\n      .then(function(d){if(d.ok){alert(\'Antrean bersyarat DISIMPAN. Bot akan eksekusi otomatis begitu syarat terpenuhi.\');loadAddFundCondList();}else{alert(\'GAGAL: \'+d.error);}})\n      .catch(function(e){alert(\'Error: \'+e);});\n    return;\n  }\n  if(!confirm(\'Jual \'+pct+\'% saldo \'+source+\' lalu tambahkan hasilnya (USDT) ke deal \'+target.replace(\'USDT\',\'/USDT\')+\'?\\n\\nIni akan eksekusi order JUAL market sungguhan di Binance, lalu BELI tambahan ke \'+target.replace(\'USDT\',\'/USDT\')+\'.\'))return;\n  var body=document.getElementById(\'addfundasset-modal-body\');\n  body.innerHTML=\'Memproses...\';\n  pauseRefresh();\n  fetch(\'/api/addfund_from_asset\',{method:\'POST\',headers:{\'Content-Type\':\'application/json\'},body:JSON.stringify({source_asset:source,target_symbol:target,pct:pct})})\n    .then(function(r){return r.json();})\n    .then(function(data){\n      resumeRefresh();\n      if(data.ok){\n        alert(\'BERHASIL! Jual \'+data.sold_qty+\' \'+source+\' -> $\'+data.proceeds_usdt.toFixed(2)+\' ditambahkan ke \'+data.target_symbol.replace(\'USDT\',\'/USDT\')+\' (avg baru \'+data.avg_price+\')\');\n        closeAddFundAssetModal();\n        setTimeout(function(){window.location.reload();},1000);\n      } else {\n        alert(\'GAGAL: \'+data.error);\n        body.innerHTML=\'<div style="color:var(--red)">Gagal: \'+data.error+\'</div><button type="button" onclick="openAddFundAssetModal()" style="margin-top:10px;background:var(--accent);color:#000;border:none;border-radius:4px;padding:5px 10px;font-size:11px;cursor:pointer;font-family:var(--font)">Coba lagi</button>\';\n      }\n    })\n    .catch(function(e){resumeRefresh();alert(\'Error: \'+e);});\n}\n\nfunction _afcEsc(s){return String(s==null?\'\':s).replace(/&/g,\'&amp;\').replace(/</g,\'&lt;\').replace(/>/g,\'&gt;\');}\n\nfunction loadAddFundCondList(){\n  var box=document.getElementById(\'afa-cond-list\');\n  if(!box)return;\n  fetch(\'/api/addfund_conditional\').then(function(r){return r.json();}).then(function(d){\n    if(!d.ok||!d.pending.length){box.innerHTML=\'\';return;}\n    box.innerHTML=\'<div style="font-weight:600;color:var(--text);margin-bottom:4px">Antrean bersyarat aktif</div>\'+d.pending.map(function(o){\n      var ex=(o.explain||[]).map(function(t){return \'<div style="font-size:10px;margin-top:2px;color:var(--text)">\'+_afcEsc(t)+\'</div>\';}).join(\'\');\n      return \'<div style="border:1px solid var(--border);border-radius:4px;padding:6px;margin-bottom:6px">\'+\'<div style="font-weight:600">\'+o.pct+\'% \'+_afcEsc(o.source_asset)+\' -&gt; \'+_afcEsc(o.target_symbol.replace(\'USDT\',\'/USDT\'))+\' &middot; dibuat \'+_afcEsc(o.created_at)+\'</div>\'+ex+\'<div style="margin-top:6px;text-align:right"><button type="button" data-id="\'+o.id+\'" onclick="cancelAddFundCond(this.dataset.id)" style="background:var(--red);color:#fff;border:none;border-radius:4px;padding:2px 8px;font-size:10px;cursor:pointer;font-family:var(--font)">Batal</button></div></div>\';\n    }).join(\'\');\n  }).catch(function(){box.innerHTML=\'\';});\n}\n\nfunction cancelAddFundCond(id){\n  if(!confirm(\'Batalkan antrean bersyarat ini?\'))return;\n  fetch(\'/api/addfund_conditional/cancel\',{method:\'POST\',headers:{\'Content-Type\':\'application/json\'},body:JSON.stringify({id:id})})\n    .then(function(r){return r.json();})\n    .then(function(d){if(!d.ok)alert(\'GAGAL: \'+d.error);loadAddFundCondList();});\n}\n\nfunction closeAddFundAssetModal(){\n  var modal=document.getElementById(\'addfundasset-modal\');\n  if(modal)modal.style.display=\'none\';\n  resumeRefresh();\n}\n\nfunction sortActiveDeals(mode){\n  _setCookie(\'active_deals_sort\',mode);\n  applyActiveDealsSort(mode);\n}\nfunction applyActiveDealsSort(mode){\n  var tbody=document.getElementById(\'active-deals-body\');\n  if(!tbody)return;\n  var rows=Array.prototype.slice.call(tbody.querySelectorAll(\'tr\'));\n  if(mode===\'performance\'){\n    rows.sort(function(a,b){return parseFloat(b.getAttribute(\'data-performance\'))-parseFloat(a.getAttribute(\'data-performance\'));});\n  } else if(mode===\'urgency\'){\n    rows.sort(function(a,b){return parseFloat(a.getAttribute(\'data-urgency\'))-parseFloat(b.getAttribute(\'data-urgency\'));});\n  } else {\n    return;\n  }\n  rows.forEach(function(row){tbody.appendChild(row);});\n}\nfunction restoreActiveDealsSort(){\n  var saved=_getCookie(\'active_deals_sort\')||\'default\';\n  var sel=document.getElementById(\'active-deals-sort\');\n  if(sel)sel.value=saved;\n  applyActiveDealsSort(saved);\n}\n'
 
 def _fmt_price(v):
     """Format harga agar tidak pakai notasi scientific (e-06 dll)."""
@@ -21040,7 +21065,7 @@ refreshRuleWatchAi();
       <tr id="row-{{ sym }}" data-performance="{{ d.get('performance_score', 0) }}" data-urgency="{{ d.get('urgency_sort', 3999) }}">
         <td class="sym {{ 'profit-pos' if d.get('upnl_usd',0) > 0 else 'profit-neg' }}">{{ sym.replace("USDT","/USDT") }}</td>
         <td style="white-space:nowrap">
-          {% set _sm = {"brkX2":"brkx2-12h","brkX2_closed":"KeltnerBreak-12h CC (arsip)","brkX2_intrabar":"KeltnerBreak-12h Intrabar (arsip)","brkX2_12h_closed":"KeltnerBreak-12h","brkX2_4h":"brkX2-4h","brkX2_crossema":"CrossEMA-4h","reversal":"Reversal-8h","trend_confirm_4h":"TrenKonfirmasi-4h","decouple_4h":"Decouple-4h","dipbuy_universe":"Dip-Buy Universe","mombreak_1h":"MomentumBreak-1h","kb1d":"KeltnerBreak-1D","panic_bounce_4h":"PantulanPanik-4h","wyckoff_spring_4h":"Wyckoff-Spring-4h","hammer_cap_4h":"Hammer-Kapitulasi-4h","rvolbreak_1h":"RVOLBreak-1h","hunting_4h":"Hunting-4h","akum_entry_a":"Akumulasi Entry A","akum_entry_b":"Akumulasi Entry B","bbsnap_4h":"BBSnap-4h","bbsnap_8h":"BBSnap-8h"} %}
+          {% set _sm = {"brkX2":"brkx2-12h","brkX2_closed":"KeltnerBreak-12h CC (arsip)","brkX2_intrabar":"KeltnerBreak-12h Intrabar (arsip)","brkX2_12h_closed":"KeltnerBreak-12h","brkX2_4h":"brkX2-4h","brkX2_crossema":"CrossEMA-4h","reversal":"Reversal-8h","trend_confirm_4h":"TrenKonfirmasi-4h","decouple_4h":"Decouple-4h","dipbuy_universe":"Dip-Buy Universe","mombreak_1h":"MomentumBreak-1h","kb1d":"KeltnerBreak-1D","panic_bounce_4h":"PantulanPanik-4h","wyckoff_spring_4h":"Wyckoff-Spring-4h","hammer_cap_4h":"Hammer-Kapitulasi-4h","tg_calm_4h":"TG-CalmOverbought-4h","tg_bear_4h":"TG-BearQuiet-4h","tg_surge_4h":"TG-BTCSurge-4h","rvolbreak_1h":"RVOLBreak-1h","hunting_4h":"Hunting-4h","akum_entry_a":"Akumulasi Entry A","akum_entry_b":"Akumulasi Entry B","bbsnap_4h":"BBSnap-4h","bbsnap_8h":"BBSnap-8h"} %}
           <div>{{ _sm.get(d.get("strategy",""),d.get("strategy","-")) }}</div>
           <div style="font-size:9px;color:var(--muted)">{{ d.get("opened_at","")[:16] if d.get("opened_at") else "-" }}</div>
         </td>
@@ -21359,6 +21384,9 @@ refreshRuleWatchAi();
           <option value="PantulanPanik-4h">PantulanPanik-4h</option>
           <option value="Wyckoff-Spring-4h">Wyckoff-Spring-4h</option>
           <option value="Hammer-Kapitulasi-4h">Hammer-Kapitulasi-4h</option>
+          <option value="TG-CalmOverbought-4h">TG-CalmOverbought-4h</option>
+          <option value="TG-BearQuiet-4h">TG-BearQuiet-4h</option>
+          <option value="TG-BTCSurge-4h">TG-BTCSurge-4h</option>
           <option value="Decouple-4h">Decouple-4h</option>
           <option value="Dip-Buy Universe">Dip-Buy Universe</option>
           <option value="BBSnap-4h">BBSnap-4h</option>
@@ -21377,6 +21405,9 @@ refreshRuleWatchAi();
         "PantulanPanik-4h": near_miss.get("PantulanPanik-4h", []),
         "Wyckoff-Spring-4h": near_miss.get("Wyckoff-Spring-4h", []),
         "Hammer-Kapitulasi-4h": near_miss.get("Hammer-Kapitulasi-4h", []),
+        "TG-CalmOverbought-4h": near_miss.get("TG-CalmOverbought-4h", []),
+        "TG-BearQuiet-4h": near_miss.get("TG-BearQuiet-4h", []),
+        "TG-BTCSurge-4h": near_miss.get("TG-BTCSurge-4h", []),
         "Decouple-4h": near_miss.get("Decouple-4h", []),
         "Dip-Buy Universe": near_miss.get("Dip-Buy Universe", []),
         "BBSnap-4h": near_miss.get("BBSnap-4h", []),
@@ -21881,7 +21912,7 @@ var SC_LABELS = {
     mombreak_1h: 'MomentumBreak-1h',
     decouple_4h: 'Decouple-4h',
     rvolbreak_1h: 'RVOLBreak-1h',
-    kb1d: 'KeltnerBreak-1D', panic_bounce_4h: 'PantulanPanik-4h', wyckoff_spring_4h: 'Wyckoff-Spring-4h', hammer_cap_4h: 'Hammer-Kapitulasi-4h',
+    kb1d: 'KeltnerBreak-1D', panic_bounce_4h: 'PantulanPanik-4h', wyckoff_spring_4h: 'Wyckoff-Spring-4h', hammer_cap_4h: 'Hammer-Kapitulasi-4h', tg_calm_4h: 'TG-CalmOverbought-4h', tg_bear_4h: 'TG-BearQuiet-4h', tg_surge_4h: 'TG-BTCSurge-4h',
     dipbuy_universe: 'Dip-Buy Universe',
     bbsnap_4h: 'BBSnap-4h',
     bbsnap_8h: 'BBSnap-8h',
@@ -22764,6 +22795,9 @@ setInterval(function(){ autoSellCurrentAssets.forEach(refreshAutoSellRowPrice); 
 <label style="display:flex;align-items:center;gap:6px;padding:3px 2px;font-size:11px;cursor:pointer"><input type="checkbox" class="ct-strat-check" value="panic_bounce_4h" onchange="onCtStratCheckChange()">PantulanPanik-4h</label>
 <label style="display:flex;align-items:center;gap:6px;padding:3px 2px;font-size:11px;cursor:pointer"><input type="checkbox" class="ct-strat-check" value="wyckoff_spring_4h" onchange="onCtStratCheckChange()">Wyckoff-Spring-4h</label>
 <label style="display:flex;align-items:center;gap:6px;padding:3px 2px;font-size:11px;cursor:pointer"><input type="checkbox" class="ct-strat-check" value="hammer_cap_4h" onchange="onCtStratCheckChange()">Hammer-Kapitulasi-4h</label>
+<label style="display:flex;align-items:center;gap:6px;padding:3px 2px;font-size:11px;cursor:pointer"><input type="checkbox" class="ct-strat-check" value="tg_calm_4h" onchange="onCtStratCheckChange()">TG-CalmOverbought-4h</label>
+<label style="display:flex;align-items:center;gap:6px;padding:3px 2px;font-size:11px;cursor:pointer"><input type="checkbox" class="ct-strat-check" value="tg_bear_4h" onchange="onCtStratCheckChange()">TG-BearQuiet-4h</label>
+<label style="display:flex;align-items:center;gap:6px;padding:3px 2px;font-size:11px;cursor:pointer"><input type="checkbox" class="ct-strat-check" value="tg_surge_4h" onchange="onCtStratCheckChange()">TG-BTCSurge-4h</label>
         <label style="display:flex;align-items:center;gap:6px;padding:4px 2px 2px;font-size:11px;cursor:pointer;margin-top:4px;border-top:1px solid var(--border)"><input type="checkbox" id="ct-strat-exclude-hardstop" onchange="onCtStratCheckChange()" style="margin-top:4px">Exclude hardstop volatilitas</label>
       </div>
     </div>
@@ -22900,7 +22934,7 @@ function ctShortDt(t) {
 
 function renderClosedTradesRows() {
     var rows = closedTradesRows.slice();
-    var strat_map = {brkX2:'brkx2-12h',brkX2_12h_closed:'KeltnerBreak-12h',brkX2_closed:'KeltnerBreak-12h CC (arsip)',brkX2_intrabar:'KeltnerBreak-12h Intrabar (arsip)',brkX2_4h:'brkX2-4h',reversal:'Reversal-8h',hunting_4h:'Hunting-4h',brkX2_crossema:'CrossEMA-4h',akum_entry_a:'Akumulasi Entry A',akum_entry_b:'Akumulasi Entry B',trend_confirm_4h:'TrenKonfirmasi-4h',decouple_4h:'Decouple-4h',rvolbreak_1h:'RVOLBreak-1h',kb1d:'KeltnerBreak-1D',panic_bounce_4h:'PantulanPanik-4h',wyckoff_spring_4h:'Wyckoff-Spring-4h',hammer_cap_4h:'Hammer-Kapitulasi-4h',dipbuy_universe:'Dip-Buy Universe',mombreak_1h:'MomentumBreak-1h',bbsnap_4h:'BBSnap-4h',bbsnap_8h:'BBSnap-8h',topgainers_4h:'Top Gainers-4h'};
+    var strat_map = {brkX2:'brkx2-12h',brkX2_12h_closed:'KeltnerBreak-12h',brkX2_closed:'KeltnerBreak-12h CC (arsip)',brkX2_intrabar:'KeltnerBreak-12h Intrabar (arsip)',brkX2_4h:'brkX2-4h',reversal:'Reversal-8h',hunting_4h:'Hunting-4h',brkX2_crossema:'CrossEMA-4h',akum_entry_a:'Akumulasi Entry A',akum_entry_b:'Akumulasi Entry B',trend_confirm_4h:'TrenKonfirmasi-4h',decouple_4h:'Decouple-4h',rvolbreak_1h:'RVOLBreak-1h',kb1d:'KeltnerBreak-1D',panic_bounce_4h:'PantulanPanik-4h',wyckoff_spring_4h:'Wyckoff-Spring-4h',hammer_cap_4h:'Hammer-Kapitulasi-4h',tg_calm_4h:'TG-CalmOverbought-4h',tg_bear_4h:'TG-BearQuiet-4h',tg_surge_4h:'TG-BTCSurge-4h',dipbuy_universe:'Dip-Buy Universe',mombreak_1h:'MomentumBreak-1h',bbsnap_4h:'BBSnap-4h',bbsnap_8h:'BBSnap-8h',topgainers_4h:'Top Gainers-4h'};
     var searchBox = document.getElementById('ct-filter-search');
     var searchTerm = searchBox ? searchBox.value.trim().toUpperCase() : '';
     if (searchTerm) {
@@ -23047,7 +23081,7 @@ function renderDealCandleSVG(candles, openMs, closeMs, basePrice, avgPrice, exit
 function openDealChartModal(i) {
     var r = (window._ctFilteredRows || [])[i];
     if (!r || !r.symbol) return;
-    var strat_map = {brkX2:'brkx2-12h',brkX2_12h_closed:'KeltnerBreak-12h',brkX2_closed:'KeltnerBreak-12h CC (arsip)',brkX2_intrabar:'KeltnerBreak-12h Intrabar (arsip)',brkX2_4h:'brkX2-4h',reversal:'Reversal-8h',hunting_4h:'Hunting-4h',brkX2_crossema:'CrossEMA-4h',akum_entry_a:'Akumulasi Entry A',akum_entry_b:'Akumulasi Entry B',trend_confirm_4h:'TrenKonfirmasi-4h',decouple_4h:'Decouple-4h',rvolbreak_1h:'RVOLBreak-1h',kb1d:'KeltnerBreak-1D',panic_bounce_4h:'PantulanPanik-4h',wyckoff_spring_4h:'Wyckoff-Spring-4h',hammer_cap_4h:'Hammer-Kapitulasi-4h',dipbuy_universe:'Dip-Buy Universe',mombreak_1h:'MomentumBreak-1h',bbsnap_4h:'BBSnap-4h',bbsnap_8h:'BBSnap-8h',topgainers_4h:'Top Gainers-4h'};
+    var strat_map = {brkX2:'brkx2-12h',brkX2_12h_closed:'KeltnerBreak-12h',brkX2_closed:'KeltnerBreak-12h CC (arsip)',brkX2_intrabar:'KeltnerBreak-12h Intrabar (arsip)',brkX2_4h:'brkX2-4h',reversal:'Reversal-8h',hunting_4h:'Hunting-4h',brkX2_crossema:'CrossEMA-4h',akum_entry_a:'Akumulasi Entry A',akum_entry_b:'Akumulasi Entry B',trend_confirm_4h:'TrenKonfirmasi-4h',decouple_4h:'Decouple-4h',rvolbreak_1h:'RVOLBreak-1h',kb1d:'KeltnerBreak-1D',panic_bounce_4h:'PantulanPanik-4h',wyckoff_spring_4h:'Wyckoff-Spring-4h',hammer_cap_4h:'Hammer-Kapitulasi-4h',tg_calm_4h:'TG-CalmOverbought-4h',tg_bear_4h:'TG-BearQuiet-4h',tg_surge_4h:'TG-BTCSurge-4h',dipbuy_universe:'Dip-Buy Universe',mombreak_1h:'MomentumBreak-1h',bbsnap_4h:'BBSnap-4h',bbsnap_8h:'BBSnap-8h',topgainers_4h:'Top Gainers-4h'};
     var modal = document.getElementById('deal-chart-modal');
     var titleEl = document.getElementById('deal-chart-title');
     var legendEl = document.getElementById('deal-chart-legend');
@@ -23121,7 +23155,7 @@ function renderCtSummary(rows) {
     var el = document.getElementById('ct-summary');
     if (!el) return;
     if (!rows.length) { el.innerHTML = ''; return; }
-    var strat_map = {brkX2_12h_closed:'KeltnerBreak-12h',brkX2_4h:'brkX2-4h',reversal:'Reversal-8h',hunting_4h:'Hunting-4h',brkX2_crossema:'CrossEMA-4h',akum_entry_a:'Akumulasi Entry A',akum_entry_b:'Akumulasi Entry B',trend_confirm_4h:'TrenKonfirmasi-4h',decouple_4h:'Decouple-4h',rvolbreak_1h:'RVOLBreak-1h',kb1d:'KeltnerBreak-1D',panic_bounce_4h:'PantulanPanik-4h',wyckoff_spring_4h:'Wyckoff-Spring-4h',hammer_cap_4h:'Hammer-Kapitulasi-4h',dipbuy_universe:'Dip-Buy Universe',mombreak_1h:'MomentumBreak-1h',bbsnap_4h:'BBSnap-4h',bbsnap_8h:'BBSnap-8h',topgainers_4h:'Top Gainers-4h'};
+    var strat_map = {brkX2_12h_closed:'KeltnerBreak-12h',brkX2_4h:'brkX2-4h',reversal:'Reversal-8h',hunting_4h:'Hunting-4h',brkX2_crossema:'CrossEMA-4h',akum_entry_a:'Akumulasi Entry A',akum_entry_b:'Akumulasi Entry B',trend_confirm_4h:'TrenKonfirmasi-4h',decouple_4h:'Decouple-4h',rvolbreak_1h:'RVOLBreak-1h',kb1d:'KeltnerBreak-1D',panic_bounce_4h:'PantulanPanik-4h',wyckoff_spring_4h:'Wyckoff-Spring-4h',hammer_cap_4h:'Hammer-Kapitulasi-4h',tg_calm_4h:'TG-CalmOverbought-4h',tg_bear_4h:'TG-BearQuiet-4h',tg_surge_4h:'TG-BTCSurge-4h',dipbuy_universe:'Dip-Buy Universe',mombreak_1h:'MomentumBreak-1h',bbsnap_4h:'BBSnap-4h',bbsnap_8h:'BBSnap-8h',topgainers_4h:'Top Gainers-4h'};
     // 10/10/2026 (permintaan Mas Budi): KeltnerBreak-12h digabung BALIK jadi SATU kartu lagi (balik
     // seperti sebelum 09/10/2026) -- raw strategy value 'brkX2' (legacy, sebelum split 1-hari),
     // 'brkX2_closed'/'brkX2_intrabar' (era split), DAN 'brkX2_12h_closed' (key baru skrg) SEMUA
@@ -23182,7 +23216,7 @@ function renderCtEquityCurve(rows) {
 }
 
 // ── Size-Cut per Strategi (20/10/2026, permintaan Mas Budi) ──────────────────────
-var SC_STRAT_MAP = {brkX2:'brkx2-12h',brkX2_12h_closed:'KeltnerBreak-12h',brkX2_closed:'KeltnerBreak-12h CC (arsip)',brkX2_intrabar:'KeltnerBreak-12h Intrabar (arsip)',brkX2_4h:'brkX2-4h',reversal:'Reversal-8h',hunting_4h:'Hunting-4h',brkX2_crossema:'CrossEMA-4h',akum_entry_a:'Akumulasi Entry A',akum_entry_b:'Akumulasi Entry B',trend_confirm_4h:'TrenKonfirmasi-4h',decouple_4h:'Decouple-4h',rvolbreak_1h:'RVOLBreak-1h',kb1d:'KeltnerBreak-1D',panic_bounce_4h:'PantulanPanik-4h',wyckoff_spring_4h:'Wyckoff-Spring-4h',hammer_cap_4h:'Hammer-Kapitulasi-4h',dipbuy_universe:'Dip-Buy Universe',mombreak_1h:'MomentumBreak-1h',bbsnap_4h:'BBSnap-4h',bbsnap_8h:'BBSnap-8h',topgainers_4h:'Top Gainers-4h'};
+var SC_STRAT_MAP = {brkX2:'brkx2-12h',brkX2_12h_closed:'KeltnerBreak-12h',brkX2_closed:'KeltnerBreak-12h CC (arsip)',brkX2_intrabar:'KeltnerBreak-12h Intrabar (arsip)',brkX2_4h:'brkX2-4h',reversal:'Reversal-8h',hunting_4h:'Hunting-4h',brkX2_crossema:'CrossEMA-4h',akum_entry_a:'Akumulasi Entry A',akum_entry_b:'Akumulasi Entry B',trend_confirm_4h:'TrenKonfirmasi-4h',decouple_4h:'Decouple-4h',rvolbreak_1h:'RVOLBreak-1h',kb1d:'KeltnerBreak-1D',panic_bounce_4h:'PantulanPanik-4h',wyckoff_spring_4h:'Wyckoff-Spring-4h',hammer_cap_4h:'Hammer-Kapitulasi-4h',tg_calm_4h:'TG-CalmOverbought-4h',tg_bear_4h:'TG-BearQuiet-4h',tg_surge_4h:'TG-BTCSurge-4h',dipbuy_universe:'Dip-Buy Universe',mombreak_1h:'MomentumBreak-1h',bbsnap_4h:'BBSnap-4h',bbsnap_8h:'BBSnap-8h',topgainers_4h:'Top Gainers-4h'};
 var SC_CAT_COLOR = {volatil:'#2a78d6', ekstrem:'#1baf7a', st_turun:'#eb6834', lainnya:'#898781'};
 // Klasifikasi Profit (20/10/2026, permintaan Mas Budi): skala diverging rugi->impas->untung,
 // dipetakan dari token --red/--green dashboard yg sudah ada (bukan palet kategori baru) --
@@ -23404,7 +23438,7 @@ function renderSizecutCards(byStrategy) {
 function exportCtCsv() {
     var rows = window._ctFilteredRows || [];
     if (!rows.length) { alert('Tidak ada data untuk di-export.'); return; }
-    var strat_map = {brkX2:'brkx2-12h',brkX2_12h_closed:'KeltnerBreak-12h',brkX2_closed:'KeltnerBreak-12h CC (arsip)',brkX2_intrabar:'KeltnerBreak-12h Intrabar (arsip)',brkX2_4h:'brkX2-4h',reversal:'Reversal-8h',hunting_4h:'Hunting-4h',brkX2_crossema:'CrossEMA-4h',akum_entry_a:'Akumulasi Entry A',akum_entry_b:'Akumulasi Entry B',trend_confirm_4h:'TrenKonfirmasi-4h',decouple_4h:'Decouple-4h',rvolbreak_1h:'RVOLBreak-1h',kb1d:'KeltnerBreak-1D',panic_bounce_4h:'PantulanPanik-4h',wyckoff_spring_4h:'Wyckoff-Spring-4h',hammer_cap_4h:'Hammer-Kapitulasi-4h',dipbuy_universe:'Dip-Buy Universe',mombreak_1h:'MomentumBreak-1h',bbsnap_4h:'BBSnap-4h',bbsnap_8h:'BBSnap-8h',topgainers_4h:'Top Gainers-4h'};
+    var strat_map = {brkX2:'brkx2-12h',brkX2_12h_closed:'KeltnerBreak-12h',brkX2_closed:'KeltnerBreak-12h CC (arsip)',brkX2_intrabar:'KeltnerBreak-12h Intrabar (arsip)',brkX2_4h:'brkX2-4h',reversal:'Reversal-8h',hunting_4h:'Hunting-4h',brkX2_crossema:'CrossEMA-4h',akum_entry_a:'Akumulasi Entry A',akum_entry_b:'Akumulasi Entry B',trend_confirm_4h:'TrenKonfirmasi-4h',decouple_4h:'Decouple-4h',rvolbreak_1h:'RVOLBreak-1h',kb1d:'KeltnerBreak-1D',panic_bounce_4h:'PantulanPanik-4h',wyckoff_spring_4h:'Wyckoff-Spring-4h',hammer_cap_4h:'Hammer-Kapitulasi-4h',tg_calm_4h:'TG-CalmOverbought-4h',tg_bear_4h:'TG-BearQuiet-4h',tg_surge_4h:'TG-BTCSurge-4h',dipbuy_universe:'Dip-Buy Universe',mombreak_1h:'MomentumBreak-1h',bbsnap_4h:'BBSnap-4h',bbsnap_8h:'BBSnap-8h',topgainers_4h:'Top Gainers-4h'};
     var headers = ['Pair','Strategi','Opened','Entry','Closed','Exit','RSI@Open','ATR%@Open','ATR Tier','Profit%','Profit$','Modal','Durasi','Alasan'];
     var csvEsc = function(v) {
         v = String(v === undefined || v === null ? '' : v);
@@ -23488,7 +23522,7 @@ var CT_STRAT_LABELS = {
   trend_confirm_4h: 'TrenKonfirmasi-4h', mombreak_1h: 'MomentumBreak-1h', decouple_4h: 'Decouple-4h',
   rvolbreak_1h: 'RVOLBreak-1h', dipbuy_universe: 'Dip-Buy Universe',
   bbsnap_4h: 'BBSnap-4h', bbsnap_8h: 'BBSnap-8h', topgainers_4h: 'Top Gainers-4h',
-  kb1d: 'KeltnerBreak-1D', panic_bounce_4h: 'PantulanPanik-4h', wyckoff_spring_4h: 'Wyckoff-Spring-4h', hammer_cap_4h: 'Hammer-Kapitulasi-4h'
+  kb1d: 'KeltnerBreak-1D', panic_bounce_4h: 'PantulanPanik-4h', wyckoff_spring_4h: 'Wyckoff-Spring-4h', hammer_cap_4h: 'Hammer-Kapitulasi-4h', tg_calm_4h: 'TG-CalmOverbought-4h', tg_bear_4h: 'TG-BearQuiet-4h', tg_surge_4h: 'TG-BTCSurge-4h'
 };
 function toggleCtStratMenu() {
   var m = document.getElementById('ct-filter-strat-menu');
@@ -28542,6 +28576,244 @@ def run_thread_hammer() -> None:
         time.sleep(60)
 
 
+# ── Top-gainer strategies (keys tg_calm_4h / tg_bear_4h / tg_surge_4h) -- 29/11/2026, Mas Budi: "DIPERBOLEHKAN ... DISERTAKAN SAJA" ──
+# Question: can coins in Binance's "Top Gainers" list be bought at a profit, and with which indicators? Plain "buy every top gainer"
+# loses (-0.4..-0.6%/deal after fee). Event = at each CLOSED 4h candle, a coin ranks in the top TG_TOP_N by 24h change (6 x 4h closes,
+# among non-excluded coins whose 24h quote volume >= $2M) AND is up >= TG_MIN_R24 %. Three filters on that event (search on 209 coins
+# 2022-2026, TRAIN/TEST by coin crc32, then 1-minute test entering 2 min after the close, scratchpad newstrat/tg_scan.py, tg_search.py,
+# tg_1m.py); the rules were found by scanning many combinations, so treat the numbers as optimistic:
+#   tg_calm_4h  "TG-CalmOverbought-4h": RSI14 >= 78, volume < 2.2x its 20-candle average, upper wick >= 21% of the candle range.
+#       Exit A (K1.1, trailing arms at 4x tier, hold 15 candles = 60 h). 439 deals, +1.37%/deal, WR 55%, TRAIN +1.87 / TEST +0.72, 5/5 years.
+#   tg_bear_4h  "TG-BearQuiet-4h": BTC Supertrend 1D DOWN, close >= 15% above EMA20, volume < 1.66x, candle gain >= 0.59%.
+#       Exit B (K1.0, arms at 2x, hold 6 candles = 24 h). 184 deals, +1.21%/deal, WR 68%, TRAIN +0.98 / TEST +1.62, 5/5 years.
+#   tg_surge_4h "TG-BTCSurge-4h": BTC Supertrend 1D UP, BTC 7-day change >= +10%, coin ATR14% < 3.2. Exit A.
+#       347 deals, +2.04%/deal, WR 63%, TRAIN +2.47 / TEST +1.43, 4/5 years (2022 -3.6%); only fires after a BTC surge.
+# $6 flat (Strategy Control base_usd), max 3 deals per strategy, no add fund, no AI. Events, not an every-day filler.
+TG_ENABLED = True
+TG_TOP_N = 10
+TG_MIN_R24 = 5.0
+TG_MIN_QV_USD = 2_000_000
+TG_MIN_BARS = 121
+TG_CALM_RSI_MIN = 78.0
+TG_CALM_RVOL_MAX = 2.2
+TG_CALM_UW_MIN = 21.0
+TG_SURGE_B7_MIN = 10.0
+TG_SURGE_ATR_MAX = 3.2
+TG_BEAR_EXT20_MIN = 15.0
+TG_BEAR_RVOL_MAX = 1.66
+TG_BEAR_R4_MIN = 0.59
+TG_PRIORITY = ('tg_surge_4h', 'tg_bear_4h', 'tg_calm_4h')   # a coin can only hold one deal; best per-deal result first
+_tg_last_candle = [(int(time.time()) // STRAT4H_SECONDS) * STRAT4H_SECONDS * 1000]
+
+
+def tg_features(df):
+    """Indicators of the LAST CLOSED 4h candle of df (oldest first), as in the research; None when not computable."""
+    if df is None or len(df) < TG_MIN_BARS:
+        return None
+    o, h, l, c, v = (df[k].astype(float) for k in ('open', 'high', 'low', 'close', 'vol'))
+    co, cc, ch, cl = float(o.iloc[-1]), float(c.iloc[-1]), float(h.iloc[-1]), float(l.iloc[-1])
+    vma = float(v.rolling(20).mean().iloc[-1])
+    rsi_s, atr_s, ema_s = ta.rsi(c, length=14), ta.atr(h, l, c, length=14), ta.ema(c, length=20)
+    if rsi_s is None or atr_s is None or ema_s is None:
+        return None
+    rsi, atr, ema20 = float(rsi_s.iloc[-1]), float((atr_s / c * 100).iloc[-1]), float(ema_s.iloc[-1])
+    if any(pd.isna(x) for x in (rsi, atr, ema20, vma)) or vma <= 0 or cc <= 0 or ema20 <= 0:
+        return None
+    rng = max(ch - cl, 1e-12)
+    return {'rsi': rsi, 'atr': atr, 'rvol': float(v.iloc[-1]) / vma, 'ext20': (cc / ema20 - 1) * 100, 'r4': (cc / co - 1) * 100,
+            'uw': (ch - max(co, cc)) / rng * 100, 'r24': (cc / float(c.iloc[-7]) - 1) * 100,
+            'qv24': float(df['qvol'].astype(float).tail(6).sum()), 'close': cc}
+
+
+def tg_rule_checks(key, f, btc_down, b7):
+    """Strategy-specific rules as [(label, ok, actual_text)]; the top-10 / +5% gate is checked separately."""
+    if key == 'tg_calm_4h':
+        return [(f"RSI14 >= {TG_CALM_RSI_MIN:g}", f['rsi'] >= TG_CALM_RSI_MIN, f"{f['rsi']:.1f}"),
+                (f"Volume < {TG_CALM_RVOL_MAX:g}x rata-rata", f['rvol'] < TG_CALM_RVOL_MAX, f"{f['rvol']:.1f}x"),
+                (f"Sumbu atas >= {TG_CALM_UW_MIN:g}% range", f['uw'] >= TG_CALM_UW_MIN, f"{f['uw']:.0f}%")]
+    if key == 'tg_surge_4h':
+        return [("BTC Supertrend 1D naik", btc_down is False, "naik" if btc_down is False else ("turun" if btc_down else "tidak terbaca")),
+                (f"BTC 7 hari >= +{TG_SURGE_B7_MIN:g}%", b7 is not None and b7 >= TG_SURGE_B7_MIN, "?" if b7 is None else f"{b7:+.1f}%"),
+                (f"ATR < {TG_SURGE_ATR_MAX:g}%", f['atr'] < TG_SURGE_ATR_MAX, f"{f['atr']:.2f}%")]
+    return [("BTC Supertrend 1D turun", btc_down is True, "turun" if btc_down else ("naik" if btc_down is False else "tidak terbaca")),
+            (f"Harga >= {TG_BEAR_EXT20_MIN:g}% di atas EMA20", f['ext20'] >= TG_BEAR_EXT20_MIN, f"{f['ext20']:+.1f}%"),
+            (f"Volume < {TG_BEAR_RVOL_MAX:g}x rata-rata", f['rvol'] < TG_BEAR_RVOL_MAX, f"{f['rvol']:.1f}x"),
+            (f"Candle naik >= {TG_BEAR_R4_MIN:g}%", f['r4'] >= TG_BEAR_R4_MIN, f"{f['r4']:+.2f}%")]
+
+
+def _tg_btc_state(now_ms, candle_open_ms):
+    """(btc_down, b7, ok): BTC Supertrend 1D state and BTC 7-day change (42 closed 4h candles); ok False when 4h data is not complete."""
+    sec4h_ms = STRAT4H_SECONDS * 1000
+    btc_down = kb12h_ekstrem_st1d_down('BTCUSDT')
+    b = _closed_4h('BTCUSDT', now_ms)
+    if b is None or len(b) < 44 or int(b['ts'].iloc[-1]) != candle_open_ms - sec4h_ms:
+        return btc_down, None, False
+    bc = b['close'].astype(float)
+    return btc_down, float((bc.iloc[-1] / bc.iloc[-43] - 1) * 100), btc_down is not None
+
+
+def tg_rank_universe(ticker, now_ms, candle_open_ms):
+    """[(rank, sym, features)] sorted by 24h change (6 closed 4h candles), best first, among non-excluded coins with 24h quote volume >= $2M."""
+    sec4h_ms = STRAT4H_SECONDS * 1000
+    rows = []
+    for t in ticker:
+        sym = t.get("symbol", "")
+        if hc_symbol_excluded(sym):
+            continue
+        try:
+            if float(t.get("quoteVolume", 0) or 0) < TG_MIN_QV_USD:
+                continue
+        except (TypeError, ValueError):
+            continue
+        try:
+            df = _closed_4h(sym, now_ms, limit=150)
+            if df is None or len(df) < TG_MIN_BARS or int(df['ts'].iloc[-1]) != candle_open_ms - sec4h_ms:
+                continue
+            f = tg_features(df)
+            if f is None or f['qv24'] < TG_MIN_QV_USD:
+                continue
+            rows.append((sym, f))
+        except Exception as e:
+            log(f"  [T_TG] error {sym}: {e}")
+    rows.sort(key=lambda x: -x[1]['r24'])
+    return [(i + 1, sym, f) for i, (sym, f) in enumerate(rows)]
+
+
+def _tg_open_deal(key, sym, rank, f, candle_open_ms, n_active, max_deals, btc_down, b7):
+    name = TG_NAME_BY_KEY[key]
+    signal_price = float(f['close']); atrp = float(f['atr'])
+    ok, target_usd, add_usd = open_deal_with_sizing(sym, 1, strategy=key, atr_pct=atrp)
+    if not ok:
+        return False
+    try:
+        entry_price = get_price_now(sym)
+        if entry_price <= 0: entry_price = signal_price
+    except Exception:
+        entry_price = signal_price
+    slip = (entry_price / signal_price - 1) * 100 if signal_price > 0 else 0.0
+    add_to_active_deals(sym, {
+        "strategy": key, "entry_price": entry_price, "peak": entry_price, "signal_price": signal_price,
+        "atr_pct": atrp, "score": 1, "opened_ts": time.time(), "opened_candle_ts": int(candle_open_ms),
+        "trailing_armed": False, "opened_at": now_wib().strftime('%Y-%m-%d %H:%M:%S'), "target_usd": target_usd,
+        "add_usd": 0, "tf": "4h", "tg_rank": rank, "tg_r24": round(f['r24'], 1), "tg_rsi": round(f['rsi'], 1), "tg_rvol": round(f['rvol'], 2),
+    })
+    hold_c = TG_MAX_HOLD_BY_STRAT[key]
+    send_telegram(
+        f"{name} | OPEN LONG\n{now_wib().strftime('%d/%m/%Y %H:%M')} WIB\n"
+        f"Pair  : {to_display_pair(sym)}\nHarga entry: {_fmt_price(entry_price)} (sinyal 4h {_fmt_price(signal_price)}, slip {slip:+.2f}%)\n"
+        f"Top gainer: peringkat {rank} | naik 24 jam {f['r24']:+.1f}% | RSI 4h {f['rsi']:.1f} | volume {f['rvol']:.1f}x | sumbu atas {f['uw']:.0f}%\n"
+        f"ATR%  : {atrp:.2f} - {hard_stop_pct(atrp, key)[0]}\n"
+        f"Modal: ${target_usd:.0f} | exit: stop {hard_stop_pct(atrp, key)[2]:.1f}%, trailing aktif di "
+        f"{get_arm_pct(atrp, key):.1f}%, tahan maks {hold_c} candle 4h ({hold_c * 4} jam)\n"
+        f"Slot terpakai: {n_active + 1}/{max_deals}",
+        parse_mode=None)
+    csv_log_open({
+        'open_time_wib': now_wib().strftime('%Y-%m-%d %H:%M:%S'), 'symbol': to_display_pair(sym),
+        'signal_price': f"{_fmt_price(signal_price)}", 'entry_price': f"{_fmt_price(entry_price)}",
+        'slip_pct': f"{slip:+.2f}", 'atr_pct': f"{atrp:.2f}", 'trail_dist_pct': f"{trailing_dist(atrp)}",
+        'base_usd': target_usd, 'score': 1, 'strategy': key,
+    })
+    log_oac('OPEN', sym, name, {'entry_price': _fmt_price(entry_price), 'rank': rank, 'r24': f"{f['r24']:+.1f}%", 'rsi': f"{f['rsi']:.1f}",
+                                'rvol': f"{f['rvol']:.1f}x", 'atr_pct': f"{atrp:.2f}%"})
+    log(f"[T_TG] OPEN {name} {sym} @ {entry_price:.8g} (sinyal {signal_price:.8g}, peringkat {rank}, 24j {f['r24']:+.1f}%, RSI {f['rsi']:.1f}, "
+        f"volume {f['rvol']:.1f}x, ATR {atrp:.2f}) modal ${target_usd:.2f}")
+    return True
+
+
+def thread_tg_scan(dry_run: bool = False) -> None:
+    if not TG_ENABLED:
+        return
+    keys = [k for k in TG_PRIORITY if is_strategy_enabled(k)]
+    if not keys:
+        return
+    now_ms = int(time.time() * 1000)
+    sec4h_ms = STRAT4H_SECONDS * 1000
+    candle_open_ms = (now_ms // sec4h_ms) * sec4h_ms
+    if not dry_run and (_tg_last_candle[0] == candle_open_ms or now_ms - candle_open_ms < 120_000):
+        return
+    if is_daily_loss_limit_breached():
+        log("[T_TG] Scan di-skip -- batas rugi harian tersulut")
+        return
+    _prev_tg_candle = _tg_last_candle[0]
+    if not dry_run:
+        _tg_last_candle[0] = candle_open_ms
+    btc_down, b7, btc_ok = _tg_btc_state(now_ms, candle_open_ms)
+    if not btc_ok and now_ms - candle_open_ms < SCAN_RETRY_WINDOW_MS and not dry_run:
+        _tg_last_candle[0] = _prev_tg_candle
+        log("[T_TG] data BTC (Supertrend 1D / candle 4h) belum lengkap -- coba lagi 1 menit lagi")
+        return
+    cfg = load_strategy_config()
+    max_deals = {k: int(cfg.get(k, {}).get('max_deals', 3) or 3) for k in keys}
+    ticker = get_ticker_24h()
+    if not ticker:
+        return
+    ranked = tg_rank_universe(ticker, now_ms, candle_open_ms)
+    with active_deals_lock:
+        existing = set(active_deals.keys())
+    top = [x for x in ranked if x[0] <= TG_TOP_N]
+    cands = {k: [] for k in keys}; near = {k: [] for k in keys}; blk = {k: {} for k in keys}
+    for rank, sym, f in top:
+        gate_ok = f['r24'] >= TG_MIN_R24
+        for k in keys:
+            checks = tg_rule_checks(k, f, btc_down, b7)
+            fails = ([] if gate_ok else [f"naik 24 jam {f['r24']:+.1f}% (perlu >= {TG_MIN_R24:g}%)"]) + \
+                    [f"{lbl} (aktual {act})" for lbl, ok_, act in checks if not ok_]
+            total = 1 + len(checks)
+            for fl in fails:
+                count_blocker(blk[k], fl.split(' (')[0][:40], True)
+            if fails:
+                if len(fails) <= 2:
+                    near[k].append((total - len(fails), sym, fails, total))
+                continue
+            if sym in existing or (is_cooldown_enabled(k) and cooldown_remaining(sym) > 0) or sizing_fail_remaining(sym) > 0:
+                continue
+            cands[k].append((rank, sym, f))
+    stamp = now_wib().strftime('%d/%m %H:%M')
+    btc_txt = f"BTC ST1D {'turun' if btc_down else ('naik' if btc_down is False else '?')}, 7h {'?' if b7 is None else f'{b7:+.1f}%'}"
+    for k in keys:
+        name = TG_NAME_BY_KEY[k]
+        near[k].sort(key=lambda x: -x[0])
+        record_scan_blockers(name, len(top), len(cands[k]), blk[k])
+        _tot = 1 + len(tg_rule_checks(k, top[0][2], btc_down, b7)) if top else 4
+        update_dashboard_near_miss(name, [(_tot, x[1], [], _tot) for x in cands[k]] + near[k][:30])
+        _scan_status_text[name] = f"{stamp} -- {len(cands[k])} lolos dari top-{TG_TOP_N} (universe {len(ranked)} koin; {btc_txt})"
+    _top_txt = ", ".join("%s %+.0f%%" % (s_, f_['r24']) for _, s_, f_ in top) or "-"
+    log(f"[T_TG] candle 4h {stamp}: universe {len(ranked)} koin, top-{TG_TOP_N} = {_top_txt}; "
+        + "; ".join(f"{k}: {len(cands[k])} lolos" for k in keys) + f" ({btc_txt})")
+    if dry_run:
+        for k in keys:
+            log(f"[T_TG] UJI {TG_NAME_BY_KEY[k]}: {len(cands[k])} lolos ({', '.join(x[1] for x in cands[k]) or '-'}), hampir lolos: "
+                f"{'; '.join(f'{x[1]} {x[0]}/{x[3]}' for x in near[k][:5]) or '-'} -- TIDAK ada order (mode uji)")
+            _scan_status_text[TG_NAME_BY_KEY[k]] += " (uji tanpa order setelah restart)"
+        return
+    for k in keys:
+        for rank, sym, f in sorted(cands[k], key=lambda x: x[0]):
+            n_active = deal_count_by_strategy(k)
+            if n_active >= max_deals[k]:
+                log(f"[T_TG] {TG_NAME_BY_KEY[k]} slot penuh ({n_active}/{max_deals[k]})")
+                break
+            with active_deals_lock:
+                if sym in active_deals: continue
+            try:
+                _tg_open_deal(k, sym, rank, f, candle_open_ms, n_active, max_deals[k], btc_down, b7)
+            except Exception as e:
+                log(f"WARN [T_TG] gagal buka {k} {sym}: {e}")
+
+
+def run_thread_tg() -> None:
+    time.sleep(240)
+    try:
+        thread_tg_scan(dry_run=True)   # 'scan-dryrun-on-start'
+    except Exception as e:
+        log(f"WARN T_TG UJI error: {e}")
+    while True:
+        try:
+            thread_tg_scan()
+        except Exception as e:
+            log(f"WARN T_TG error: {e}")
+        time.sleep(60)
+
+
 def run_thread_wyckoff() -> None:
     time.sleep(150)
     try:
@@ -32579,6 +32851,8 @@ def run_web_dashboard():
                         _hold_limit_sec_d = WK_MAX_HOLD_CANDLES_ * STRAT4H_SECONDS
                     elif _strat_d == 'hammer_cap_4h':
                         _hold_limit_sec_d = HC_MAX_HOLD_CANDLES * STRAT4H_SECONDS
+                    elif _strat_d in TG_MAX_HOLD_BY_STRAT:
+                        _hold_limit_sec_d = TG_MAX_HOLD_BY_STRAT[_strat_d] * STRAT4H_SECONDS
                     else:
                         _hold_limit_sec_d = MAX_HOLD_DAYS * SECONDS_PER_CANDLE
                     _candle_sec_d = _candle_seconds_for_strategy(_strat_d)
@@ -32726,6 +33000,24 @@ def run_web_dashboard():
                     f"${HC_MIN_QV_USD / 1e6:g} juta, bukan koin pembungkus/stablecoin. Exit: stop tier x1.0, trailing aktif di "
                     f"{HC_ARM_MULT:g}x ambang tier, tahan maks {HC_MAX_HOLD_CANDLES} candle 4h (24 jam). "
                     f"Scan terakhir: {_scan_status_text.get('Hammer-Kapitulasi-4h', 'belum ada sejak restart')}"
+                ),
+                "TG-CalmOverbought-4h": (
+                    f"Scan tiap candle 4h tutup (+2 menit). Koin harus masuk top-{TG_TOP_N} kenaikan 24 jam dan naik >= {TG_MIN_R24:g}%, lalu: "
+                    f"RSI14 >= {TG_CALM_RSI_MIN:g}, volume < {TG_CALM_RVOL_MAX:g}x rata-rata, sumbu atas >= {TG_CALM_UW_MIN:g}% dari range candle. "
+                    f"Exit: stop tier x1.1, trailing aktif di {TG_ARM_MULT_BY_STRAT['tg_calm_4h']:g}x ambang tier, tahan maks {TG_MAX_HOLD_BY_STRAT['tg_calm_4h']} candle 4h (60 jam). "
+                    f"Scan terakhir: {_scan_status_text.get('TG-CalmOverbought-4h', 'belum ada sejak restart')}"
+                ),
+                "TG-BearQuiet-4h": (
+                    f"Scan tiap candle 4h tutup (+2 menit), hanya saat BTC Supertrend 1D turun. Koin top-{TG_TOP_N} kenaikan 24 jam (>= {TG_MIN_R24:g}%), "
+                    f"harga >= {TG_BEAR_EXT20_MIN:g}% di atas EMA20, volume < {TG_BEAR_RVOL_MAX:g}x rata-rata, candle naik >= {TG_BEAR_R4_MIN:g}%. "
+                    f"Exit: stop tier x1.0, trailing aktif di {TG_ARM_MULT_BY_STRAT['tg_bear_4h']:g}x ambang tier, tahan maks {TG_MAX_HOLD_BY_STRAT['tg_bear_4h']} candle 4h (24 jam). "
+                    f"Scan terakhir: {_scan_status_text.get('TG-BearQuiet-4h', 'belum ada sejak restart')}"
+                ),
+                "TG-BTCSurge-4h": (
+                    f"Scan tiap candle 4h tutup (+2 menit), hanya saat BTC Supertrend 1D naik dan BTC naik >= {TG_SURGE_B7_MIN:g}% dalam 7 hari. "
+                    f"Koin top-{TG_TOP_N} kenaikan 24 jam (>= {TG_MIN_R24:g}%) dengan ATR < {TG_SURGE_ATR_MAX:g}%. "
+                    f"Exit: stop tier x1.1, trailing aktif di {TG_ARM_MULT_BY_STRAT['tg_surge_4h']:g}x ambang tier, tahan maks {TG_MAX_HOLD_BY_STRAT['tg_surge_4h']} candle 4h (60 jam). "
+                    f"Scan terakhir: {_scan_status_text.get('TG-BTCSurge-4h', 'belum ada sejak restart')}"
                 ),
                 "Decouple-4h": (
                     f"Scan sepanjang candle 4h, tidak dibatasi jendela waktu. Sinyal = selisih return "
@@ -33454,6 +33746,21 @@ def run_web_dashboard():
                     "label": "Hammer-Kapitulasi-4h",
                     "status": "ok",
                     "syarat": "Tidak ada gerbang BTC: sinyal murni dari candle koin itu sendiri (hammer + volume ledak + RSI rendah). Backtest 1 menit 2022-2026 positif di semua kondisi BTC.",
+                },
+                "tg_calm_4h": {
+                    "label": "TG-CalmOverbought-4h",
+                    "status": "ok",
+                    "syarat": "Tidak ada gerbang BTC: top gainer 24 jam yang sangat jenuh beli (RSI >= 78) tapi volumenya belum meledak. Backtest 1 menit 2022-2026 positif 5/5 tahun.",
+                },
+                "tg_bear_4h": {
+                    "label": "TG-BearQuiet-4h",
+                    "status": "ok" if _btc_st1d_down is True else "blocked",
+                    "syarat": "Hanya saat BTC Supertrend 1D TURUN (top gainer yang naik tenang saat pasar turun).",
+                },
+                "tg_surge_4h": {
+                    "label": "TG-BTCSurge-4h",
+                    "status": "ok" if _btc_st1d_down is False else "blocked",
+                    "syarat": "Hanya saat BTC Supertrend 1D NAIK dan BTC sudah naik >= 10% dalam 7 hari.",
                 },
                 "bbsnap_4h": {
                     "label": "BBSnap-4h",
@@ -34214,6 +34521,28 @@ def run_web_dashboard():
                             {"label":f"ATR < {HC_ATR_MAX_PCT:g}%","ok":p[4],"actual":f"{ev['atr']:.2f}%"},
                             {"label":f"Volume 24 jam >= ${HC_MIN_QV_USD / 1e6:g} juta","ok":p[5],"actual":f"${ev['qv24'] / 1e6:.1f} juta"},
                         ],
+                        "secondary": [],
+                        "primary_ok": all(p) and not hc_symbol_excluded(sym),
+                    }))
+
+                elif strat in TG_NAME_BY_KEY.values():
+                    # 29/11/2026: top-gainer strategies, last CLOSED 4h candle; rank approximated from the 24h ticker (cached)
+                    _tgk = next(k_ for k_, n_ in TG_NAME_BY_KEY.items() if n_ == strat)
+                    df = _closed_4h(sym, int(time.time() * 1000), limit=150)
+                    f_ = tg_features(df)
+                    if f_ is None:
+                        return jsonify(_s({"error": "Data candle 4h kurang"}))
+                    _btc_down_d, _b7_d, _ = _tg_btc_state(int(time.time() * 1000), (int(time.time()) // STRAT4H_SECONDS) * STRAT4H_SECONDS * 1000)
+                    _tk = [t_ for t_ in (get_ticker_24h() or []) if not hc_symbol_excluded(t_.get("symbol", ""))
+                           and float(t_.get("quoteVolume", 0) or 0) >= TG_MIN_QV_USD]
+                    _tk.sort(key=lambda t_: -float(t_.get("priceChangePercent", 0) or 0))
+                    _rk = next((i_ + 1 for i_, t_ in enumerate(_tk) if t_.get("symbol") == sym), None)
+                    _chk = tg_rule_checks(_tgk, f_, _btc_down_d, _b7_d)
+                    p = [bool(_rk is not None and _rk <= TG_TOP_N and f_['r24'] >= TG_MIN_R24)] + [bool(ok_) for _, ok_, _ in _chk]
+                    return jsonify(_s({"strat": strat, "sym": sym,
+                        "primary": [{"label": f"Top-{TG_TOP_N} kenaikan 24 jam & naik >= {TG_MIN_R24:g}%", "ok": p[0],
+                                     "actual": f"peringkat ~{_rk if _rk else '>'} (ticker 24 jam), naik {f_['r24']:+.1f}% (6 candle 4h)"}]
+                                   + [{"label": lbl_, "ok": bool(ok_), "actual": act_} for lbl_, ok_, act_ in _chk],
                         "secondary": [],
                         "primary_ok": all(p) and not hc_symbol_excluded(sym),
                     }))
@@ -35912,6 +36241,7 @@ def run_web_dashboard():
                 ("panic_bounce_4h", "PantulanPanik-4h"),   # 14/11/2026 new strategy
                 ("wyckoff_spring_4h", "Wyckoff-Spring-4h"),   # 18/11/2026 new strategy
                 ("hammer_cap_4h", "Hammer-Kapitulasi-4h"),    # 28/11/2026 new strategy
+                ("tg_calm_4h", "TG-CalmOverbought-4h"), ("tg_bear_4h", "TG-BearQuiet-4h"), ("tg_surge_4h", "TG-BTCSurge-4h"),   # 29/11/2026 new strategies
             ]
             # 26/09/2026 (permintaan Mas Budi): "kecepatan closing" PROFIT POSITIF -- tier
             # adaptif hari/minggu/bulan (lihat strategy_recent_close_stats()) + interval rata2
@@ -39377,6 +39707,8 @@ if __name__ == '__main__':
             threading.Thread(target=run_thread_wyckoff, daemon=True, name="T-WK").start()   # 18/11/2026 Wyckoff-Spring-4h
         if HC_ENABLED:
             threading.Thread(target=run_thread_hammer, daemon=True, name="T-HC").start()   # 28/11/2026 Hammer-Kapitulasi-4h
+        if TG_ENABLED:
+            threading.Thread(target=run_thread_tg, daemon=True, name="T-TG").start()   # 29/11/2026 top-gainer strategies
         threading.Thread(target=run_thread_ai_recheck, daemon=True, name="T-AI-RECHECK").start()   # 29/11/2026 cek ulang Anthropic saat DOWN
         threading.Thread(target=run_thread_idle_earn, daemon=True, name="T-IdleEarn").start()   # 14/11/2026 idle-usdt-earn
         threading.Thread(target=lambda: (time.sleep(120), sub_earn_readonly_test()), daemon=True,
