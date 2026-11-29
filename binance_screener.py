@@ -37243,6 +37243,46 @@ def _classify_ai_error(error_text: str) -> str:
     return "Gagal (detail di Railway log)."
 
 
+# 29/11/2026 (Mas Budi: "TENTU SAJA MAU"): pengecekan otomatis Anthropic. Status DOWN sebelumnya hanya pulih bila
+# ada keputusan AI yg memanggil Anthropic (bisa berhari-hari tanpa calon deal) -- setelah kredit diisi panel tetap
+# merah. Sekarang, SELAMA Anthropic berstatus DOWN dan Anthropic ada di rantai provider, bot mengirim 1 panggilan uji
+# kecil (Haiku, 1 kata) tiap 30 menit; berhasil -> status OK (notif "sudah normal" dari _anthropic_ai_call tetap
+# berlaku), gagal -> status DOWN tetap (tanggal "sejak" tidak berubah). Tidak menyentuh keputusan trading.
+AI_RECHECK_INTERVAL_SEC = 30 * 60
+AI_RECHECK_FIRST_DELAY_SEC = 90
+
+
+def _ai_anthropic_recheck_once() -> str:
+    """Satu siklus cek. Return 'skip' | 'ok' | 'down'."""
+    mode = load_ai_provider_config().get("mode", "anthropic_alibaba_gemini")
+    if mode not in ("anthropic_alibaba_gemini", "anthropic_only") or not ANTHROPIC_API_KEY:
+        return "skip"
+    with _ai_provider_health_lock:
+        if _ai_provider_health["anthropic"].get("ok", True):
+            return "skip"
+    try:
+        text = _anthropic_ai_call("Balas dengan satu kata saja: OK", model=AI_DECISION_MODEL_BABAK1)
+        if text:
+            _mark_ai_provider_ok("anthropic")
+            log("[AI-RECHECK] Anthropic menjawab -- status kembali OK")
+            return "ok"
+        return "down"
+    except Exception as error:
+        _mark_ai_provider_down("anthropic", str(error))
+        log(f"[AI-RECHECK] Anthropic masih gagal: {str(error)[:120]}")
+        return "down"
+
+
+def run_thread_ai_recheck():
+    time.sleep(AI_RECHECK_FIRST_DELAY_SEC)
+    while True:
+        try:
+            _ai_anthropic_recheck_once()
+        except Exception as error:
+            log(f"WARN [AI-RECHECK] {error}")
+        time.sleep(AI_RECHECK_INTERVAL_SEC)
+
+
 def load_ai_provider_config() -> dict:
     """Muat mode provider dari file; environment variables menjadi default."""
     default = {"mode": "anthropic_alibaba_gemini"}
@@ -39337,6 +39377,7 @@ if __name__ == '__main__':
             threading.Thread(target=run_thread_wyckoff, daemon=True, name="T-WK").start()   # 18/11/2026 Wyckoff-Spring-4h
         if HC_ENABLED:
             threading.Thread(target=run_thread_hammer, daemon=True, name="T-HC").start()   # 28/11/2026 Hammer-Kapitulasi-4h
+        threading.Thread(target=run_thread_ai_recheck, daemon=True, name="T-AI-RECHECK").start()   # 29/11/2026 cek ulang Anthropic saat DOWN
         threading.Thread(target=run_thread_idle_earn, daemon=True, name="T-IdleEarn").start()   # 14/11/2026 idle-usdt-earn
         threading.Thread(target=lambda: (time.sleep(120), sub_earn_readonly_test()), daemon=True,
                          name="T-SubEarnTest").start()   # 20/11/2026 read-only, once per restart

@@ -193,6 +193,12 @@
 - Alasan: tinjauan 28/11 atas 8 penolakan AI (5 tepat, 2 salah INIT/HAEDAL, 1 ambigu PORTAL; simulasi rata2 -4,8%/koin kalau semua dibuka) terlalu kecil utk menilai AI; uji ciri "koin vs EMA50 1D" di 14.804 entri sejarah TIDAK menunjukkan keunggulan, jadi tidak ada patch pelonggaran AI
 - Belum dicatat: penolakan babak-2 (ai_decision_batch_rank) dan keputusan AI selain pembukaan
 - Uji: harness dgn kasus nyata MOVE (26/11 07:36) cocok dgn hitungan manual (stop -12,3%), dedupe, tick, file rusak
+### ai-anthropic-recheck (HASH, 29/11, Mas Budi: "TENTU SAJA MAU") -- cek ulang otomatis Anthropic saat berstatus DOWN, tidak menyentuh keputusan trading
+- Masalah: status DOWN Anthropic di panel hanya pulih bila ada keputusan AI yg memanggil Anthropic; setelah kredit diisi (29/11) panel tetap merah "sejak 25/09" krn tidak ada calon deal sejak 28/11 04:00 WIB
+- Perilaku: thread T-AI-RECHECK (tunda 90 dtk setelah start, lalu tiap 30 menit), HANYA bila mode memuat Anthropic (anthropic_alibaba_gemini / anthropic_only), key ada, dan status Anthropic DOWN: 1 panggilan uji Haiku 4.5 ("Balas satu kata: OK"); berhasil -> _mark_ai_provider_ok + log [AI-RECHECK]; gagal -> tetap DOWN (tanggal "sejak" tidak berubah)
+- Notif Telegram "sudah normal kembali" tetap dari _anthropic_ai_call (tidak ada notif baru); biaya ~sepersekian sen/panggilan
+- Uji: simulasi gagal/berhasil/sudah-OK -> down/ok/skip, py_compile OK
+- Status: deploy 29/11 (commit HASH)
 ### hammer-capitulation (f2003d8, 28/11, Mas Budi: "BOLEH") -- STRATEGI BARU Hammer-Kapitulasi-4h (key hammer_cap_4h), uang asli $6, maks 3 deal
 - Sinyal tiap candle 4h tutup (+2 menit), tanpa gerbang BTC: candle hijau, sumbu bawah > 1,5x badan, volume > 3x rata-rata 20 candle, RSI14 < 36, ATR < 9%, volume 24 jam >= $2 juta; BTCUSDT, koin pembungkus/stablecoin/EUR, bStocks dikecualikan
 - Exit B: stop tier x1.0, trailing aktif di 2x ambang tier, tahan maks 6 candle 4h (24 jam); tanpa add fund, tanpa AI, BB-Upper arm-early OFF
