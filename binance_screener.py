@@ -36986,7 +36986,7 @@ ANTHROPIC_API_KEY = os.environ.get("ANTHROPIC_API_KEY", "")
 # fallback saat akun utama kehabisan kredit (lihat _anthropic_ai_call) -- bukan round-robin/
 # load-balancing antar akun. Kosongkan (default) = perilaku lama, tidak ada perubahan.
 ANTHROPIC_API_KEY_2 = os.environ.get("ANTHROPIC_API_KEY_2", "")
-AI_DECISION_MODEL  = "claude-sonnet-5"   # naik dari Haiku 4.5 (29/08/2026, maksimalkan kredit Anthropic yg jarang kepakai)
+AI_DECISION_MODEL  = "claude-haiku-4-5-20251001"   # 29/11/2026 (Mas Budi: "jadikan saja keduanya Haiku"): disamakan dgn AI_DECISION_MODEL_BABAK1; sebelumnya Sonnet 5 (naik dari Haiku 29/08/2026) tapi praktis tdk terpanggil krn semua keputusan aktif sudah memakai model=BABAK1
 # 04/09/2026: premis 29/08 di atas ("kredit jarang kepakai") sudah nggak berlaku lagi --
 # kredit Anthropic (dipakai lintas bot + Claude Code) terbukti terpakai deras, Sep 3 saja
 # ~$7 dari ~$17 kredit awal. Babak 1 (ai_decision_open, saringan per-kandidat SEBELUM
