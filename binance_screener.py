@@ -11831,6 +11831,17 @@ def is_quickbear_enabled(strat) -> bool:
         return False
 
 
+def quickbear_x_pct_for(strat) -> float:
+    """Per-strategy X% (Strategy Control column "QuickBear X%"): default QB_X_PCT, steps of 0.5, clamped to 0.5..20.
+    The floor 0.5 keeps the profit gate above the round-trip fee + safety margin used by the final live-price check."""
+    try:
+        v = float(load_strategy_config().get(strat, {}).get("quickbear_x_pct", QB_X_PCT))
+    except Exception:
+        v = QB_X_PCT
+    v = round(v * 2) / 2.0
+    return min(20.0, max(0.5, v))
+
+
 def _qb_opened_epoch(d) -> float:
     """Real open time of a deal (epoch seconds): opened_ts, else opened_at (WIB text), else the signal candle open."""
     try:
@@ -11871,12 +11882,13 @@ def _qb_get_1m(sym, now):
     return rows
 
 
-def quickbear_evaluate(rows, now_ms, ent_min, entry, price, k):
+def quickbear_evaluate(rows, now_ms, ent_min, entry, price, k, x_pct=None):
     """Pure decision logic (unit-tested). rows = 1-minute klines [(open_ms, open, close)], k = LTF minutes.
     Returns (fire: bool, info: dict). Needs: price >= entry*(1+X%), running LTF bar started at/after the entry minute and price < its open,
     and the 3 LTF bars before it each fully after the entry minute and bearish (close of last minute < open of first minute)."""
     kms = k * 60000
-    start_lvl = entry * (1 + QB_X_PCT / 100.0)
+    x_pct = QB_X_PCT if x_pct is None else x_pct
+    start_lvl = entry * (1 + x_pct / 100.0)
     if entry <= 0 or price < start_lvl:
         return False, {}
     cur_start = (now_ms // kms) * kms
@@ -11903,13 +11915,14 @@ def quickbear_check(sym, d, strat, entry, price):
         opened = _qb_opened_epoch(d)
         if k is None or entry <= 0 or price <= 0 or opened <= 0:
             return None
-        if price < entry * (1 + QB_X_PCT / 100.0):
+        x_pct = quickbear_x_pct_for(strat)
+        if price < entry * (1 + x_pct / 100.0):
             return None                                   # cheap gate first: no klines request while not in the profit zone
         now = time.time()
         rows = _qb_get_1m(sym, now)
         if not rows:
             return None
-        fire, info = quickbear_evaluate(rows, int(now * 1000), int(opened * 1000) // 60000 * 60000, entry, price, k)
+        fire, info = quickbear_evaluate(rows, int(now * 1000), int(opened * 1000) // 60000 * 60000, entry, price, k, x_pct)
         if not fire:
             return None
         live = get_price_now(sym)
@@ -11920,7 +11933,7 @@ def quickbear_check(sym, d, strat, entry, price):
                 log(f"[QUICKBEAR] {sym} sinyal terpenuhi tetapi harga live {live:.8g} < batas untung bersih {min_net:.8g} -- ditunda")
             return None
         return (f"QuickBear: 3 candle {k}m bearish berturut-turut + candle ke-4 sedang berjalan di bawah harga bukanya "
-                f"({_fmt_price(info['bar_open'])}); harga {_fmt_price(live)} >= avg {_fmt_price(entry)} +{QB_X_PCT:g}% "
+                f"({_fmt_price(info['bar_open'])}); harga {_fmt_price(live)} >= avg {_fmt_price(entry)} +{x_pct:g}% "
                 f"(untung kotor {(live / entry - 1) * 100:+.2f}%)")
     except Exception as e:
         log(f"WARN [QUICKBEAR] {sym}: {e}")
@@ -20911,9 +20924,10 @@ function confirmRule(parsed) {
           <th style="text-align:center;padding:5px 8px" title="Persentase koin yang DIJUAL saat close yang UNTUNG. 11/10/2026: mekanisme 'sisanya ke Simple Earn Flexible' sudah dicabut dari semua strategi (termasuk KeltnerBreak-12h) -- sekarang semua strategi selalu 100% (jual penuh). Kolom ini dipertahankan utk kompatibilitas, tidak direkomendasikan diubah dari 100.">Jual saat Close Untung (%)</th>
           <th style="text-align:center;padding:5px 8px">Cooldown Re-entry</th>
           <th style="text-align:center;padding:5px 8px" title="QuickBear = lapisan exit (bukan strategi). Kalau dicentang: deal strategi ini DITUTUP 100% begitu 3 candle TF kecil sudah tutup bearish berturut-turut dan candle ke-4 yang sedang berjalan juga bearish (di bawah harga bukanya), dengan syarat harga >= harga rata-rata deal + 1% dan masih untung bersih saat cek terakhir. TF kecil otomatis: 4h=3 menit, 8h=5 menit, 12h=5 menit, 1D=10 menit. Arm/trailing/hard stop/timeout strategi tetap jalan; yang kena duluan menutup. Default MATI.">Apply QuickBear<br><span style="font-size:9px;font-weight:normal">close 100%, hanya saat untung</span></th>
+          <th style="text-align:center;padding:5px 8px" title="Batas untung minimum QuickBear: harga harus >= harga rata-rata deal + X% sebelum QuickBear boleh menutup. Default 1%, naik/turun per 0,5%, minimal 0,5%. Makin kecil X, makin sering menyala dan makin kecil sisa untungnya (backtest 4h: X=0,5% terburuk +0,07%, X=1% +0,63%, X=2% +1,6%). Hanya dipakai kalau kotak Apply QuickBear dicentang.">QuickBear X%<br><span style="font-size:9px;font-weight:normal">di atas avg, step 0,5</span></th>
                     <th style="text-align:center;padding:5px 8px">Action</th>
         </tr></thead>
-                <tbody id="sc-body"><tr><td colspan="13" style="color:var(--muted);padding:8px">Loading...</td></tr></tbody>
+                <tbody id="sc-body"><tr><td colspan="14" style="color:var(--muted);padding:8px">Loading...</td></tr></tbody>
     </table>
     </div>
     </div>
@@ -22283,7 +22297,7 @@ function loadStrategyConfig() {
             var tbody = document.getElementById('sc-body');
             if (!tbody) return;
             if (!keys.length || !Object.keys(d || {}).length) {
-                tbody.innerHTML = '<tr><td colspan="13" style="color:var(--red);padding:8px">Error: data kosong</td></tr>';
+                tbody.innerHTML = '<tr><td colspan="14" style="color:var(--red);padding:8px">Error: data kosong</td></tr>';
                 return;
             }
             for (var i = 0; i < keys.length; i++) {
@@ -22330,6 +22344,9 @@ function loadStrategyConfig() {
                     + (cfg.quickbear_ltf_min
                         ? '<td style="text-align:center;padding:5px 8px;white-space:nowrap"><label style="display:flex;align-items:center;gap:4px;justify-content:center;cursor:pointer" title="4 candle x ' + cfg.quickbear_ltf_min + ' menit. Default mati."><input type="checkbox" id="sc-quickbear-' + k + '" ' + (cfg.quickbear === true ? 'checked' : '') + ' style="width:16px;height:16px;cursor:pointer"><span style="font-size:9px;color:var(--muted)">' + cfg.quickbear_ltf_min + 'm</span></label></td>'
                         : '<td style="text-align:center;padding:5px 8px"><span style="color:var(--muted);font-size:10px;font-style:italic" title="QuickBear belum didefinisikan untuk timeframe strategi ini">N/A</span></td>')
+                    + (cfg.quickbear_ltf_min
+                        ? '<td style="text-align:center;padding:5px 8px;white-space:nowrap"><input type="number" id="sc-quickbear-x-' + k + '" value="' + (cfg.quickbear_x_pct || 1) + '" min="0.5" max="20" step="0.5" style="width:56px;background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:4px;padding:3px 6px;font-size:11px" title="QuickBear baru boleh menutup bila harga >= avg + X%. Default 1, step 0,5, minimal 0,5."><span style="font-size:10px;color:var(--muted);margin-left:2px">%</span></td>'
+                        : '<td style="text-align:center;padding:5px 8px"><span style="color:var(--muted);font-size:10px;font-style:italic">N/A</span></td>')
                     + '<td style="text-align:center;padding:5px 8px">' + saveButton + '</td>'
                     + '</tr>';
             }
@@ -22355,7 +22372,7 @@ function loadStrategyConfig() {
         .catch(function(e) {
             var tbody = document.getElementById('sc-body');
             if (tbody) {
-                tbody.innerHTML = '<tr><td colspan="13" style="color:var(--red);padding:8px">Error fetch: ' + e + '</td></tr>';
+                tbody.innerHTML = '<tr><td colspan="14" style="color:var(--red);padding:8px">Error fetch: ' + e + '</td></tr>';
             }
         });
 }
@@ -22406,6 +22423,13 @@ function saveStrategyConfig(button) {
     var quickbearEl = document.getElementById('sc-quickbear-' + key);
     if (quickbearEl) {
         data[key].quickbear = quickbearEl.checked;
+    }
+    var quickbearXEl = document.getElementById('sc-quickbear-x-' + key);
+    if (quickbearXEl) {
+        var qx = parseFloat(quickbearXEl.value);
+        if (isNaN(qx)) qx = 1;
+        qx = Math.round(qx * 2) / 2;
+        data[key].quickbear_x_pct = Math.min(20, Math.max(0.5, qx));
     }
     var sellPctEl = document.getElementById('sc-sellpct-' + key);
     if (sellPctEl) {
@@ -33991,7 +34015,7 @@ def run_web_dashboard():
                 cfg = load_strategy_config()
                 terminated = get_terminated_strategies()
                 # 03/12/2026 QuickBear: read-only field telling the dashboard the LTF size (None = not defined for that strategy's timeframe)
-                return jsonify({k: {**v, "quickbear_ltf_min": quickbear_ltf_minutes(k)} for k, v in cfg.items() if k not in terminated})
+                return jsonify({k: {**v, "quickbear_ltf_min": quickbear_ltf_minutes(k), "quickbear_x_pct": quickbear_x_pct_for(k)} for k, v in cfg.items() if k not in terminated})
             save_strategy_config(request.get_json(force=True, silent=True) or {})
             sync_max_deals_globals()  # biar perubahan max_deals langsung kepakai tanpa restart
             return jsonify({"ok": True})
