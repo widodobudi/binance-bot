@@ -22886,13 +22886,13 @@ setInterval(function(){ autoSellCurrentAssets.forEach(refreshAutoSellRowPrice); 
       </select>
     <select id="ct-filter-reason" onclick="event.stopPropagation()" style="background:var(--bg);color:var(--fg);border:1px solid var(--border);border-radius:4px;padding:3px 6px;font-size:11px">
         <option value="">Semua alasan close</option>
+        <option value="__show_all__">&#9733; SEMUA + tersembunyi (hard stop, reconcile, strategi dijeda)</option>
         <option value="Take Profit (custom)">Take Profit (custom)</option>
         <option value="Trailing">Trailing</option>
         <option value="Hard Stop">Hard Stop</option>
         <option value="Timeout (candle limit)">Timeout (candle limit)</option>
         <option value="Manual Reconcile">Manual Reconcile</option>
         <option value="Lainnya">Lainnya</option>
-        <option value="__show_all__">— Tampilkan SEMUA (termasuk tersembunyi) —</option>
       </select>
     <input type="text" id="ct-filter-search" onclick="event.stopPropagation()" oninput="renderClosedTradesRows()" placeholder="cari pair..." style="background:var(--bg);color:var(--fg);border:1px solid var(--border);border-radius:4px;padding:3px 6px;font-size:11px;width:110px">
     <button onclick="event.stopPropagation();loadClosedTrades()" style="background:var(--accent);color:#000;border:none;border-radius:4px;padding:4px 10px;font-size:11px;cursor:pointer">Reload</button>

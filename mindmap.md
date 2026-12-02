@@ -199,6 +199,10 @@
 - Notif Telegram "sudah normal kembali" tetap dari _anthropic_ai_call (tidak ada notif baru); biaya ~sepersekian sen/panggilan
 - Uji: simulasi gagal/berhasil/sudah-OK -> down/ok/skip, py_compile OK
 - Status: deploy 29/11 (commit e4b0ad1)
+### closed-reason-showall-top (HASH, 02/12, Mas Budi: "2") -- tampilan saja, tidak menyentuh trading
+- Dropdown alasan close di Closed Trades: pilihan "SEMUA + tersembunyi" (hard stop, [hold:, manual reconcile, strategi dijeda) dipindah dari paling bawah ke urutan ke-2 tepat di bawah "Semua alasan close" dan diberi nama jelas; nilai internal __show_all__ dan logikanya tidak berubah. "Semua alasan close" tetap TIDAK menampilkan baris tersembunyi
+- Belum dikerjakan (opsi 1 yg tidak dipilih): multi-pilih alasan dan kategori terpisah utk Manual close / Keputusan AI
+- Status: deploy 02/12 (commit HASH)
 ### top-gainer-strategies (92d0505, 29/11, Mas Budi: "DIPERBOLEHKAN ... DISERTAKAN SAJA") -- 3 STRATEGI BARU uang asli $6, maks 3 deal per strategi, tanpa add fund, tanpa AI
 - Kejadian: tiap candle 4h tutup (+2 menit), koin masuk top-10 kenaikan 24 jam (6 candle 4h, universe koin non-excluded dgn volume 24j >= $2 juta) DAN naik >= 5%; thread T-TG (uji tanpa order saat restart). Buy-semua-top-gainer = -0,4..-0,6%/deal, jadi disaring 3 cara
 - tg_calm_4h TG-CalmOverbought-4h: RSI14 >= 78, volume < 2,2x, sumbu atas >= 21% range; exit A (stop x1,1, trailing 4x, tahan 15 candle). 1 menit: 439 deal +1,37%, WR 55%, latih +1,87 / uji +0,72, 5/5 tahun
