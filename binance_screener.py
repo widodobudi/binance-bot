@@ -11733,6 +11733,67 @@ def check_kb12h_aplus_review():
         log(f"WARN check_kb12h_aplus_review: {e}")
 
 
+# 02/12/2026 (Mas Budi: "KAMU REMARK DAN REMIND BUAT SAYA"): TG-BearQuiet-4h opened 2 deals (EUL -12.17%, MARSCOIN -9.43%, both hard
+# stops) in its first day. Checked: no code bug (stop = tier base x K1.0, fills match the trigger, universe size = research size).
+# In the 1-minute backtest 25% of its deals (46/184) lost >= 8% and P(first two both lose) ~ 10%, so 2 deals prove nothing. Mas Budi asked
+# for a review after 10 closed deals: e-mail (NOT Telegram) at 10 and 20 closed deals, compared with the backtest (+1.21%/deal, WR 68%,
+# worst -11.2%). Never changes anything by itself; pausing is Mas Budi's call in Strategy Control.
+TG_BEAR_REVIEW_AT = (10, 20)
+TG_BEAR_REVIEW_SINCE_WIB = "2026-12-01 07:00:00"   # first TG-BearQuiet-4h deal opened 01/12 07:02 WIB
+TG_BEAR_REVIEW_FLAG_FILE = os.path.join(DATA_DIR, "tg_bear_review_sent.json")
+
+
+def check_tg_bear_review():
+    try:
+        sent = {}
+        if os.path.exists(TG_BEAR_REVIEW_FLAG_FILE):
+            with open(TG_BEAR_REVIEW_FLAG_FILE) as f:
+                sent = json.load(f) or {}
+        if all(str(n) in sent for n in TG_BEAR_REVIEW_AT) or not os.path.exists(TRADES_CSV):
+            return
+        rows = []
+        with open(TRADES_CSV, newline='', encoding='utf-8') as f:
+            for r in csv.DictReader(f):
+                if (r.get('status') == 'CLOSED' and r.get('strategy') == 'tg_bear_4h'
+                        and (r.get('open_time_wib') or '') >= TG_BEAR_REVIEW_SINCE_WIB):
+                    try:
+                        rows.append((float(r.get('profit_pct') or 0), float(r.get('base_usd') or 0) or 6.0,
+                                     r.get('symbol', ''), float(r.get('atr_pct') or 0)))
+                    except ValueError:
+                        continue
+        n = len(rows)
+        due = [c for c in TG_BEAR_REVIEW_AT if n >= c and str(c) not in sent]
+        if not due:
+            return
+        c = max(due)
+        wins = sum(1 for p, *_ in rows if p > 0)
+        stops = sum(1 for p, *_ in rows if p <= -8)
+        usd = sum(u for _, u, *_ in rows)
+        pnl = sum(p / 100 * u for p, u, *_ in rows)
+        avg = sum(p for p, *_ in rows) / n
+        per_usd = pnl / usd * 100 if usd else 0.0
+        worst = min(p for p, *_ in rows)
+        ok = avg >= 0 and wins / n >= 0.5
+        verdict = ("SESUAI -- rata-rata tidak negatif dan menang >= 50%, lanjutkan." if ok else
+                   "BELUM SESUAI -- bandingkan dgn backtest; Mas Budi boleh menjeda di Strategy Control atau minta Claude meninjau aturan.")
+        body = (f"Review TG-BearQuiet-4h (modal $6, maks 3 deal) -- {n} deal tutup sejak {TG_BEAR_REVIEW_SINCE_WIB} WIB (checkpoint {c}).\n\n"
+                f"Menang: {wins}/{n} ({wins / n * 100:.0f}%)   (backtest 1 menit: 68%)\n"
+                f"Rata-rata per deal: {avg:+.2f}%   (backtest: +1,21%)\n"
+                f"Untung per $ (tertimbang modal): {per_usd:+.2f}%\n"
+                f"Total untung/rugi kira2: ${pnl:+.2f}\n"
+                f"Rugi terburuk: {worst:+.2f}%   (backtest terburuk -11,2%)\n"
+                f"Deal kena hard stop (rugi >= 8%): {stops}/{n}   (backtest: 25%)\n\n"
+                f"Kesimpulan: {verdict}\n\n"
+                f"Catatan: 10-20 deal masih sampel kecil; selisih beberapa persen dari backtest masih wajar. Bot tidak mengubah apa pun sendiri.")
+        send_email_open_long(f"[Bot] Review TG-BearQuiet-4h {n} deal: {'SESUAI' if ok else 'BELUM SESUAI'}", body)
+        for d_ in due:
+            sent[str(d_)] = {"at_wib": now_wib().strftime('%Y-%m-%d %H:%M:%S'), "n": n, "avg": round(avg, 3), "ok": ok}
+        with open(TG_BEAR_REVIEW_FLAG_FILE, 'w') as f:
+            json.dump(sent, f)
+    except Exception as e:
+        log(f"WARN check_tg_bear_review: {e}")
+
+
 def kb12h_ekstrem_st1d_down(symbol: str):
     """True if Supertrend(10,3) of the last CLOSED 1D candle is down; None on data failure."""
     now = time.time()
@@ -19894,6 +19955,7 @@ def run_thread_orphan_reclaim():
         try:
             check_orphan_combine_checkin_reminder()
             check_kb12h_aplus_review()
+            check_tg_bear_review()   # 02/12/2026 review after 10 / 20 closed TG-BearQuiet-4h deals
             check_tc4h_v2_review()
             check_binance_proxy_health_email()
             with cancelled_deal_price_lock:
