@@ -11794,6 +11794,139 @@ def check_tg_bear_review():
         log(f"WARN check_tg_bear_review: {e}")
 
 
+# ── QuickBear (03/12/2026, Mas Budi: "SETUJU" to build, "semua mati lebih dulu") ─────────────────────────────────────────────
+# An EXIT OVERLAY, not a strategy: it never opens a deal. For every active deal whose strategy has the "Apply QuickBear" box ticked in
+# Strategy Control, it closes 100% of the position as soon as (1) the current price is >= average price + QB_X_PCT (the deal's own
+# entry_price, so add-funds are included), (2) the 3 LTF candles right before the running one are CLOSED and bearish (close < open) and all
+# formed after the deal was opened, and (3) the running (4th) LTF candle is already bearish (price < its open) -- no waiting for it to close.
+# Before selling, the live price is read again and must still be >= entry + fee + QB_SAFETY_PCT, so a QuickBear close is a net profit.
+# Candle size follows the strategy timeframe (4 candles x LTF): 4h -> 3 min, 8h -> 5 min (not back-tested), 12h -> 5 min, 1D -> 10 min.
+# Binance has no 2m/10m klines, so LTF bars are built from 1-minute klines on the epoch grid (same grid as TradingView).
+# Arm / trailing / hard stop / timeout of the strategy stay as they are; whichever fires first closes. Default OFF for every strategy.
+# Back-test (scratchpad newstrat/qb_intrabar.py, qb_adapt.py, 1-minute data, slippage 0.1%): X=1%, 4h deals (1,364) with 3m: deals that were
+# in profit >= 2% and still ended negative 23% -> 9%, win rate 65% -> 77%, average profit per deal +1.82% -> +0.97%, QuickBear closes were
+# 100% net profitable (worst +0.63%). 12h (KB12h) 5m: average +2.26% -> -0.70% (NOT recommended); 1D 10m: +1.36% -> +0.32%.
+QB_X_PCT = 1.0
+QB_MIN_BEARISH_BARS = 4          # 3 closed + the running one
+QB_SAFETY_PCT = 0.3              # extra margin above the round-trip fee at the final live-price check
+QB_KLINE_CACHE_SEC = 15
+QB_LTF_MIN_BY_TF = {'4h': 3, '8h': 5, '12h': 5, '1d': 10}
+_qb_kline_cache = {}
+_qb_kline_lock = threading.Lock()
+_qb_log_ts = {}
+
+
+def quickbear_ltf_minutes(strat):
+    """LTF candle size in minutes for a strategy, or None when QuickBear is not defined for its timeframe (e.g. 1h strategies)."""
+    if strat in ('mombreak_1h', 'rule_triggered'):
+        return None
+    tf = str(BB_UPPER_TF_BY_STRATEGY.get(strat, TIMEFRAME)).lower()
+    return QB_LTF_MIN_BY_TF.get(tf)
+
+
+def is_quickbear_enabled(strat) -> bool:
+    try:
+        return load_strategy_config().get(strat, {}).get("quickbear", False) is True
+    except Exception:
+        return False
+
+
+def _qb_opened_epoch(d) -> float:
+    """Real open time of a deal (epoch seconds): opened_ts, else opened_at (WIB text), else the signal candle open."""
+    try:
+        v = float(d.get('opened_ts', 0) or 0)
+        if v > 0:
+            return v
+    except (TypeError, ValueError):
+        pass
+    try:
+        txt = d.get('opened_at')
+        if txt:
+            return datetime.strptime(str(txt)[:19], '%Y-%m-%d %H:%M:%S').replace(tzinfo=timezone(timedelta(hours=7))).timestamp()
+    except Exception:
+        pass
+    try:
+        return float(d.get('opened_candle_ts', 0) or 0) / 1000.0
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def _qb_get_1m(sym, now):
+    with _qb_kline_lock:
+        c = _qb_kline_cache.get(sym)
+        if c and now - c[0] < QB_KLINE_CACHE_SEC:
+            return c[1]
+    r = _binance_get("/api/v3/klines", params={'symbol': sym, 'interval': '1m', 'limit': 90}, timeout=15)
+    rows = None
+    if r is not None:
+        try:
+            raw = r.json()
+            if isinstance(raw, list) and len(raw) >= 20:
+                rows = [(int(x[0]), float(x[1]), float(x[4])) for x in raw]   # (open time ms, open, close)
+        except Exception:
+            rows = None
+    if rows is not None:
+        with _qb_kline_lock:
+            _qb_kline_cache[sym] = (now, rows)
+    return rows
+
+
+def quickbear_evaluate(rows, now_ms, ent_min, entry, price, k):
+    """Pure decision logic (unit-tested). rows = 1-minute klines [(open_ms, open, close)], k = LTF minutes.
+    Returns (fire: bool, info: dict). Needs: price >= entry*(1+X%), running LTF bar started at/after the entry minute and price < its open,
+    and the 3 LTF bars before it each fully after the entry minute and bearish (close of last minute < open of first minute)."""
+    kms = k * 60000
+    start_lvl = entry * (1 + QB_X_PCT / 100.0)
+    if entry <= 0 or price < start_lvl:
+        return False, {}
+    cur_start = (now_ms // kms) * kms
+    if cur_start < ent_min:
+        return False, {}
+    byts = {ot: (o, c) for ot, o, c in rows}
+    cur_first = byts.get(cur_start)
+    if cur_first is None or not price < cur_first[0]:
+        return False, {}
+    for j in range(1, QB_MIN_BEARISH_BARS):
+        bs = cur_start - j * kms
+        if bs < ent_min:
+            return False, {}
+        first, last = byts.get(bs), byts.get(bs + kms - 60000)
+        if first is None or last is None or not last[1] < first[0]:
+            return False, {}
+    return True, {"bar_open": cur_first[0], "k": k}
+
+
+def quickbear_check(sym, d, strat, entry, price):
+    """Called from thread2_monitor for deals of strategies with the QuickBear box ticked. Returns the close reason text or None."""
+    try:
+        k = quickbear_ltf_minutes(strat)
+        opened = _qb_opened_epoch(d)
+        if k is None or entry <= 0 or price <= 0 or opened <= 0:
+            return None
+        if price < entry * (1 + QB_X_PCT / 100.0):
+            return None                                   # cheap gate first: no klines request while not in the profit zone
+        now = time.time()
+        rows = _qb_get_1m(sym, now)
+        if not rows:
+            return None
+        fire, info = quickbear_evaluate(rows, int(now * 1000), int(opened * 1000) // 60000 * 60000, entry, price, k)
+        if not fire:
+            return None
+        live = get_price_now(sym)
+        min_net = entry * (1 + (FEE_ROUND_TRIP_PCT + QB_SAFETY_PCT) / 100.0)
+        if live <= 0 or live < min_net:
+            if now - _qb_log_ts.get(sym, 0) > 120:
+                _qb_log_ts[sym] = now
+                log(f"[QUICKBEAR] {sym} sinyal terpenuhi tetapi harga live {live:.8g} < batas untung bersih {min_net:.8g} -- ditunda")
+            return None
+        return (f"QuickBear: 3 candle {k}m bearish berturut-turut + candle ke-4 sedang berjalan di bawah harga bukanya "
+                f"({_fmt_price(info['bar_open'])}); harga {_fmt_price(live)} >= avg {_fmt_price(entry)} +{QB_X_PCT:g}% "
+                f"(untung kotor {(live / entry - 1) * 100:+.2f}%)")
+    except Exception as e:
+        log(f"WARN [QUICKBEAR] {sym}: {e}")
+        return None
+
+
 def kb12h_ekstrem_st1d_down(symbol: str):
     """True if Supertrend(10,3) of the last CLOSED 1D candle is down; None on data failure."""
     now = time.time()
@@ -15300,6 +15433,7 @@ def thread2_monitor():
         _be_forced_close=False   # 06/10/2026: penutupan impas brkX2-4h (lewati gerbang AI close)
         _crowd_forced_close=False   # 21/11/2026 crowd-bounce-close (lewati gerbang AI close)
         _ema20_forced_close=False   # 23/11/2026 pb4h-ema20-exit (lewati gerbang AI close)
+        _qb_forced_close=False   # 03/12/2026 QuickBear (lewati gerbang AI close; selalu untung bersih)
         # TP custom: tutup otomatis begitu U/PnL bersih (net -0.2% fee) sudah >= target $ per deal
         # (default $1.00 kalau belum diisi manual). Pakai estimate_deal_total_usd()
         # (qty_coin * entry_price aktual) supaya modal yang dipakai cek TP sama persis dengan
@@ -15793,6 +15927,12 @@ def thread2_monitor():
             if _ema_reason:
                 do_close = True; _ema20_forced_close = True
                 reason = _ema_reason
+        # 03/12/2026 QuickBear (lihat REMARK di quickbear_check): overlay exit, hanya untuk strategi yg kotak "Apply QuickBear"-nya dicentang
+        if not do_close and not _is_akum and entry > 0 and is_quickbear_enabled(strat):
+            _qb_reason = quickbear_check(sym, d, strat, entry, price)
+            if _qb_reason:
+                do_close = True; _qb_forced_close = True
+                reason = _qb_reason
         # simpan peak/armed/last_price
         with active_deals_lock:
             if sym in active_deals:
@@ -15833,7 +15973,7 @@ def thread2_monitor():
             # notifikasi Telegram + boros API call AI utk keputusan yg pada dasarnya sama
             # berulang-ulang. Generik lintas SEMUA strategi (bukan cuma trend_confirm_4h),
             # krn ini bug pemborosan, bukan pilihan desain per-strategi.
-            if not _ai_override_bypassed and not _tier_forced_close and not _be_forced_close and not _crowd_forced_close and not _ema20_forced_close and get_deal_override(sym, 'ai_call', is_ai_call_close_enabled(strat)):
+            if not _ai_override_bypassed and not _tier_forced_close and not _be_forced_close and not _crowd_forced_close and not _ema20_forced_close and not _qb_forced_close and get_deal_override(sym, 'ai_call', is_ai_call_close_enabled(strat)):
                 _close_ai_hold_until = float(d.get('close_ai_hold_until', 0) or 0)
                 if time.time() < _close_ai_hold_until:
                     log(f"[T2] {sym} CLOSE di-hold (cooldown AI {(_close_ai_hold_until - time.time())/60:.1f} menit lagi, reason: {reason})")
@@ -20770,9 +20910,10 @@ function confirmRule(parsed) {
           <th style="text-align:center;padding:5px 8px">Add Fund (USDT)</th>
           <th style="text-align:center;padding:5px 8px" title="Persentase koin yang DIJUAL saat close yang UNTUNG. 11/10/2026: mekanisme 'sisanya ke Simple Earn Flexible' sudah dicabut dari semua strategi (termasuk KeltnerBreak-12h) -- sekarang semua strategi selalu 100% (jual penuh). Kolom ini dipertahankan utk kompatibilitas, tidak direkomendasikan diubah dari 100.">Jual saat Close Untung (%)</th>
           <th style="text-align:center;padding:5px 8px">Cooldown Re-entry</th>
+          <th style="text-align:center;padding:5px 8px" title="QuickBear = lapisan exit (bukan strategi). Kalau dicentang: deal strategi ini DITUTUP 100% begitu 3 candle TF kecil sudah tutup bearish berturut-turut dan candle ke-4 yang sedang berjalan juga bearish (di bawah harga bukanya), dengan syarat harga >= harga rata-rata deal + 1% dan masih untung bersih saat cek terakhir. TF kecil otomatis: 4h=3 menit, 8h=5 menit, 12h=5 menit, 1D=10 menit. Arm/trailing/hard stop/timeout strategi tetap jalan; yang kena duluan menutup. Default MATI.">Apply QuickBear<br><span style="font-size:9px;font-weight:normal">close 100%, hanya saat untung</span></th>
                     <th style="text-align:center;padding:5px 8px">Action</th>
         </tr></thead>
-                <tbody id="sc-body"><tr><td colspan="12" style="color:var(--muted);padding:8px">Loading...</td></tr></tbody>
+                <tbody id="sc-body"><tr><td colspan="13" style="color:var(--muted);padding:8px">Loading...</td></tr></tbody>
     </table>
     </div>
     </div>
@@ -22142,7 +22283,7 @@ function loadStrategyConfig() {
             var tbody = document.getElementById('sc-body');
             if (!tbody) return;
             if (!keys.length || !Object.keys(d || {}).length) {
-                tbody.innerHTML = '<tr><td colspan="12" style="color:var(--red);padding:8px">Error: data kosong</td></tr>';
+                tbody.innerHTML = '<tr><td colspan="13" style="color:var(--red);padding:8px">Error: data kosong</td></tr>';
                 return;
             }
             for (var i = 0; i < keys.length; i++) {
@@ -22186,6 +22327,9 @@ function loadStrategyConfig() {
                         ? '<td style="text-align:center;padding:5px 8px"><span style="opacity:0.35;color:var(--muted);font-size:10px;font-style:italic" title="MomentumBreak selalu jual 100% saat close (setelan ini tidak berlaku)">100% (tetap)</span></td>'
                         : '<td style="text-align:center;padding:5px 8px"><input type="number" id="sc-sellpct-' + k + '" value="' + (cfg.close_sell_pct || 100) + '" min="1" max="100" step="1" style="width:55px;background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:4px;padding:3px 6px;font-size:11px" title="Persentase koin yang DIJUAL saat close yang UNTUNG. Sisanya disimpan di Simple Earn Flexible (kalau koin tidak punya produk Earn atau sisa terlalu kecil, dijual 100%). Close rugi / hard-stop selalu 100%. 100 = jual semua (perilaku lama)."></td>')
                     + '<td style="text-align:center;padding:5px 8px"><input type="checkbox" id="sc-cooldown-' + k + '" ' + (cooldownEnabled ? 'checked' : '') + ' style="width:16px;height:16px;cursor:pointer" title="Skip re-entry pair yang sama selama masih cooldown"></td>'
+                    + (cfg.quickbear_ltf_min
+                        ? '<td style="text-align:center;padding:5px 8px;white-space:nowrap"><label style="display:flex;align-items:center;gap:4px;justify-content:center;cursor:pointer" title="4 candle x ' + cfg.quickbear_ltf_min + ' menit. Default mati."><input type="checkbox" id="sc-quickbear-' + k + '" ' + (cfg.quickbear === true ? 'checked' : '') + ' style="width:16px;height:16px;cursor:pointer"><span style="font-size:9px;color:var(--muted)">' + cfg.quickbear_ltf_min + 'm</span></label></td>'
+                        : '<td style="text-align:center;padding:5px 8px"><span style="color:var(--muted);font-size:10px;font-style:italic" title="QuickBear belum didefinisikan untuk timeframe strategi ini">N/A</span></td>')
                     + '<td style="text-align:center;padding:5px 8px">' + saveButton + '</td>'
                     + '</tr>';
             }
@@ -22211,7 +22355,7 @@ function loadStrategyConfig() {
         .catch(function(e) {
             var tbody = document.getElementById('sc-body');
             if (tbody) {
-                tbody.innerHTML = '<tr><td colspan="12" style="color:var(--red);padding:8px">Error fetch: ' + e + '</td></tr>';
+                tbody.innerHTML = '<tr><td colspan="13" style="color:var(--red);padding:8px">Error fetch: ' + e + '</td></tr>';
             }
         });
 }
@@ -22258,6 +22402,10 @@ function saveStrategyConfig(button) {
             var ep = elapsedEl ? parseFloat(elapsedEl.value) : 100;
             data[key].btc_gate_elapsed_pct = (ep >= 0 && ep <= 100) ? ep : 100;
         }
+    }
+    var quickbearEl = document.getElementById('sc-quickbear-' + key);
+    if (quickbearEl) {
+        data[key].quickbear = quickbearEl.checked;
     }
     var sellPctEl = document.getElementById('sc-sellpct-' + key);
     if (sellPctEl) {
@@ -22892,6 +23040,7 @@ setInterval(function(){ autoSellCurrentAssets.forEach(refreshAutoSellRowPrice); 
         <option value="Hard Stop">Hard Stop</option>
         <option value="Timeout (candle limit)">Timeout (candle limit)</option>
         <option value="Manual Reconcile">Manual Reconcile</option>
+        <option value="QuickBear">QuickBear</option>
         <option value="Lainnya">Lainnya</option>
       </select>
     <input type="text" id="ct-filter-search" onclick="event.stopPropagation()" oninput="renderClosedTradesRows()" placeholder="cari pair..." style="background:var(--bg);color:var(--fg);border:1px solid var(--border);border-radius:4px;padding:3px 6px;font-size:11px;width:110px">
@@ -33841,7 +33990,8 @@ def run_web_dashboard():
             if request.method == "GET":
                 cfg = load_strategy_config()
                 terminated = get_terminated_strategies()
-                return jsonify({k: v for k, v in cfg.items() if k not in terminated})
+                # 03/12/2026 QuickBear: read-only field telling the dashboard the LTF size (None = not defined for that strategy's timeframe)
+                return jsonify({k: {**v, "quickbear_ltf_min": quickbear_ltf_minutes(k)} for k, v in cfg.items() if k not in terminated})
             save_strategy_config(request.get_json(force=True, silent=True) or {})
             sync_max_deals_globals()  # biar perubahan max_deals langsung kepakai tanpa restart
             return jsonify({"ok": True})
@@ -36359,6 +36509,8 @@ def run_web_dashboard():
                 return "Timeout (candle limit)"
             if r.startswith("manual reconcile"):
                 return "Manual Reconcile"
+            if r.startswith("quickbear"):
+                return "QuickBear"
             return "Lainnya"
 
         @app.route("/api/closed_trades")
