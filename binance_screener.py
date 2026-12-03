@@ -2238,7 +2238,8 @@ def total_max_deals_all_strategies() -> int:
 # 28-29/09/2026 (permintaan Mas Budi): strategi yang di-PAUSE dan SEMUA deal-nya disembunyikan dari tampilan dashboard default
 # (Closed Trades + kartu Performance per Strategi). Data tetap ada di CSV / counter fase / batas rugi harian; tampil lagi kalau
 # strategi dipilih eksplisit di filter Closed Trades atau ?show_paused=1. Satu sumber kebenaran utk kedua endpoint.
-PAUSED_HIDDEN_STRATEGIES = ('brkX2_crossema', 'reversal', 'akum_entry_a', 'akum_entry_b', 'hunting_4h', 'rvolbreak_1h', 'mombreak_1h', 'bbsnap_4h', 'decouple_4h', 'topgainers_4h')
+PAUSED_HIDDEN_STRATEGIES = ('brkX2_crossema', 'reversal', 'akum_entry_a', 'akum_entry_b', 'hunting_4h', 'rvolbreak_1h', 'mombreak_1h', 'bbsnap_4h', 'decouple_4h', 'topgainers_4h', 'tg_bear_4h')
+# 03/12/2026 (Mas Budi: "MATIKAN DAN PERMANEN DESTROY DATA JUGA"): tg_bear_4h TERMINATED -- see TG_BEAR_TERMINATED REMARK near thread_tg_scan.
 # 27/10/2026 (permintaan Mas Budi, "setuju dan hilangkan semua closed deals dan strateginya
 # pada semua menu"): topgainers_4h TERMINATE -- lihat REMARK lengkap di TOPGAINERS_ENABLED.
 # 26/10/2026 (permintaan Mas Budi, "TERMINATE DAN DELETE SAJA closed deals nya, biar kita maju
@@ -2304,6 +2305,7 @@ def get_terminated_strategies() -> set:
             # SAJA via mekanisme ini (sama persis rvolbreak_1h) -- data CSV/strategy_config.json
             # TIDAK disentuh, baris lama di Closed Deals/History tetap utuh seperti sebelumnya.
             "brkX2": False,
+            "tg_bear_4h": False,   # 03/12/2026: TG-BearQuiet-4h terminated (3 live deals, 3 hard stops, no robust edge) -- see TG_BEAR_TERMINATED
             "reversal": REVERSAL_ENABLED,
             "brkX2_crossema": STRAT_CROSSEMA_ENABLED,
             "akum_entry_a": STRAT_AKUM_ENABLED,
@@ -13850,7 +13852,6 @@ def heartbeat_general_tick():
                            (csv_progress('wyckoff_spring_4h'), 'Wyckoff-Spring-4h', 'wyckoff_spring_4h'),
                            (csv_progress('hammer_cap_4h'), 'Hammer-Kapitulasi-4h', 'hammer_cap_4h'),
                            (csv_progress('tg_calm_4h'), 'TG-CalmOverbought-4h', 'tg_calm_4h'),
-                           (csv_progress('tg_bear_4h'), 'TG-BearQuiet-4h', 'tg_bear_4h'),
                            (csv_progress('tg_surge_4h'), 'TG-BTCSurge-4h', 'tg_surge_4h')):
         live_lines.append(f"• {label}  {_hb_detail(p['n'], p['win'], p['total_pct']) if p else _hb_detail(0, 0, 0.0)}")
         live_lines.append(_hb_speed_line(_hb_recent.get(skey)))
@@ -13982,7 +13983,7 @@ SCAN_BLOCKERS_LIVE_KEYS = {
     "KeltnerBreak-1D", "PantulanPanik-4h",   # 14/11/2026 'nearmiss-kb1d-pb4h'
     "Wyckoff-Spring-4h",                     # 18/11/2026
     "Hammer-Kapitulasi-4h",                  # 28/11/2026
-    "TG-CalmOverbought-4h", "TG-BearQuiet-4h", "TG-BTCSurge-4h",   # 29/11/2026
+    "TG-CalmOverbought-4h", "TG-BTCSurge-4h",   # 29/11/2026 (TG-BearQuiet-4h removed 03/12/2026)
 }
 
 def get_scan_blockers() -> dict:
@@ -20108,7 +20109,7 @@ def run_thread_orphan_reclaim():
         try:
             check_orphan_combine_checkin_reminder()
             check_kb12h_aplus_review()
-            check_tg_bear_review()   # 02/12/2026 review after 10 / 20 closed TG-BearQuiet-4h deals
+            # check_tg_bear_review() -- 03/12/2026 not called any more: TG-BearQuiet-4h terminated (see TG_BEAR_TERMINATED)
             check_tc4h_v2_review()
             check_binance_proxy_health_email()
             with cancelled_deal_price_lock:
@@ -21602,7 +21603,6 @@ refreshRuleWatchAi();
           <option value="Wyckoff-Spring-4h">Wyckoff-Spring-4h</option>
           <option value="Hammer-Kapitulasi-4h">Hammer-Kapitulasi-4h</option>
           <option value="TG-CalmOverbought-4h">TG-CalmOverbought-4h</option>
-          <option value="TG-BearQuiet-4h">TG-BearQuiet-4h</option>
           <option value="TG-BTCSurge-4h">TG-BTCSurge-4h</option>
           <option value="Decouple-4h">Decouple-4h</option>
           <option value="Dip-Buy Universe">Dip-Buy Universe</option>
@@ -23030,7 +23030,6 @@ setInterval(function(){ autoSellCurrentAssets.forEach(refreshAutoSellRowPrice); 
 <label style="display:flex;align-items:center;gap:6px;padding:3px 2px;font-size:11px;cursor:pointer"><input type="checkbox" class="ct-strat-check" value="wyckoff_spring_4h" onchange="onCtStratCheckChange()">Wyckoff-Spring-4h</label>
 <label style="display:flex;align-items:center;gap:6px;padding:3px 2px;font-size:11px;cursor:pointer"><input type="checkbox" class="ct-strat-check" value="hammer_cap_4h" onchange="onCtStratCheckChange()">Hammer-Kapitulasi-4h</label>
 <label style="display:flex;align-items:center;gap:6px;padding:3px 2px;font-size:11px;cursor:pointer"><input type="checkbox" class="ct-strat-check" value="tg_calm_4h" onchange="onCtStratCheckChange()">TG-CalmOverbought-4h</label>
-<label style="display:flex;align-items:center;gap:6px;padding:3px 2px;font-size:11px;cursor:pointer"><input type="checkbox" class="ct-strat-check" value="tg_bear_4h" onchange="onCtStratCheckChange()">TG-BearQuiet-4h</label>
 <label style="display:flex;align-items:center;gap:6px;padding:3px 2px;font-size:11px;cursor:pointer"><input type="checkbox" class="ct-strat-check" value="tg_surge_4h" onchange="onCtStratCheckChange()">TG-BTCSurge-4h</label>
         <label style="display:flex;align-items:center;gap:6px;padding:4px 2px 2px;font-size:11px;cursor:pointer;margin-top:4px;border-top:1px solid var(--border)"><input type="checkbox" id="ct-strat-exclude-hardstop" onchange="onCtStratCheckChange()" style="margin-top:4px">Exclude hardstop volatilitas</label>
       </div>
@@ -28837,7 +28836,12 @@ TG_SURGE_ATR_MAX = 3.2
 TG_BEAR_EXT20_MIN = 15.0
 TG_BEAR_RVOL_MAX = 1.66
 TG_BEAR_R4_MIN = 0.59
-TG_PRIORITY = ('tg_surge_4h', 'tg_bear_4h', 'tg_calm_4h')   # a coin can only hold one deal; best per-deal result first
+# 03/12/2026 TG_BEAR_TERMINATED (Mas Budi: "MATIKAN DAN PERMANEN DESTROY DATA JUGA"): TG-BearQuiet-4h (tg_bear_4h) lost its first 3 live deals, all hard stops
+# (EUL -12.17%, MARSCOIN -9.43%, MEME -11.78%, about -$2.00). Analysis 03/12: no code bug, 3 losses in a row ~1.1% of backtest windows, no feature
+# separates the hard stops, tighter stops/other exits do not help, and its edge was not robust across years (2022 -0.3%, 2025 -0.1% on the 4h proxy;
+# no bear-regime rule positive in >= 4 years exists). Its scan is removed from TG_PRIORITY, it is hidden from Strategy Control / Performance / Closed
+# Trades, and the 10/20-deal review e-mail is no longer called. Constants and name maps stay ONLY so a deal that might still be open keeps being managed.
+TG_PRIORITY = ('tg_surge_4h', 'tg_calm_4h')   # a coin can only hold one deal; best per-deal result first
 _tg_last_candle = [(int(time.time()) // STRAT4H_SECONDS) * STRAT4H_SECONDS * 1000]
 
 
@@ -33987,11 +33991,6 @@ def run_web_dashboard():
                     "status": "ok",
                     "syarat": "Tidak ada gerbang BTC: top gainer 24 jam yang sangat jenuh beli (RSI >= 78) tapi volumenya belum meledak. Backtest 1 menit 2022-2026 positif 5/5 tahun.",
                 },
-                "tg_bear_4h": {
-                    "label": "TG-BearQuiet-4h",
-                    "status": "ok" if _btc_st1d_down is True else "blocked",
-                    "syarat": "Hanya saat BTC Supertrend 1D TURUN (top gainer yang naik tenang saat pasar turun).",
-                },
                 "tg_surge_4h": {
                     "label": "TG-BTCSurge-4h",
                     "status": "ok" if _btc_st1d_down is False else "blocked",
@@ -36477,7 +36476,7 @@ def run_web_dashboard():
                 ("panic_bounce_4h", "PantulanPanik-4h"),   # 14/11/2026 new strategy
                 ("wyckoff_spring_4h", "Wyckoff-Spring-4h"),   # 18/11/2026 new strategy
                 ("hammer_cap_4h", "Hammer-Kapitulasi-4h"),    # 28/11/2026 new strategy
-                ("tg_calm_4h", "TG-CalmOverbought-4h"), ("tg_bear_4h", "TG-BearQuiet-4h"), ("tg_surge_4h", "TG-BTCSurge-4h"),   # 29/11/2026 new strategies
+                ("tg_calm_4h", "TG-CalmOverbought-4h"), ("tg_surge_4h", "TG-BTCSurge-4h"),   # 29/11/2026 new strategies
             ]
             # 26/09/2026 (permintaan Mas Budi): "kecepatan closing" PROFIT POSITIF -- tier
             # adaptif hari/minggu/bulan (lihat strategy_recent_close_stats()) + interval rata2
