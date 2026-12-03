@@ -33157,7 +33157,7 @@ def run_web_dashboard():
             # Scan) -- TERNYATA TIDAK, lihat REMARK 14/10/2026 di blok if/else HUNTING_ENABLED
             # di bawah (sudah diperbaiki, nm.pop() juga kalau HUNTING_ENABLED False).
             _terminated_keys = get_terminated_strategies()
-            for _nm_label, _nm_key in (("Reversal-8h", "reversal"), ("CrossEMA-4h", "brkX2_crossema")):
+            for _nm_label, _nm_key in (("Reversal-8h", "reversal"), ("CrossEMA-4h", "brkX2_crossema"), ("TG-BearQuiet-4h", "tg_bear_4h")):
                 if _nm_key in _terminated_keys:
                     nm.pop(_nm_label, None)
             # 14/10/2026 (temuan Mas Budi): Hunting-4h di-TERMINATE 03/10/2026 (HUNTING_ENABLED=False),
