@@ -2118,6 +2118,36 @@ def apply_one_time_config_migrations():
             done[rv_key] = {"applied_wib": now_wib().strftime('%Y-%m-%d %H:%M:%S'), "csv_rows_deleted": n_rows}
             changed = True
             log(f"[MIGRASI] RVolBreak-8h dihapus permanen: {n_rows} baris trade dihapus dari CSV + config/paper-test ({rv_key})")
+        # 03/12/2026 'purge_tgbear4h' (Mas Budi: "MATIKAN DAN PERMANEN DESTROY DATA JUGA", lalu
+        # ditegaskan ulang setelah Closed Trades masih menampilkan baris lama): sama pola persis
+        # dgn purge_rvolbreak8h_20261118 di atas -- hapus permanen SEMUA baris tg_bear_4h dari
+        # trades_forwardtest.csv (sync ke Drive di siklus berikutnya) + keys-nya dari
+        # strategy_config.json / paper_test.json. Sekali jalan.
+        tgb_key = "purge_tgbear4h_20261203"
+        if tgb_key not in done:
+            n_rows = 0
+            if os.path.exists(TRADES_CSV):
+                with trades_csv_lock:
+                    with open(TRADES_CSV, 'r', newline='', encoding='utf-8') as f:
+                        rd = csv.DictReader(f); fields = rd.fieldnames; rows = list(rd)
+                    keep = [r for r in rows if (r.get('strategy') or '') != 'tg_bear_4h']
+                    n_rows = len(rows) - len(keep)
+                    if n_rows and fields:
+                        with open(TRADES_CSV, 'w', newline='', encoding='utf-8') as f:
+                            w = csv.DictWriter(f, fieldnames=fields); w.writeheader(); w.writerows(keep)
+            for path in (STRATEGY_CONFIG_FILE, os.path.join(DATA_DIR, "paper_test.json")):
+                try:
+                    if os.path.exists(path):
+                        with open(path, encoding='utf-8') as f:
+                            js = json.load(f)
+                        if isinstance(js, dict) and js.pop('tg_bear_4h', None) is not None:
+                            with open(path, 'w', encoding='utf-8') as f:
+                                json.dump(js, f, indent=2, default=str)
+                except Exception as e:
+                    log(f"WARN [MIGRASI] {tgb_key} {path}: {e}")
+            done[tgb_key] = {"applied_wib": now_wib().strftime('%Y-%m-%d %H:%M:%S'), "csv_rows_deleted": n_rows}
+            changed = True
+            log(f"[MIGRASI] TG-BearQuiet-4h dihapus permanen: {n_rows} baris trade dihapus dari CSV + config/paper-test ({tgb_key})")
         if changed:
             with open(CONFIG_MIGRATIONS_FILE, "w") as f:
                 json.dump(done, f, indent=2)
