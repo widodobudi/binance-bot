@@ -35566,6 +35566,10 @@ def run_web_dashboard():
             with active_deals_lock:
                 if sym in active_deals:
                     return jsonify({"ok": False, "error": f"{sym} sudah ada di active_deals"})
+            # 05/12/2026 live-to-paper (Mas Budi: disable manual open if it affects the live rating): these names have no branch below, so
+            # they used to fall into the default one and open a REAL deal recorded as KeltnerBreak-12h. Disabled while on paper test.
+            if strat in {PAPER_TEST_LABELS[k] for k in LIVE_TO_PAPER}:
+                return jsonify({"ok": False, "error": f"Open manual {strat} dimatikan: strategi ini sedang paper test (tidak ada order asli)."})
 
             # Tentukan strategi, timeframe, dan bot berdasarkan strat
             if strat in ("brkX2-4h", "CrossEMA-4h"):
