@@ -215,6 +215,10 @@
 - Tombol TOOLS > Manual Scan > Open Sekarang: KeltnerBreak-12h (kini key brkX2_12h_closed, bukan key lama brkX2), KeltnerBreak-1D, TG-BTCSurge = beli asli atas key sendiri (cek centang + slot); 5 strategi paper = posisi paper saja; strategi dijeda = ditolak
 - Menunggu keputusan: isi paper TC dipakai versi 31/10 atau tetap v2
 - Status: deploy 05/12 (7843488), py_compile OK (Mas Budi). Rollback: tag PRE-tc-paper-manual-open
+### notional-rescue + email-ke-env (05/12, Mas Budi: "ya" + "mau")
+- Posisi yg sudah waktunya dijual tapi nilainya < minimum Binance: tunggu 20 dtk, add fund $6 lalu jual semua (execute_add_fund + execute_close_now). Add fund maks 1x per deal; USDT bebas kurang = Telegram 1x, dicoba lagi tiap 5 menit; jual gagal 3x = Telegram minta Close manual
+- Alamat email dikeluarkan dari kode -> Railway variable GMAIL_ADDRESS (pagar privasi tidak lagi memblokir py_compile). Riwayat git lama masih memuat alamat tsb
+- Status: deploy 05/12, py_compile OK. Rollback: tag PRE-notional-rescue
 ### closed-reason-showall-top (cd82283, 02/12, Mas Budi: "2") -- tampilan saja, tidak menyentuh trading
 - Dropdown alasan close di Closed Trades: pilihan "SEMUA + tersembunyi" (hard stop, [hold:, manual reconcile, strategi dijeda) dipindah dari paling bawah ke urutan ke-2 tepat di bawah "Semua alasan close" dan diberi nama jelas; nilai internal __show_all__ dan logikanya tidak berubah. "Semua alasan close" tetap TIDAK menampilkan baris tersembunyi
 - Belum dikerjakan (opsi 1 yg tidak dipilih): multi-pilih alasan dan kategori terpisah utk Manual close / Keputusan AI

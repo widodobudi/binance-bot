@@ -5800,18 +5800,20 @@ def send_3commas(payload: dict, label: str) -> bool:
     return False
 
 GMAIL_APP_PASSWORD = os.environ.get("GMAIL_APP_PASSWORD", "").replace(" ", "")
-GMAIL_TO           = "widodobudi@gmail.com"
-GMAIL_FROM         = "widodobudi@gmail.com"
+# 05/12/2026 (Mas Budi: "mau"): alamat email dikeluarkan dari kode -> Railway variable GMAIL_ADDRESS
+GMAIL_ADDRESS      = os.environ.get("GMAIL_ADDRESS", "").strip()
+GMAIL_TO           = GMAIL_ADDRESS
+GMAIL_FROM         = GMAIL_ADDRESS
 
 def send_email_open_long(subject: str, body: str):
-    """Kirim email notifikasi open long ke widodobudi@gmail.com via Gmail SMTP.
+    """Kirim email notifikasi ke alamat GMAIL_ADDRESS via Gmail SMTP.
     Email OPEN LONG dimatikan (30/08/2026, permintaan user) -- fungsi TETAP dipertahankan
     (tidak dihapus) karena masih dipakai buat notif lain (mis. "AI Decision kembali ON").
     """
     if subject.startswith("OPEN LONG"):
         return
-    if not GMAIL_APP_PASSWORD:
-        log("WARN send_email: GMAIL_APP_PASSWORD belum diset, skip.")
+    if not GMAIL_APP_PASSWORD or not GMAIL_ADDRESS:
+        log("WARN send_email: GMAIL_APP_PASSWORD / GMAIL_ADDRESS belum diset, skip.")
         return
     try:
         import smtplib
@@ -8286,8 +8288,8 @@ def _notional_mark_stuck(symbol: str, qty: float, value: float, min_notional: fl
     if first:
         log(f"WARN [NOTIONAL] {symbol}: belum bisa dijual, nilai ${value:.2f} < minimum ${min_notional:.2f} -- menunggu harga naik / add fund")
         send_telegram(f"⚠️ {to_display_pair(symbol)} belum bisa dijual: nilainya ${value:.2f}, di bawah minimum Binance "
-                      f"${min_notional:.2f}.\nBot berhenti mengulang order dan akan menjual otomatis kalau nilainya sudah cukup "
-                      f"(harga naik, atau Add Fund dari dashboard).")
+                      f"${min_notional:.2f}.\nBot berhenti mengulang order. Penyelamatan otomatis: add fund "
+                      f"${NOTIONAL_RESCUE_USD:.0f} lalu jual semua (1x per deal, butuh USDT bebas cukup).")
 
 def notional_sell_blocked(symbol: str, qty: float) -> bool:
     """True = jangan kirim order jual dulu (pasti ditolak NOTIONAL)."""
@@ -8307,6 +8309,81 @@ def notional_sell_blocked(symbol: str, qty: float) -> bool:
             and value < info["min_notional"] * NOTIONAL_GUARD_BUFFER:
         return True
     return False
+
+# 05/12/2026 'notional-rescue' (Mas Budi: "ya"): posisi yg MAU dijual tapi nilainya di bawah minimum -> bot sendiri
+# add fund $6 lalu langsung jual SEMUA (lewat fungsi +Fund & Close yg sudah ada, jadi pencatatannya sama). Add fund
+# maksimal 1x per deal (flag 'notional_rescue_done' tersimpan di deal). USDT bebas kurang -> hanya Telegram (1x),
+# dicoba lagi tiap NOTIONAL_RETRY_SEC selama posisi masih tersangkut.
+NOTIONAL_RESCUE_ENABLED   = True
+NOTIONAL_RESCUE_USD       = 6.0
+NOTIONAL_RESCUE_DELAY_SEC = 20     # beri waktu pemanggil close yg gagal melepas penanda _closing
+_notional_rescue_running: set = set()
+_notional_rescue_last: dict = {}
+_notional_rescue_nofunds_told: set = set()
+
+def notional_rescue_maybe(symbol: str) -> None:
+    if not (NOTIONAL_RESCUE_ENABLED and USE_BINANCE_DIRECT):
+        return
+    with active_deals_lock:
+        d = active_deals.get(symbol)
+        if not d or d.get('notional_rescue_done'):
+            return
+    if symbol in _notional_rescue_running or time.time() - _notional_rescue_last.get(symbol, 0) < NOTIONAL_RETRY_SEC:
+        return
+    _notional_rescue_running.add(symbol)
+    _notional_rescue_last[symbol] = time.time()
+    threading.Thread(target=_notional_rescue_run, args=(symbol,), daemon=True).start()
+
+def _notional_rescue_run(symbol: str) -> None:
+    pair = to_display_pair(symbol)
+    try:
+        time.sleep(NOTIONAL_RESCUE_DELAY_SEC)
+        info = _notional_filters(symbol)
+        price = get_price_now(symbol)
+        if not info or price <= 0:
+            return
+        if not ensure_spot_usdt(NOTIONAL_RESCUE_USD):
+            if symbol not in _notional_rescue_nofunds_told:
+                _notional_rescue_nofunds_told.add(symbol)
+                send_telegram(f"⚠️ {pair} tersangkut di bawah minimum Binance dan saldo USDT bebas kurang dari "
+                              f"${NOTIONAL_RESCUE_USD:.0f}, jadi belum bisa diselamatkan otomatis. Bot mencoba lagi berkala.")
+            return
+        # pastikan sesudah ditambah $6 nilainya benar2 bisa dijual -- kalau tidak, jangan keluarkan uang
+        wallet = binance_get_asset_qty(symbol.replace("USDT", ""))
+        step = info["step"]
+        bought = (NOTIONAL_RESCUE_USD / price // step) * step * 0.999
+        sellable = ((max(wallet, 0) + bought) // step) * step
+        if wallet <= 0 or sellable * price < info["min_notional"] * 1.02:
+            log(f"WARN [NOTIONAL-RESCUE] {symbol}: add ${NOTIONAL_RESCUE_USD:.0f} tidak cukup (wallet {wallet}) -- tidak dijalankan")
+            return
+        with active_deals_lock:
+            d = active_deals.get(symbol)
+            if not d or d.get('_closing') or d.get('notional_rescue_done'):
+                return
+            d['notional_rescue_done'] = True     # dipasang SEBELUM beli: tidak pernah beli 2x utk deal yg sama
+        save_active_deals()
+        res = execute_add_fund(symbol, NOTIONAL_RESCUE_USD)
+        if not res.get("ok"):
+            log(f"WARN [NOTIONAL-RESCUE] {symbol}: add fund gagal: {res.get('error')}")
+            send_telegram(f"⚠️ {pair}: add fund penyelamat gagal ({res.get('error')}). Tidak diulang -- cek dashboard.")
+            return
+        out = {}
+        for _ in range(3):
+            _notional_stuck.pop(symbol, None)
+            out = execute_close_now(symbol, "tutup otomatis setelah add fund penyelamat (posisi di bawah minimum Binance)",
+                                    telegram_header="CLOSE OTOMATIS (penyelamat posisi kecil)",
+                                    log_tag="NOTIONAL-RESCUE", thread_label="NOTIONAL")
+            with active_deals_lock:
+                gone = symbol not in active_deals
+            if out.get("ok") or gone:
+                return
+            time.sleep(15)
+        send_telegram(f"⚠️ {pair}: add fund ${NOTIONAL_RESCUE_USD:.0f} sudah masuk tapi jual otomatis gagal "
+                      f"({out.get('error')}). Tekan Close di dashboard.")
+    except Exception as e:
+        log(f"WARN [NOTIONAL-RESCUE] {symbol}: {e}")
+    finally:
+        _notional_rescue_running.discard(symbol)
 
 def send_open_long(symbol: str, strategy: str = 'brkX2', usd_override: float | None = None) -> bool:
     """Buka long position. Kalau USE_BINANCE_DIRECT=True → langsung ke Binance market buy.
@@ -8391,6 +8468,7 @@ def send_close_long(symbol: str, strategy: str = 'brkX2') -> bool:
                 return False
             _eff_qty = wallet_qty if wallet_qty > 0 else qty_coin   # yg benar2 bisa dikirim ke order jual
             if notional_sell_blocked(symbol, _eff_qty):
+                notional_rescue_maybe(symbol)
                 return False
             result = binance_sell_market(symbol, qty_coin)
             log(f"[BINANCE] CLOSE {symbol}: proceeds={result.get('proceeds_usdt',0):.2f} USDT")
@@ -8401,6 +8479,7 @@ def send_close_long(symbol: str, strategy: str = 'brkX2') -> bool:
                 _info = _notional_filters(symbol) or {}
                 _notional_mark_stuck(symbol, _eff_qty, _eff_qty * max(get_price_now(symbol), 0),
                                      _info.get("min_notional", 5.0))
+                notional_rescue_maybe(symbol)
                 return False
             log(f"WARN [BINANCE] send_close_long {symbol}: {e}")
             return False
@@ -8722,7 +8801,7 @@ def execute_close_now(sym: str, reason: str, telegram_header: str = "CLOSE MANUA
                 if sym in active_deals:
                     active_deals[sym].pop('_closing', None)
             if sym in _notional_stuck:
-                return {"ok": False, "error": "Nilai posisi di bawah minimum order Binance ($5), belum bisa dijual. Tunggu harga naik atau Add Fund dulu."}
+                return {"ok": False, "error": "Nilai posisi di bawah minimum order Binance ($5). Bot mencoba menyelamatkan otomatis (add fund $6 lalu jual semua, butuh USDT bebas cukup) -- cek lagi 1 menit."}
             return {"ok": False, "error": "Binance order close gagal (cek log server untuk detail)" if USE_BINANCE_DIRECT else "3Commas menolak close"}
     except Exception as e:
         with active_deals_lock:
