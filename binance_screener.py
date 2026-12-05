@@ -22718,7 +22718,7 @@ function loadStrategyConfig() {
                     addFundCell = '<td style="text-align:center;padding:5px 8px;color:var(--muted);white-space:nowrap">—</td>';
                 }
                 rows += '<tr data-strategy="' + k + '"' + (strategyEnabled ? '' : ' data-off="1"') + ' style="border-bottom:1px solid rgba(255,255,255,0.04)">'
-                    + '<td style="padding:5px 8px;font-weight:600;white-space:nowrap">' + (SC_LABELS[k] || k) + (cfg.paper ? '<div style="font-size:9px;color:#d29922;font-weight:600" title="Latihan: centang Izinkan Open Long = boleh membuka deal PAPER, tidak ada order beli asli">PAPER: latihan, tanpa uang</div>' : '') + '</td>'
+                    + '<td style="padding:5px 8px;font-weight:600;white-space:nowrap">' + (SC_LABELS[k] || k) + (cfg.paper ? '<div style="font-size:9px;color:#d29922;font-weight:600" title="Latihan: centang Izinkan Open Long = boleh membuka deal PAPER, tidak ada order beli asli">PAPER: latihan, tanpa uang</div>' : '') + (cfg.paper_old ? '<div style="font-size:9px;color:var(--red);font-weight:600" title="Latihan lama strategi ini berjalan terpisah dari centang. Mencentang Izinkan Open Long menyalakan pembelian dengan uang asli.">AWAS: dicentang = UANG ASLI</div>' : '') + '</td>'
                     + '<td style="text-align:center;padding:5px 8px"><input type="number" id="sc-maxdeals-' + k + '" value="' + (cfg.max_deals || 2) + '" min="1" step="1" style="width:50px;background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:4px;padding:3px 6px;font-size:11px" title="Jumlah maksimum deal aktif bersamaan untuk strategi ini"></td>'
                     + '<td style="text-align:center;padding:5px 8px"><input type="checkbox" id="sc-run-' + k + '" ' + (strategyEnabled ? 'checked' : '') + ' style="width:16px;height:16px;cursor:pointer"></td>'
                     + btcGateCellHtml(k, cfg)
@@ -34422,7 +34422,9 @@ def run_web_dashboard():
                 terminated = get_terminated_strategies()
                 # 03/12/2026 QuickBear: read-only field telling the dashboard the LTF size (None = not defined for that strategy's timeframe)
                 return jsonify({k: {**v, "quickbear_ltf_min": quickbear_ltf_minutes(k), "quickbear_x_pct": quickbear_x_pct_for(k),
-                                    "paper": k in LIVE_TO_PAPER + ("mombreak_1h", "bbsnap_4h", "decouple_4h")} for k, v in cfg.items() if k not in terminated})
+                                    "paper": k in LIVE_TO_PAPER,
+                                    # latihan lama: terpisah dari centang -- dicentang = order asli
+                                    "paper_old": k in ("mombreak_1h", "bbsnap_4h", "decouple_4h")} for k, v in cfg.items() if k not in terminated})
             save_strategy_config(request.get_json(force=True, silent=True) or {})
             sync_max_deals_globals()  # biar perubahan max_deals langsung kepakai tanpa restart
             return jsonify({"ok": True})
@@ -36913,7 +36915,7 @@ def run_web_dashboard():
                                      "last_win_close_wib": None, "last_win_symbol": None})
                 # 05/12/2026 'perf-panel-fix' (Mas Budi: "MAU"): label paper, kolom dolar, baris kosong strategi mati
                 # disembunyikan, KeltnerBreak-12h dua baris (semua riwayat + aturan sekarang)
-                paper_tag = " (kini paper)" if key in LIVE_TO_PAPER + ("mombreak_1h", "bbsnap_4h", "decouple_4h", "rvoltrend_1d") else ""
+                paper_tag = " (kini paper)" if key in LIVE_TO_PAPER else ""
                 active = is_strategy_enabled(key) and key not in get_terminated_strategies()
                 if key == "brkX2_12h_closed":   # 17/11/2026 'kb12h-perf-rules-now' (Mas Budi: "B")
                     full = csv_progress(key, offset=FWDTEST_BRKX2_PHASE_OFFSET) or {"n": 0, "win": 0, "loss": 0, "total_pct": 0.0}

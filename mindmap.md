@@ -228,6 +228,9 @@
 ### paper-badge-menu (05/12, Mas Budi: "kamu gak sync ... dengan settingan di menu-menu") -- tampilan saja
 - Strategy Control dan dropdown Manual Scan menandai strategi paper ("PAPER: latihan, tanpa uang"). Centang Izinkan Open Long pada strategi paper = boleh membuka deal latihan, bukan order asli
 - Status: deploy 05/12. Rollback: tag PRE-paper-badge
+### paper-badge-fix (05/12, Mas Budi: "Periksa") -- tampilan saja
+- Koreksi: BBSnap-4h, Decouple-4h, MomentumBreak-1h salah ditandai "PAPER tanpa uang". Latihan lamanya jalan terpisah; centang Izinkan Open Long menyalakan order ASLI. Kini bertanda merah "AWAS: dicentang = UANG ASLI". Tanda paper hanya untuk LIVE_TO_PAPER
+- Status: deploy 05/12. Rollback: tag PRE-paper-badge-fix
 ### closed-reason-showall-top (cd82283, 02/12, Mas Budi: "2") -- tampilan saja, tidak menyentuh trading
 - Dropdown alasan close di Closed Trades: pilihan "SEMUA + tersembunyi" (hard stop, [hold:, manual reconcile, strategi dijeda) dipindah dari paling bawah ke urutan ke-2 tepat di bawah "Semua alasan close" dan diberi nama jelas; nilai internal __show_all__ dan logikanya tidak berubah. "Semua alasan close" tetap TIDAK menampilkan baris tersembunyi
 - Belum dikerjakan (opsi 1 yg tidak dipilih): multi-pilih alasan dan kategori terpisah utk Manual close / Keputusan AI
