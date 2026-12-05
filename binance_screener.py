@@ -3983,6 +3983,36 @@ def _perf_row(key: str, label: str, p: dict, r: dict, phases: list) -> dict:
             "last_win_symbol": r.get("last_win_symbol"), "phases": phases}
 
 
+# 05/12/2026 'perf-rating' (Mas Budi: "buat rating yang fair"): 0-100 for the Performance panel. Fixed scales (a row's score
+# does not move when another strategy changes): USD result 25 (-30..+30), total% 15 (-100..+100), win rate 20 (shrunk
+# towards 50% by 10 virtual deals, 40%..85%), number of deals 15 (log, full at 100), profit closing speed 10 (full at
+# 7 a week), last profit 15 (decays over ~30 days). A strategy that loses money in USD keeps only 60% of the points.
+def perf_rating(row: dict):
+    import math
+    n = row.get("n") or 0
+    if n <= 0:
+        return None
+    clamp = lambda v: max(0.0, min(1.0, v))
+    usd = float(row.get("total_usd") or 0)
+    s_usd = clamp(0.5 + usd / 60.0)
+    s_pct = clamp(0.5 + float(row.get("total_pct") or 0) / 200.0)
+    s_wr = clamp(((row.get("win", 0) + 5) / (n + 10) - 0.40) / 0.45)
+    s_n = clamp(math.log1p(n) / math.log1p(100))
+    iv = row.get("close_interval_days")
+    s_speed = clamp((7.0 / iv) / 7.0) if iv else 0.0
+    s_last = 0.0
+    try:
+        last = datetime.strptime(row.get("last_win_close_wib") or "", "%Y-%m-%d %H:%M:%S")
+        days = max(0.0, (now_wib().replace(tzinfo=None) - last).total_seconds() / 86400)
+        s_last = math.exp(-days / 30.0)
+    except ValueError:
+        pass
+    score = 25 * s_usd + 15 * s_pct + 20 * s_wr + 15 * s_n + 10 * s_speed + 15 * s_last
+    if usd < 0:
+        score *= 0.6
+    return int(round(score))
+
+
 def _row_profit_usd(row: dict, pct: float) -> float:
     """USD result of one CSV row, same formula as the Closed Trades table (profit% x base_usd, 8 if blank)."""
     try:
@@ -21361,8 +21391,8 @@ function confirmRule(parsed) {
   </div>
 </div>
 <script>
-var PERF_SORT_LABELS = {label: 'Strategi', wl: 'Menang/Kalah', wr: 'WR% (jumlah menang)', total: 'Total%', usd: 'Hasil $', closing: 'Closing', lastwin: 'Terakhir profit'};
-var perfSort = {key: 'wl', dir: 'desc'};
+var PERF_SORT_LABELS = {rating: 'Rating', label: 'Strategi', wl: 'Menang/Kalah', wr: 'WR% (jumlah menang)', total: 'Total%', usd: 'Hasil $', closing: 'Closing', lastwin: 'Terakhir profit'};
+var perfSort = {key: 'rating', dir: 'desc'};
 var perfLastData = null;
 function perfGetCookie(name) {
   var parts = document.cookie.split('; ');
@@ -21376,12 +21406,12 @@ function perfSetCookie(name, val) {
 }
 (function perfLoadSort() {
   try {
-    var k = perfGetCookie('perf_sort_key'), d = perfGetCookie('perf_sort_dir');
+    var k = perfGetCookie('perf_sort_key2'), d = perfGetCookie('perf_sort_dir2');
     if (PERF_SORT_LABELS[k] && (d === 'asc' || d === 'desc')) perfSort = {key: k, dir: d};
   } catch (e) {}
 })();
 function perfSaveSort() {
-  try { perfSetCookie('perf_sort_key', perfSort.key); perfSetCookie('perf_sort_dir', perfSort.dir); } catch (e) {}
+  try { perfSetCookie('perf_sort_key2', perfSort.key); perfSetCookie('perf_sort_dir2', perfSort.dir); } catch (e) {}
 }
 function perfClickSort(key) {
   if (perfSort.key === key) perfSort = {key: key, dir: perfSort.dir === 'desc' ? 'asc' : 'desc'};
@@ -21390,11 +21420,12 @@ function perfClickSort(key) {
   if (perfLastData) renderPerfChart(perfLastData);
 }
 function perfResetSort() {
-  perfSort = {key: 'wl', dir: 'desc'};
+  perfSort = {key: 'rating', dir: 'desc'};
   perfSaveSort();
   if (perfLastData) renderPerfChart(perfLastData);
 }
 function perfSortValue(r, key) {
+  if (key === 'rating') return r.rating;
   if (key === 'label') return String(r.label || '').toLowerCase();
   if (key === 'wl') return r.n > 0 ? r.win / r.n : null;
   if (key === 'wr') return r.n > 0 ? r.win : null;
@@ -21408,7 +21439,15 @@ function perfSortValue(r, key) {
   }
   return null;
 }
-function perfSortedRows(rows) {
+function perfSortedRows(all) {
+  var out = [];
+  perfSortList(all.filter(function(r) { return !r.parent; })).forEach(function(t) {
+    out.push(t);
+    all.forEach(function(c) { if (c.parent === t.key) out.push(c); });
+  });
+  return out;
+}
+function perfSortList(rows) {
   var key = perfSort.key, sign = perfSort.dir === 'asc' ? 1 : -1;
   var items = rows.map(function(r, i) { return {r: r, i: i, v: perfSortValue(r, key)}; });
   items.sort(function(a, b) {
@@ -21443,7 +21482,7 @@ function renderPerfChart(data) {
         return '<div data-sort="' + key + '" onclick="perfClickSort(this.dataset.sort)" style="cursor:pointer;user-select:none;' + style + '"'
           + (title ? ' title="' + title + '"' : '') + '>' + label + arrow + '</div>';
       }
-      var isDefaultSort = perfSort.key === 'wl' && perfSort.dir === 'desc';
+      var isDefaultSort = perfSort.key === 'rating' && perfSort.dir === 'desc';
       // 11/10/2026 (permintaan Mas Budi): "Urut: X v" DULU cuma teks statis (bukan dropdown
       // beneran) -- visualnya pakai panah v yang menipu (di dashboard ini panah v biasanya
       // memang dropdown asli), jadi diklik tidak ngapa-ngapain. Diganti <select> SUNGGUHAN,
@@ -21458,11 +21497,12 @@ function renderPerfChart(data) {
           }).join('')
         + '</select>'
         + '<span onclick="perfClickSort(perfSort.key)" title="Balik arah urutan (naik/turun)" style="cursor:pointer;color:var(--text);padding:2px 4px">' + (perfSort.dir === 'asc' ? '&#9650;' : '&#9660;') + '</span>'
-        + '<button type="button" onclick="perfResetSort()" title="Kembali ke urutan default: Menang/Kalah (proporsi menang, terbesar di atas)" style="background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:4px;padding:2px 8px;font-size:10px;cursor:pointer;font-family:var(--font);'
+        + '<button type="button" onclick="perfResetSort()" title="Kembali ke urutan default: Rating tertinggi di atas" style="background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:4px;padding:2px 8px;font-size:10px;cursor:pointer;font-family:var(--font);'
         + (isDefaultSort ? 'opacity:.5;' : '') + '">Reset</button></div>';
       var header = '<div style="display:flex;align-items:center;gap:8px;margin-bottom:8px;font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.05em">'
-        + sh('label', 'Strategi', 'width:118px;flex-shrink:0;text-align:right', 'Klik untuk urut A-Z / Z-A')
-        + sh('wl', 'Menang/Kalah', 'flex:1', 'Urut menurut proporsi menang (default)')
+        + sh('label', 'Strategi', 'width:170px;flex-shrink:0', 'Klik untuk urut A-Z / Z-A')
+        + sh('rating', 'Rating', 'width:80px;flex-shrink:0', 'Nilai 0-100: hasil dolar 25, total% 15, rasio menang 20 (sampel kecil ditarik ke 50%), jumlah deal 15, kecepatan closing profit 10, profit terakhir 15. Strategi yang rugi dalam dolar hanya dapat 60% nilainya.')
+        + sh('wl', 'Menang/Kalah', 'flex:1', 'Urut menurut proporsi menang')
         + sh('wr', 'WR%', 'width:95px;flex-shrink:0', 'Urut menurut JUMLAH deal yang menang')
         + sh('total', 'Total%', 'width:65px;flex-shrink:0', 'Total profit% kumulatif (jumlah semua profit_pct closing)')
         + sh('usd', 'Hasil $', 'width:65px;flex-shrink:0', 'Hasil dalam dolar (jumlah profit% x modal tiap deal, sama spt tabel Closed Trades)')
@@ -21528,7 +21568,7 @@ function renderPerfChart(data) {
         var hasPhases = r.phases && r.phases.length > 0;
         var phaseDetail = '';
         if (hasPhases) {
-          phaseDetail = '<div id="perf-phase-' + r.key + '" style="display:none;margin:2px 0 8px 118px;padding:6px 10px;background:rgba(255,255,255,0.03);border-radius:4px;font-size:10px;color:var(--muted)">'
+          phaseDetail = '<div id="perf-phase-' + r.key + '" style="display:none;margin:2px 0 8px 170px;padding:6px 10px;background:rgba(255,255,255,0.03);border-radius:4px;font-size:10px;color:var(--muted)">'
             + r.phases.map(function(ph){
                 var tgt = ph.target ? ('/' + ph.target) : '';
                 var tag = (ph.target && ph.n >= ph.target) ? ' <span style="color:var(--green)">TERCAPAI!</span>' : '';
@@ -21542,8 +21582,26 @@ function renderPerfChart(data) {
           : '<span style="margin-right:3px;color:transparent">&#9656;</span>';
         var modeLabel = ENTRY_MODE_LABEL[r.key];
         var modeTag = modeLabel ? '<div style="font-size:9px;color:var(--muted);font-weight:400">' + modeLabel + '</div>' : '';
-        return '<div style="display:flex;align-items:center;gap:8px;margin-bottom:6px;font-size:11px">'
-          + '<div style="width:118px;flex-shrink:0;text-align:right;color:var(--text)">' + chevHtml + r.label + modeTag + '</div>'
+        var isPaper = r.label.indexOf(' (kini paper)') >= 0;
+        var nm = r.label.replace(' (kini paper)', '');
+        var cut = nm.indexOf(' (');
+        var title = cut >= 0 ? nm.slice(0, cut) : nm;
+        var note = cut >= 0 ? nm.slice(cut + 2, -1) : '';
+        var noteHtml = note ? '<div style="font-size:9px;color:var(--muted);font-weight:400">' + note + '</div>' : '';
+        var paperHtml = isPaper ? ' <span style="font-size:8px;color:#d29922;border:1px solid #d29922;border-radius:3px;padding:0 3px">PAPER</span>' : '';
+        var nameHtml = r.parent
+          ? '<div style="padding-left:20px;font-size:10px;color:var(--muted)">&#8627; ' + note + '</div>'
+          : chevHtml + '<b>' + title + '</b>' + paperHtml + '<div style="padding-left:14px">' + noteHtml + modeTag + '</div>';
+        var ratingColor = r.rating >= 65 ? '#3fb950' : (r.rating >= 45 ? '#d29922' : '#f85149');
+        var ratingTags = [];
+        if (hasDeals && r.n < 15) ratingTags.push('sampel kecil');
+        if (hasDeals && r.total_usd < 0) ratingTags.push('rugi');
+        var ratingHtml = (r.rating === null || r.rating === undefined)
+          ? '<span style="color:var(--muted)">-</span>'
+          : '<b style="font-size:' + (r.parent ? 11 : 15) + 'px;color:' + ratingColor + '">' + r.rating + '</b><div style="font-size:8px;color:var(--muted)">' + ratingTags.join(', ') + '</div>';
+        return '<div style="display:flex;align-items:center;gap:8px;font-size:11px;padding:' + (r.parent ? '2px 0;opacity:.75' : '6px 0;border-top:1px solid rgba(255,255,255,0.07)') + '">'
+          + '<div style="width:170px;flex-shrink:0;color:var(--text)">' + nameHtml + '</div>'
+          + '<div style="width:80px;flex-shrink:0">' + ratingHtml + '</div>'
           + '<div style="flex:1;background:rgba(255,255,255,0.05);border-radius:3px;height:16px">' + wlBar + '</div>'
           + '<div style="width:95px;flex-shrink:0;color:var(--muted)">' + (hasDeals ? (winPct.toFixed(0) + '% (' + r.win + 'W/' + r.loss + 'L)') : '-') + '</div>'
           + '<div style="width:65px;flex-shrink:0" class="' + (r.total_pct > 0 ? 'profit-pos' : (r.total_pct < 0 ? 'profit-neg' : '')) + '">' + (r.total_pct >= 0 ? '+' : '') + r.total_pct + '%</div>'
@@ -36924,6 +36982,8 @@ def run_web_dashboard():
                     label = "KeltnerBreak-12h (aturan sekarang)"
                 if p["n"] > 0 or active:
                     rows.append(_perf_row(key, label + paper_tag, p, r, [] if key == "brkX2_12h_closed" else phases.get(key, [])))
+                    if key == "brkX2_12h_closed":
+                        rows[-1]["parent"] = f"{key}_all"   # subset of the full history: shown under it, not ranked on its own
                 if (key == "panic_bounce_4h" and PB4H_HTF_SIZE_ENABLED) or (key == "wyckoff_spring_4h" and WK_HTF_SIZE_ENABLED):
                     # 21/11/2026 'pb4h-htf-size' / 'wk-htf-size'
                     for mode, sub, suffix in (("htf_lolos", "lolos cek HTF 1D, modal x2", "htf_lolos"),
@@ -36932,7 +36992,10 @@ def run_web_dashboard():
                         q = pb4h_perf_htf(mode, key)
                         if q["n"] > 0:
                             rows.append(_perf_row(f"{key}_{suffix}", f"{label} ({sub}){paper_tag}", q, q, []))
-            rows.sort(key=lambda r: (r["win"] / r["n"]) if r["n"] > 0 else -1, reverse=True)
+                            rows[-1]["parent"] = key
+            for row in rows:
+                row["rating"] = perf_rating(row)
+            rows.sort(key=lambda r: r["rating"] if r["rating"] is not None else -1, reverse=True)
             return jsonify({"strategies": rows, "hidden_paused": hidden_paused_labels})
 
         def categorize_exit_reason(reason: str) -> str:
