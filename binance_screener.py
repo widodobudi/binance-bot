@@ -22900,6 +22900,7 @@ function loadStrategyConfig() {
             if (keys.length > 1) scExtraRows(tbody);
             scSummary(d, tbody);
             scIndicators(tbody);
+            scSortRows(tbody);
             // 05/12/2026: tandai strategi paper juga di dropdown Manual Scan (TOOLS)
             var msSel = document.getElementById('strat-select');
             if (msSel) {
@@ -23026,6 +23027,31 @@ function scWebRobot(anchor) {
         }).join('')
         + '</tbody></table>';
     anchor.parentNode.insertBefore(box, anchor.nextSibling);
+}
+// 05/12/2026 (Mas Budi: panah atas/bawah di judul STRATEGI, default A-Z): urut baris menurut nama, huruf besar/kecil diabaikan.
+// Baris hanya dipindah (tidak digambar ulang), jadi isian yang belum di-SAVE tidak hilang. Pilihan diingat di browser.
+function scSortDir() {
+    try { return localStorage.getItem('sc_sort_dir') === 'desc' ? 'desc' : 'asc'; } catch (e) { return 'asc'; }
+}
+function scSortRows(tbody) {
+    var table = tbody.closest('table');
+    var th = table && table.querySelector('thead th');
+    if (!th) return;
+    var dir = scSortDir();
+    var name = function(tr) { var d = tr.children[0] && tr.children[0].querySelector('div'); return (d ? d.textContent : '').toLowerCase(); };
+    Array.prototype.slice.call(tbody.children).sort(function(a, b) {
+        var c = name(a).localeCompare(name(b));
+        return dir === 'asc' ? c : -c;
+    }).forEach(function(tr) { tbody.appendChild(tr); });
+    var arrow = function(on, ch) { return '<span style="margin-left:3px;color:' + (on ? 'var(--accent)' : 'var(--muted)') + ';opacity:' + (on ? 1 : 0.45) + '">' + ch + '</span>'; };
+    th.innerHTML = 'Strategi' + arrow(dir === 'asc', '&#9650;') + arrow(dir === 'desc', '&#9660;');
+    th.style.cursor = 'pointer';
+    th.style.userSelect = 'none';
+    th.title = dir === 'asc' ? 'Urut A ke Z. Klik untuk Z ke A' : 'Urut Z ke A. Klik untuk A ke Z';
+    th.onclick = function() {
+        try { localStorage.setItem('sc_sort_dir', scSortDir() === 'asc' ? 'desc' : 'asc'); } catch (e) {}
+        scSortRows(tbody);
+    };
 }
 function scExtraRows(tbody) {
     SC_EXTRA.forEach(function(x, i) {
