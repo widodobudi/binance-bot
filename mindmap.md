@@ -257,6 +257,9 @@
 - Telegram bagian PERCOBAAN: tambah PF; MomentumBreak-1h, BBSnap-4h, Decouple-4h ikut tampil
 - [web robot] kartu strategi menampilkan PF (d4023a3)
 - Status: deploy 05/12 (a6f325c + perbaikan modal ONDO). Daftar strategi web robot yg perform bagus di CONTROL: BELUM (butuh akses data web robot). Dua Claude Docs robot belum diperbarui (tidak bisa diakses dari percakapan ini). Rollback: tag PRE-indicators
+### webrobot-list-control (05/12, Mas Budi login sendiri) -- tampilan saja
+- Strategy Control: daftar di bawah tabel: strategi web robot yang bagus (potret manual 05/12 ~14:20): Decouple-4h, TrenKonfirmasi-4h, brkX2-4h; deal masih sedikit: RVolBreak-8h, Dip-Buy Universe, KeltnerBreak-12h. Tidak otomatis
+- Status: deploy 05/12. Rollback: tag PRE-webrobot-list
 ### closed-reason-showall-top (cd82283, 02/12, Mas Budi: "2") -- tampilan saja, tidak menyentuh trading
 - Dropdown alasan close di Closed Trades: pilihan "SEMUA + tersembunyi" (hard stop, [hold:, manual reconcile, strategi dijeda) dipindah dari paling bawah ke urutan ke-2 tepat di bawah "Semua alasan close" dan diberi nama jelas; nilai internal __show_all__ dan logikanya tidak berubah. "Semua alasan close" tetap TIDAK menampilkan baris tersembunyi
 - Belum dikerjakan (opsi 1 yg tidak dipilih): multi-pilih alasan dan kategori terpisah utk Manual close / Keputusan AI

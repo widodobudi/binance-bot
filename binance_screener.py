@@ -22838,6 +22838,7 @@ function loadStrategyConfig() {
             if (keys.length > 1) scExtraRows(tbody);
             scSummary(d, tbody);
             scIndicators(tbody);
+            scWebRobot(tbody);
             // 05/12/2026: tandai strategi paper juga di dropdown Manual Scan (TOOLS)
             var msSel = document.getElementById('strat-select');
             if (msSel) {
@@ -22932,6 +22933,37 @@ function scIndicators(tbody) {
             tr.children[0].appendChild(el);
         });
     }).catch(function(){});
+}
+// 05/12/2026 (Mas Budi: "mesti ada listkan strategies yang perform well di web robot trading"): POTRET manual dari kartu
+// web robot (paper, $50 per posisi) -- tidak diperbarui otomatis. Bagus = minimal 15 deal tutup, PF > 1, hasil positif.
+var SC_WEBROBOT_AT = '05/12/2026 sekitar 14:20 WIB';
+var SC_WEBROBOT = [
+    ['BAGUS', 'Decouple-4h', 33, 13, 20, '1,18', '+6,3%', '+3,14'],
+    ['BAGUS', 'TrenKonfirmasi-4h', 18, 11, 7, '1,46', '+13,5%', '+6,76'],
+    ['BAGUS', 'brkX2-4h', 17, 7, 10, '1,20', '+5,0%', '+2,50'],
+    ['DEAL MASIH SEDIKIT', 'RVolBreak-8h', 12, 7, 5, '2,14', '+18,8%', '+9,38'],
+    ['DEAL MASIH SEDIKIT', 'Dip-Buy Universe', 10, 7, 3, '2,14', '+12,1%', '+6,04'],
+    ['DEAL MASIH SEDIKIT', 'KeltnerBreak-12h', 13, 10, 3, '1,02', '+0,6%', '+0,28']
+];
+function scWebRobot(tbody) {
+    var table = tbody.closest('table');
+    if (!table || document.getElementById('sc-webrobot')) return;
+    var box = document.createElement('div');
+    box.id = 'sc-webrobot';
+    box.style.cssText = 'margin:14px 0 4px;font-size:11px;overflow-x:auto';
+    var cell = 'padding:5px 10px;border-bottom:1px solid rgba(255,255,255,0.06);white-space:nowrap';
+    box.innerHTML = '<div style="font-weight:700;margin-bottom:4px">WEB ROBOT TRADING: strategi yang performanya bagus (latihan, tanpa uang asli)</div>'
+        + '<div style="color:var(--muted);margin-bottom:6px">Potret ' + SC_WEBROBOT_AT + ', tidak diperbarui otomatis. Bagus = minimal 15 deal tutup, PF di atas 1, hasil positif.</div>'
+        + '<table style="border-collapse:collapse"><thead><tr style="color:var(--muted);text-align:left">'
+        + ['Nilai', 'Strategi', 'Deal', 'W/L', 'PF', 'Total %', 'USDT (modal 50)'].map(function(h) { return '<th style="' + cell + '">' + h + '</th>'; }).join('')
+        + '</tr></thead><tbody>'
+        + SC_WEBROBOT.map(function(r) {
+            var good = r[0] === 'BAGUS', color = good ? '#2ea043' : '#8b949e', bg = good ? 'rgba(46,160,67,0.14)' : 'rgba(139,148,158,0.14)';
+            return '<tr><td style="' + cell + '"><span style="font-size:9px;font-weight:600;color:' + color + ';background:' + bg + ';border:1px solid ' + color + ';border-radius:4px;padding:1px 6px">' + r[0] + '</span></td>'
+                + [r[1], r[2], r[3] + 'W/' + r[4] + 'L', r[5], r[6], r[7]].map(function(v) { return '<td style="' + cell + '">' + v + '</td>'; }).join('') + '</tr>';
+        }).join('')
+        + '</tbody></table>';
+    table.parentNode.insertBefore(box, table.nextSibling);
 }
 function scExtraRows(tbody) {
     SC_EXTRA.forEach(function(x, i) {
