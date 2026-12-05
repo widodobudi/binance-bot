@@ -265,6 +265,10 @@
 - [web robot] target kartu brkx2_4h dan trend_confirm_4h 10 -> 40 supaya membuka posisi lagi
 - Keputusan: TrenKonfirmasi pacific-grace v2 tetap uang asli; rumus web robot hanya pembanding; brkX2 web TIDAK disalin ke CONTROL
 - Status: deploy 05/12 SUCCESS (bot 11a34de, web f90efe1); web TC membuka ALGO paper 14:44. Rollback: tag PRE-brkx2-paper (bot), PRE-target40 (web)
+### menu-dedup (05/12, Mas Budi: "MAU", ikuti saran) -- tampilan saja
+- CONTROL = mengatur: di bawah nama cuma satu baris (rating, hasil, posisi berjalan), klik -> MONITOR
+- MONITOR = menilai: kolom PF dan Jalan; strategi latihan baris utama angka latihan sekarang (badge LATIHAN), riwayat uang asli lama jadi sub-baris; daftar web robot pindah ke bawah panel ini
+- Status: deploy 05/12. Rollback: tag PRE-menu-dedup
 ### closed-reason-showall-top (cd82283, 02/12, Mas Budi: "2") -- tampilan saja, tidak menyentuh trading
 - Dropdown alasan close di Closed Trades: pilihan "SEMUA + tersembunyi" (hard stop, [hold:, manual reconcile, strategi dijeda) dipindah dari paling bawah ke urutan ke-2 tepat di bawah "Semua alasan close" dan diberi nama jelas; nilai internal __show_all__ dan logikanya tidak berubah. "Semua alasan close" tetap TIDAK menampilkan baris tersembunyi
 - Belum dikerjakan (opsi 1 yg tidak dipilih): multi-pilih alasan dan kategori terpisah utk Manual close / Keputusan AI

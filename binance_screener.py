@@ -3980,7 +3980,8 @@ def _perf_row(key: str, label: str, p: dict, r: dict, phases: list) -> dict:
             "total_pct": round(p["total_pct"], 2), "total_usd": round(p.get("total_usd", 0.0), 2),
             "close_rate": r.get("rate", r.get("close_rate", 0.0)), "close_rate_unit": r.get("rate_unit"),
             "close_interval_days": r.get("interval_days"), "last_win_close_wib": r.get("last_win_close_wib"),
-            "last_win_symbol": r.get("last_win_symbol"), "phases": phases}
+            "last_win_symbol": r.get("last_win_symbol"), "phases": phases,
+            "pf": _profit_factor(p.get("usd_list", [])), "open": None, "paper": False}
 
 
 # 05/12/2026 'perf-rating' (Mas Budi: "buat rating yang fair"): 0-100 for the Performance panel. Fixed scales (a row's score
@@ -4075,7 +4076,7 @@ def csv_progress(strategy: str = None, offset: int = 0, until: int = None, since
 
         # Ghost deal exclusion: simbol yang sudah close di broker tapi masih terbaca OPEN di CSV
         _GHOST_EXCLUDE = {}
-        win = 0; total = 0.0; usd = 0.0
+        win = 0; total = 0.0; usd = 0.0; usd_list = []
         for r in closed:
             if r.get('symbol', '').replace('/', '') in _GHOST_EXCLUDE:
                 continue
@@ -4084,9 +4085,10 @@ def csv_progress(strategy: str = None, offset: int = 0, until: int = None, since
                 total += p
                 if p > 0: win += 1
                 usd += _row_profit_usd(r, p)
+                usd_list.append(_row_profit_usd(r, p))
             except (ValueError, TypeError):
                 pass
-        return {'n': n, 'win': win, 'loss': n-win, 'total_pct': total, 'total_usd': usd}
+        return {'n': n, 'win': win, 'loss': n-win, 'total_pct': total, 'total_usd': usd, 'usd_list': usd_list}
     except Exception as e:
         log(f"   [CSV] gagal baca progress: {e}")
         return None
@@ -4244,6 +4246,7 @@ def kb12h_perf_rules_now() -> dict:
         except (ValueError, TypeError):
             continue
         out['n'] += 1; out['total_pct'] += p; out['total_usd'] = out.get('total_usd', 0.0) + _row_profit_usd(r, p)
+        out.setdefault('usd_list', []).append(_row_profit_usd(r, p))
         if p <= 0:
             out['loss'] += 1
             continue
@@ -4287,6 +4290,7 @@ def pb4h_perf_htf(mode: str, strategy: str = 'panic_bounce_4h') -> dict:
         except (ValueError, TypeError):
             continue
         out['n'] += 1; out['total_pct'] += p; out['total_usd'] = out.get('total_usd', 0.0) + _row_profit_usd(r, p)
+        out.setdefault('usd_list', []).append(_row_profit_usd(r, p))
         if p <= 0:
             out['loss'] += 1
             continue
@@ -21427,7 +21431,7 @@ function confirmRule(parsed) {
   </div>
 </div>
 <script>
-var PERF_SORT_LABELS = {rating: 'Rating', label: 'Strategi', wl: 'Menang/Kalah', wr: 'WR% (jumlah menang)', total: 'Total%', usd: 'Hasil $', closing: 'Closing', lastwin: 'Terakhir profit'};
+var PERF_SORT_LABELS = {rating: 'Rating', pf: 'PF', open: 'Posisi berjalan', label: 'Strategi', wl: 'Menang/Kalah', wr: 'WR% (jumlah menang)', total: 'Total%', usd: 'Hasil $', closing: 'Closing', lastwin: 'Terakhir profit'};
 var perfSort = {key: 'rating', dir: 'desc'};
 var perfLastData = null;
 function perfGetCookie(name) {
@@ -21462,6 +21466,8 @@ function perfResetSort() {
 }
 function perfSortValue(r, key) {
   if (key === 'rating') return r.rating;
+  if (key === 'pf') return r.pf === null || r.pf === undefined ? null : (typeof r.pf === 'number' ? r.pf : 9999);
+  if (key === 'open') return r.open;
   if (key === 'label') return String(r.label || '').toLowerCase();
   if (key === 'wl') return r.n > 0 ? r.win / r.n : null;
   if (key === 'wr') return r.n > 0 ? r.win : null;
@@ -21541,6 +21547,8 @@ function renderPerfChart(data) {
         + sh('wl', 'Menang/Kalah', 'flex:1', 'Urut menurut proporsi menang')
         + sh('wr', 'WR%', 'width:95px;flex-shrink:0', 'Urut menurut JUMLAH deal yang menang')
         + sh('total', 'Total%', 'width:65px;flex-shrink:0', 'Total profit% kumulatif (jumlah semua profit_pct closing)')
+        + sh('pf', 'PF', 'width:55px;flex-shrink:0', 'Profit factor: total hasil deal untung dibagi total hasil deal rugi. Di atas 1 berarti untung.')
+        + sh('open', 'Jalan', 'width:40px;flex-shrink:0', 'Posisi yang sedang berjalan')
         + sh('usd', 'Hasil $', 'width:65px;flex-shrink:0', 'Hasil dalam dolar (jumlah profit% x modal tiap deal, sama spt tabel Closed Trades)')
         + sh('closing', 'Closing', 'width:105px;flex-shrink:0','Closing PROFIT POSITIF -- tier adaptif: coba /D (7 hari terakhir) dulu, kalau kosong turun ke /W (30 hari), lalu /M (90 hari), supaya strategi jarang-closing tidak kebulat ke 0.00. Singkatan: m=menit, h=jam, D=hari, W=minggu, M=bulan. Urut: paling sering closing profit di atas')
         + sh('lastwin', 'Terakhir profit', 'width:208px;flex-shrink:0','Kapan terakhir ada closing PROFIT POSITIF (bukan closing apa pun). Singkatan: m=menit, h=jam, D=hari, W=minggu, M=bulan. Urut: paling baru di atas')
@@ -21618,20 +21626,20 @@ function renderPerfChart(data) {
           : '<span style="margin-right:3px;color:transparent">&#9656;</span>';
         var modeLabel = ENTRY_MODE_LABEL[r.key];
         var modeTag = modeLabel ? '<div style="font-size:9px;color:var(--muted);font-weight:400">' + modeLabel + '</div>' : '';
-        var isPaper = r.label.indexOf(' (kini paper)') >= 0;
-        var nm = r.label.replace(' (kini paper)', '');
+        var isPaper = r.paper === true;
+        var nm = r.label;
         var cut = nm.indexOf(' (');
         var title = cut >= 0 ? nm.slice(0, cut) : nm;
         var note = cut >= 0 ? nm.slice(cut + 2, -1) : '';
         var noteHtml = note ? '<div style="font-size:9px;color:var(--muted);font-weight:400">' + note + '</div>' : '';
-        var paperHtml = isPaper ? ' <span style="font-size:8px;color:#d29922;border:1px solid #d29922;border-radius:3px;padding:0 3px">PAPER</span>' : '';
+        var paperHtml = isPaper ? ' <span style="font-size:8px;color:#4c8fe0;background:rgba(76,143,224,0.14);border:1px solid #4c8fe0;border-radius:3px;padding:0 3px">LATIHAN</span>' : '';
         var nameHtml = r.parent
           ? '<div style="padding-left:20px;font-size:10px;color:var(--muted)">&#8627; ' + note + '</div>'
           : chevHtml + '<b>' + title + '</b>' + paperHtml + '<div style="padding-left:14px">' + noteHtml + modeTag + '</div>';
         var ratingColor = r.rating >= 65 ? '#3fb950' : (r.rating >= 45 ? '#d29922' : '#f85149');
         var ratingTags = [];
         if (hasDeals && r.n < 15) ratingTags.push('sampel kecil');
-        if (hasDeals && r.total_usd < 0) ratingTags.push('rugi');
+        if (hasDeals && (r.paper ? r.total_pct : r.total_usd) < 0) ratingTags.push('rugi');
         var ratingHtml = (r.rating === null || r.rating === undefined)
           ? '<span style="color:var(--muted)">-</span>'
           : '<b style="font-size:' + (r.parent ? 11 : 15) + 'px;color:' + ratingColor + '">' + r.rating + '</b><div style="font-size:8px;color:var(--muted)">' + ratingTags.join(', ') + '</div>';
@@ -21641,7 +21649,9 @@ function renderPerfChart(data) {
           + '<div style="flex:1;background:rgba(255,255,255,0.05);border-radius:3px;height:16px">' + wlBar + '</div>'
           + '<div style="width:95px;flex-shrink:0;color:var(--muted)">' + (hasDeals ? (winPct.toFixed(0) + '% (' + r.win + 'W/' + r.loss + 'L)') : '-') + '</div>'
           + '<div style="width:65px;flex-shrink:0" class="' + (r.total_pct > 0 ? 'profit-pos' : (r.total_pct < 0 ? 'profit-neg' : '')) + '">' + (r.total_pct >= 0 ? '+' : '') + r.total_pct + '%</div>'
-          + '<div style="width:65px;flex-shrink:0" class="' + (r.total_usd > 0 ? 'profit-pos' : (r.total_usd < 0 ? 'profit-neg' : '')) + '">' + (hasDeals ? ((r.total_usd < 0 ? '-$' : '+$') + Math.abs(r.total_usd || 0).toFixed(2)) : '-') + '</div>'
+          + '<div style="width:55px;flex-shrink:0;color:var(--muted)">' + (r.pf === null || r.pf === undefined ? '-' : (typeof r.pf === 'number' ? r.pf : '&#8734;')) + '</div>'
+          + '<div style="width:40px;flex-shrink:0;color:var(--muted)">' + (r.open === null || r.open === undefined ? '' : r.open) + '</div>'
+          + '<div style="width:65px;flex-shrink:0" class="' + (r.total_usd > 0 ? 'profit-pos' : (r.total_usd < 0 ? 'profit-neg' : '')) + '">' + (hasDeals && r.total_usd !== null ? ((r.total_usd < 0 ? '-$' : '+$') + Math.abs(r.total_usd || 0).toFixed(2)) : '-') + '</div>'
           + '<div style="width:105px;flex-shrink:0;color:var(--muted)">' + closeCell + '</div>'
           + '<div style="width:110px;flex-shrink:0;color:var(--muted)" title="' + (r.last_win_close_wib || '-') + ' WIB">' + timeAgoWib(r.last_win_close_wib) + '</div>'
           + '<div style="width:90px;flex-shrink:0;color:var(--text)">' + (r.last_win_symbol || '-') + '</div>'
@@ -21653,6 +21663,7 @@ function renderPerfChart(data) {
       // dari /api/strategy_performance TETAP dikirim backend apa adanya (tidak disentuh), cuma
       // tidak lagi dirender di sini.
       el.innerHTML = sortBar + header + body;
+      if (typeof scWebRobot === 'function') scWebRobot(el);
 }
 setInterval(refreshPerfChart, 60000);
 refreshPerfChart();
@@ -22845,7 +22856,6 @@ function loadStrategyConfig() {
             if (keys.length > 1) scExtraRows(tbody);
             scSummary(d, tbody);
             scIndicators(tbody);
-            scWebRobot(tbody);
             // 05/12/2026: tandai strategi paper juga di dropdown Manual Scan (TOOLS)
             var msSel = document.getElementById('strat-select');
             if (msSel) {
@@ -22919,24 +22929,25 @@ var SC_EXTRA = [
     {kind: 'off', name: 'QScalp-3m', note: 'Dijeda sejak 29/09'}
 ];
 function scIndicators(tbody) {
-    fetch('/api/strategy_indicators').then(function(r){ return r.json(); }).then(function(data) {
+    // 05/12/2026 'menu-dedup': CONTROL = mengatur, cukup satu baris ringkas; angka lengkapnya di MONITOR
+    fetch('/api/strategy_performance').then(function(r){ return r.json(); }).then(function(data) {
+        var byKey = {};
+        (data.strategies || []).forEach(function(r) { byKey[r.key] = r; });
         tbody.querySelectorAll('tr[data-strategy]').forEach(function(tr) {
-            var v = data[tr.getAttribute('data-strategy')];
+            var k = tr.getAttribute('data-strategy');
+            var v = byKey[k === 'brkX2_12h_closed' ? 'brkX2_12h_closed_all' : k];
             if (!v || tr.querySelector('.sc-ind')) return;
             var el = document.createElement('div');
             el.className = 'sc-ind';
-            el.style.cssText = 'font-size:9px;font-weight:400;color:var(--muted);margin-top:3px;line-height:1.5';
-            var head = v.paper ? 'Latihan' : 'Uang asli';
-            var tail = v.open + ' berjalan';
-            if (!v.n) {
-                el.textContent = head + ': belum ada deal tertutup · ' + tail;
-            } else {
-                var good = v.pf === 'tanpa rugi' || v.pf >= 1;
-                var money = v.paper ? ((v.total_pct >= 0 ? '+' : '') + v.total_pct + '%') : ((v.total_usd >= 0 ? '+$' : '-$') + Math.abs(v.total_usd).toFixed(2));
-                el.innerHTML = head + ': #' + v.n + ' · ' + v.win + 'W/' + v.loss + 'L · WR ' + v.wr + '%<br>'
-                    + '<span style="color:' + (good ? '#2ea043' : '#c9756f') + '">PF ' + v.pf + ' · ' + money + '</span> · ' + tail
-                    + '<br>profit terakhir: ' + (v.last_win_days === null ? 'belum ada' : (v.last_win_days === 0 ? 'hari ini' : v.last_win_days + ' hari lalu'));
-            }
+            el.title = 'Klik untuk rincian di MONITOR';
+            el.style.cssText = 'font-size:9px;font-weight:400;color:var(--muted);margin-top:3px;cursor:pointer;text-decoration:underline dotted';
+            var money = v.paper ? ((v.total_pct >= 0 ? '+' : '') + v.total_pct + '%') : ((v.total_usd >= 0 ? '+$' : '-$') + Math.abs(v.total_usd || 0).toFixed(2));
+            el.textContent = (v.n ? ('Rating ' + v.rating + ' · ' + money) : 'belum ada deal') + ' · ' + (v.open || 0) + ' berjalan';
+            el.addEventListener('click', function() {
+                var b = Array.prototype.filter.call(document.querySelectorAll('button'), function(x) { return x.textContent.trim() === 'MONITOR'; })[0];
+                if (b) b.click();
+                setTimeout(function() { var c = document.getElementById('perf-chart'); if (c) c.scrollIntoView(); }, 400);
+            });
             tr.children[0].appendChild(el);
         });
     }).catch(function(){});
@@ -22952,9 +22963,8 @@ var SC_WEBROBOT = [
     ['DEAL MASIH SEDIKIT', 'Dip-Buy Universe', 10, 7, 3, '2,14', '+12,1%', '+6,04'],
     ['DEAL MASIH SEDIKIT', 'KeltnerBreak-12h', 13, 10, 3, '1,02', '+0,6%', '+0,28']
 ];
-function scWebRobot(tbody) {
-    var table = tbody.closest('table');
-    if (!table || document.getElementById('sc-webrobot')) return;
+function scWebRobot(anchor) {
+    if (!anchor || document.getElementById('sc-webrobot')) return;
     var box = document.createElement('div');
     box.id = 'sc-webrobot';
     box.style.cssText = 'margin:14px 0 4px;font-size:11px;overflow-x:auto';
@@ -22970,7 +22980,7 @@ function scWebRobot(tbody) {
                 + [r[1], r[2], r[3] + 'W/' + r[4] + 'L', r[5], r[6], r[7]].map(function(v) { return '<td style="' + cell + '">' + v + '</td>'; }).join('') + '</tr>';
         }).join('')
         + '</tbody></table>';
-    table.parentNode.insertBefore(box, table.nextSibling);
+    anchor.parentNode.insertBefore(box, anchor.nextSibling);
 }
 function scExtraRows(tbody) {
     SC_EXTRA.forEach(function(x, i) {
@@ -37228,7 +37238,7 @@ def run_web_dashboard():
                                      "last_win_close_wib": None, "last_win_symbol": None})
                 # 05/12/2026 'perf-panel-fix' (Mas Budi: "MAU"): label paper, kolom dolar, baris kosong strategi mati
                 # disembunyikan, KeltnerBreak-12h dua baris (semua riwayat + aturan sekarang)
-                paper_tag = " (kini paper)" if key in LIVE_TO_PAPER + PAPER_ONLY_OLD else ""
+                paper_tag = ""   # 05/12/2026 menu-dedup: baris latihan dibuat terpisah di bawah
                 active = is_strategy_enabled(key) and key not in get_terminated_strategies()
                 if key == "brkX2_12h_closed":   # 17/11/2026 'kb12h-perf-rules-now' (Mas Budi: "B")
                     full = csv_progress(key, offset=FWDTEST_BRKX2_PHASE_OFFSET) or {"n": 0, "win": 0, "loss": 0, "total_pct": 0.0}
@@ -37248,8 +37258,35 @@ def run_web_dashboard():
                         if q["n"] > 0:
                             rows.append(_perf_row(f"{key}_{suffix}", f"{label} ({sub}){paper_tag}", q, q, []))
                             rows[-1]["parent"] = key
+            # 05/12/2026 'menu-dedup' (Mas Budi: "MAU"): posisi berjalan; strategi latihan = baris utama angka LATIHAN sekarang,
+            # riwayat uang asli lamanya jadi sub-baris
+            with active_deals_lock:
+                live_open = [d.get('strategy') for d in active_deals.values()]
+            for row in rows:
+                if not row.get("parent"):
+                    k0 = row["key"][:-4] if row["key"] == "brkX2_12h_closed_all" else row["key"]
+                    names = ('brkX2_12h_closed', 'brkX2_closed', 'brkX2_intrabar', 'brkX2') if k0 == 'brkX2_12h_closed' else (k0,)
+                    row["open"] = sum(1 for s in live_open if s in names)
+            for key in LIVE_TO_PAPER + PAPER_ONLY_OLD:
+                with _paper_test_lock:
+                    st_ = _paper_test_state.get(key, {"open": [], "closed": []})
+                    closed_, n_open = list(st_['closed']), len(st_['open'])
+                pcts = [float(c.get('pct', 0) or 0) for c in closed_]
+                wins = sum(1 for v in pcts if v > 0)
+                speed = _hb_speed_stats_from_wins(_hb_closed_wins(closed_)) or {}
+                pr = _perf_row(key, PAPER_TEST_LABELS[key], {"n": len(pcts), "win": wins, "loss": len(pcts) - wins,
+                               "total_pct": sum(pcts), "total_usd": sum(pcts) * 6 / 100, "usd_list": pcts}, speed, [])
+                pr["open"] = n_open; pr["paper"] = True
+                for row in rows:
+                    if row["key"] == key:
+                        row["key"] = f"{key}_asli"; row["parent"] = key
+                        row["label"] = f"{PAPER_TEST_LABELS[key]} (riwayat uang asli dulu)"
+                        row["open"] = None
+                rows.append(pr)
             for row in rows:
                 row["rating"] = perf_rating(row)
+                if row["paper"]:
+                    row["total_usd"] = None   # latihan: tidak ada dolar sungguhan
             rows.sort(key=lambda r: r["rating"] if r["rating"] is not None else -1, reverse=True)
             return jsonify({"strategies": rows, "hidden_paused": hidden_paused_labels})
 
