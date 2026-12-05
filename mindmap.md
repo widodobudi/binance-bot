@@ -238,6 +238,11 @@
 - 4 pemberitahuan posisi kecil (tersangkut / penyelamatan gagal / saldo kurang) pindah dari Telegram ke email GMAIL_ADDRESS; 1 email uji sekali saat start
 - Rencana: usulan pertukaran live/paper mingguan juga lewat email, SETELAH uji data lama (belum dibangun)
 - Status: deploy 05/12. Rollback: tag PRE-notional-email
+### paper-tiga-lama + brkx2-4h-$6 (05/12, Mas Budi setuju)
+- MomentumBreak-1h, BBSnap-4h, Decouple-4h: centang Izinkan Open Long kini = deal paper (PAPER_ONLY_OLD), order asli ditolak di send_open_long. Tanda merah AWAS diganti tanda PAPER
+- brkX2-4h tetap live: modal $6, maks 1 deal (Strategy Control), conviction $100 -> $6 (kode)
+- Pertukaran live/paper otomatis menurut rating: DIBATALKAN (uji data lama: tidak lebih baik dari acak)
+- Status: deploy 05/12. Rollback: tag PRE-paper-three-brkx2-6 (dan setelan Strategy Control brkX2-4h $50/3)
 ### closed-reason-showall-top (cd82283, 02/12, Mas Budi: "2") -- tampilan saja, tidak menyentuh trading
 - Dropdown alasan close di Closed Trades: pilihan "SEMUA + tersembunyi" (hard stop, [hold:, manual reconcile, strategi dijeda) dipindah dari paling bawah ke urutan ke-2 tepat di bawah "Semua alasan close" dan diberi nama jelas; nilai internal __show_all__ dan logikanya tidak berubah. "Semua alasan close" tetap TIDAK menampilkan baris tersembunyi
 - Belum dikerjakan (opsi 1 yg tidak dipilih): multi-pilih alasan dan kategori terpisah utk Manual close / Keputusan AI

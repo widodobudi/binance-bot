@@ -8460,6 +8460,9 @@ def send_open_long(symbol: str, strategy: str = 'brkX2', usd_override: float | N
     if symbol in SYMBOL_BLACKLIST_HARDCODED:
         log(f"[OPEN] {symbol} DITOLAK -- base asset masuk daftar fiat/stablecoin/komoditas (EXCLUDED_BASE_ASSETS)")
         return False
+    if strategy in PAPER_ONLY_OLD + LIVE_TO_PAPER:   # pengaman terakhir: strategi paper tidak pernah order asli
+        log(f"[OPEN] {symbol} DITOLAK -- {strategy} sedang paper test, tidak ada order asli")
+        return False
     if not is_strategy_enabled(strategy):
         log(f"[OPEN] {symbol} skip — strategi {strategy} di-disable via Strategy Control")
         return False
@@ -9895,7 +9898,7 @@ BRKX2_4H_CONVICTION_ATR_MIN    = 5.0    # ATR% minimum candle sinyal
 BRKX2_4H_CONVICTION_VOL_MIN    = 2.0    # rasio volume vs MA20 minimum candle sinyal
 # 19/09/2026 (review Base order #2, permintaan Mas Budi): dinaikkan $30 -> $100 (rasio 2x thd
 # base_usd normal tetap dijaga: $50 normal -> $100 conviction). REMARK nilai lama: $30.
-BRKX2_4H_CONVICTION_TARGET_USD = 100    # modal kalau KEDUA syarat di atas lolos bersamaan
+BRKX2_4H_CONVICTION_TARGET_USD = 6      # 05/12/2026 (Mas Budi setuju): conviction disamakan dgn modal dasar $6 (dulu $100)
 
 # ───────────────── Patch "ekstrem-supertrend-sizing" (17/10/2026) ─────────────────
 # Perluasan ekstrem-size-cut (16/10/2026, commit 5e59c40, cuma KeltnerBreak-12h, flat 25%)
@@ -10469,7 +10472,7 @@ def open_deal_with_sizing(symbol: str, score: int, strategy: str = 'brkX2',
     BRKX2_4H_CONVICTION_* di atas) -- strategi lain mengabaikannya.
     Return (ok, target_usd, add_usd)."""
     # 05/12/2026 'live-to-paper': never buy for these strategies -- record a paper position instead (see LIVE_TO_PAPER).
-    if strategy in LIVE_TO_PAPER:
+    if strategy in LIVE_TO_PAPER + PAPER_ONLY_OLD:
         if is_strategy_enabled(strategy):
             try:
                 live_to_paper_open(strategy, symbol, atr_pct)
@@ -19813,6 +19816,10 @@ _paper_test_state = {"mombreak_1h": {"open": [], "closed": []},
                       "trend_confirm_4h": {"open": [], "closed": []}}
 
 
+# 05/12/2026 (Mas Budi: "bertiga dikonfigurasi saja jadi papertest seperti yang lain"): centang 'Izinkan Open Long' utk
+# ketiganya = deal latihan, TIDAK PERNAH order asli. Aturan keluar paper lamanya tidak berubah.
+PAPER_ONLY_OLD = ('mombreak_1h', 'bbsnap_4h', 'decouple_4h')
+
 def live_to_paper_open(strategy: str, symbol: str, atr_pct) -> None:
     """Called instead of a real buy for LIVE_TO_PAPER strategies: same slot limit as live (max_deals), one position per coin."""
     max_deals = int(load_strategy_config().get(strategy, {}).get('max_deals', 3) or 3)
@@ -22626,7 +22633,7 @@ var SC_ADDFUND_LABEL = {brkX2: 'auto (score-based)', trend_confirm_4h: 'auto (sc
 // kalau ATR%>=5 DAN Volume>=2x MA20 sekaligus di candle sinyal, lihat BRKX2_4H_CONVICTION_* di
 // Python) beli LANGSUNG 1x, tidak lewat kolom Add Fund sama sekali -- jadi tidak kelihatan di
 // tabel ini kecuali ditandai manual di sini. Catatan statis (bukan dari /api/strategy_config).
-var SC_BASE_NOTE = {brkX2_4h: '/ $100 conviction'};
+var SC_BASE_NOTE = {brkX2_4h: '/ $6 conviction'};
 var SC_NO_PARTIAL = {mombreak_1h: true};  // MomentumBreak selalu jual 100% saat close (kolom Jual % dimmed)
 var SC_NO_AI = {mombreak_1h: true};  // strategi full rule-based, checkbox AI-call tidak berlaku
 // 18/10/2026: topgainers_4h -- checkbox "Open" SAJA tidak relevan (AI SELALU dipanggil wajib,
@@ -22789,7 +22796,7 @@ function loadStrategyConfig() {
                     addFundCell = '<td style="text-align:center;padding:5px 8px;color:var(--muted);white-space:nowrap">—</td>';
                 }
                 rows += '<tr data-strategy="' + k + '"' + (strategyEnabled ? '' : ' data-off="1"') + ' style="border-bottom:1px solid rgba(255,255,255,0.04)">'
-                    + '<td style="padding:5px 8px;font-weight:600;white-space:nowrap">' + (SC_LABELS[k] || k) + (cfg.paper ? '<div style="font-size:9px;color:#d29922;font-weight:600" title="Latihan: centang Izinkan Open Long = boleh membuka deal PAPER, tidak ada order beli asli">PAPER: latihan, tanpa uang</div>' : '') + (cfg.paper_old ? '<div style="font-size:9px;color:var(--red);font-weight:600" title="Latihan lama strategi ini berjalan terpisah dari centang. Mencentang Izinkan Open Long menyalakan pembelian dengan uang asli.">AWAS: dicentang = UANG ASLI</div>' : '') + '</td>'
+                    + '<td style="padding:5px 8px;font-weight:600;white-space:nowrap">' + (SC_LABELS[k] || k) + (cfg.paper ? '<div style="font-size:9px;color:#d29922;font-weight:600" title="Latihan: centang Izinkan Open Long = boleh membuka deal PAPER, tidak ada order beli asli">PAPER: latihan, tanpa uang</div>' : '') + '</td>'
                     + '<td style="text-align:center;padding:5px 8px"><input type="number" id="sc-maxdeals-' + k + '" value="' + (cfg.max_deals || 2) + '" min="1" step="1" style="width:50px;background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:4px;padding:3px 6px;font-size:11px" title="Jumlah maksimum deal aktif bersamaan untuk strategi ini"></td>'
                     + '<td style="text-align:center;padding:5px 8px"><input type="checkbox" id="sc-run-' + k + '" ' + (strategyEnabled ? 'checked' : '') + ' style="width:16px;height:16px;cursor:pointer"></td>'
                     + btcGateCellHtml(k, cfg)
@@ -34493,9 +34500,7 @@ def run_web_dashboard():
                 terminated = get_terminated_strategies()
                 # 03/12/2026 QuickBear: read-only field telling the dashboard the LTF size (None = not defined for that strategy's timeframe)
                 return jsonify({k: {**v, "quickbear_ltf_min": quickbear_ltf_minutes(k), "quickbear_x_pct": quickbear_x_pct_for(k),
-                                    "paper": k in LIVE_TO_PAPER,
-                                    # latihan lama: terpisah dari centang -- dicentang = order asli
-                                    "paper_old": k in ("mombreak_1h", "bbsnap_4h", "decouple_4h")} for k, v in cfg.items() if k not in terminated})
+                                    "paper": k in LIVE_TO_PAPER + PAPER_ONLY_OLD} for k, v in cfg.items() if k not in terminated})
             save_strategy_config(request.get_json(force=True, silent=True) or {})
             sync_max_deals_globals()  # biar perubahan max_deals langsung kepakai tanpa restart
             return jsonify({"ok": True})
@@ -36986,7 +36991,7 @@ def run_web_dashboard():
                                      "last_win_close_wib": None, "last_win_symbol": None})
                 # 05/12/2026 'perf-panel-fix' (Mas Budi: "MAU"): label paper, kolom dolar, baris kosong strategi mati
                 # disembunyikan, KeltnerBreak-12h dua baris (semua riwayat + aturan sekarang)
-                paper_tag = " (kini paper)" if key in LIVE_TO_PAPER else ""
+                paper_tag = " (kini paper)" if key in LIVE_TO_PAPER + PAPER_ONLY_OLD else ""
                 active = is_strategy_enabled(key) and key not in get_terminated_strategies()
                 if key == "brkX2_12h_closed":   # 17/11/2026 'kb12h-perf-rules-now' (Mas Budi: "B")
                     full = csv_progress(key, offset=FWDTEST_BRKX2_PHASE_OFFSET) or {"n": 0, "win": 0, "loss": 0, "total_pct": 0.0}
