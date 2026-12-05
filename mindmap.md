@@ -260,6 +260,11 @@
 ### webrobot-list-control (05/12, Mas Budi login sendiri) -- tampilan saja
 - Strategy Control: daftar di bawah tabel: strategi web robot yang bagus (potret manual 05/12 ~14:20): Decouple-4h, TrenKonfirmasi-4h, brkX2-4h; deal masih sedikit: RVolBreak-8h, Dip-Buy Universe, KeltnerBreak-12h. Tidak otomatis
 - Status: deploy 05/12 (5f24f22), dicek di dashboard. Rollback: tag PRE-webrobot-list
+### brkx2-4h-ke-paper + target-web-40 (05/12, Mas Budi: "BAIK")
+- [pacific-grace] brkX2-4h masuk LIVE_TO_PAPER (hold 15 candle, K0,30, impas +1%, exit BTC-dump ditiru). Alasan: sejak rumus 03/10 hanya 4W dari 10 deal, -$19,77
+- [web robot] target kartu brkx2_4h dan trend_confirm_4h 10 -> 40 supaya membuka posisi lagi
+- Keputusan: TrenKonfirmasi pacific-grace v2 tetap uang asli; rumus web robot hanya pembanding; brkX2 web TIDAK disalin ke CONTROL
+- Status: deploy 05/12. Rollback: tag PRE-brkx2-paper (bot), PRE-target40 (web)
 ### closed-reason-showall-top (cd82283, 02/12, Mas Budi: "2") -- tampilan saja, tidak menyentuh trading
 - Dropdown alasan close di Closed Trades: pilihan "SEMUA + tersembunyi" (hard stop, [hold:, manual reconcile, strategi dijeda) dipindah dari paling bawah ke urutan ke-2 tepat di bawah "Semua alasan close" dan diberi nama jelas; nilai internal __show_all__ dan logikanya tidak berubah. "Semua alasan close" tetap TIDAK menampilkan baris tersembunyi
 - Belum dikerjakan (opsi 1 yg tidak dipilih): multi-pilih alasan dan kategori terpisah utk Manual close / Keputusan AI

@@ -19802,16 +19802,17 @@ PAPER_TEST_LABELS = {"mombreak_1h": "MomentumBreak-1h",
                       "rvoltrend_1d": "RVolTrend-1d",
                       "panic_bounce_4h": "PantulanPanik-4h", "hammer_cap_4h": "Hammer-Kapitulasi-4h",
                       "wyckoff_spring_4h": "Wyckoff-Spring-4h", "tg_calm_4h": "TG-CalmOverbought-4h",
-                      "trend_confirm_4h": "TrenKonfirmasi-4h"}
+                      "trend_confirm_4h": "TrenKonfirmasi-4h", "brkX2_4h": "brkX2-4h"}
 # 05/12/2026 'live-to-paper' (Mas Budi: "sampel belum cukup / belum bisa dinilai / lemah ... agar alihkan jadi papertest"):
 # these 4 keep running their LIVE scanners unchanged, but open_deal_with_sizing() records a paper position instead of buying.
 # Their paper exits replicate the live ones (tier stop x K, breakeven where the bot has it, arm + progressive trailing, candle
 # time limit, PantulanPanik EMA20 exit, QuickBear if its box is ticked), result net of fee. NOT simulated: add fund. Live deals
 # already open keep being managed by the live monitor; their add-fund checks are switched off. Delete a key here to go live again.
 # 05/12/2026 sore (Mas Budi: "SETUJU"): TrenKonfirmasi-4h (aturan v2) dan TG-CalmOverbought-4h DIKEMBALIKAN KE LIVE
-LIVE_TO_PAPER = ('panic_bounce_4h', 'hammer_cap_4h', 'wyckoff_spring_4h')
+# 05/12/2026 (Mas Budi: "BAIK"): brkX2-4h dipindah ke paper -- sejak rumus Keltner intrabar (03/10) 4 menang dari 10 deal
+LIVE_TO_PAPER = ('panic_bounce_4h', 'hammer_cap_4h', 'wyckoff_spring_4h', 'brkX2_4h')
 LIVE_TO_PAPER_HOLD_CANDLES_4H = {'panic_bounce_4h': 15, 'hammer_cap_4h': 6, 'wyckoff_spring_4h': 15, 'tg_calm_4h': 15,
-                                 'trend_confirm_4h': TRENDCONFIRM_MAX_HOLD_CANDLES}
+                                 'trend_confirm_4h': TRENDCONFIRM_MAX_HOLD_CANDLES, 'brkX2_4h': STRAT4H_MAX_HOLD_CANDLES}
 # 25/10/2026: BBSnap-4h ditarik ke paper juga. 26/10/2026 (permintaan Mas Budi): Decouple-4h
 # JUGA masuk paper test (bukan langsung live) -- target 15 closed sama spt RVolBreak-8h, baru
 # dianalisis bareng keduanya setelah 15-15 terkumpul apakah layak live.
@@ -19822,7 +19823,7 @@ _paper_test_state = {"mombreak_1h": {"open": [], "closed": []},
                       "rvoltrend_1d": {"open": [], "closed": []},
                       "panic_bounce_4h": {"open": [], "closed": []}, "hammer_cap_4h": {"open": [], "closed": []},
                       "wyckoff_spring_4h": {"open": [], "closed": []}, "tg_calm_4h": {"open": [], "closed": []},
-                      "trend_confirm_4h": {"open": [], "closed": []}}
+                      "trend_confirm_4h": {"open": [], "closed": []}, "brkX2_4h": {"open": [], "closed": []}}
 
 
 # 05/12/2026 (Mas Budi: "bertiga dikonfigurasi saja jadi papertest seperti yang lain"): centang 'Izinkan Open Long' utk
@@ -19870,6 +19871,11 @@ def live_to_paper_exit_reason(strategy: str, pos: dict, price: float):
         tdist = trailing_dist_progressive(live_atrp, peak_pct - FEE_ROUND_TRIP_PCT)
         if price <= peak * (1 - tdist / 100):
             return f"trailing (dev {tdist}% dari puncak {peak_pct:+.2f}%)"
+    if strategy in BTC_DUMP_EXIT_PARAMS and not pos.get('armed'):   # sama spt live: keluar dini saat BTC anjlok
+        win_h, thresh = BTC_DUMP_EXIT_PARAMS[strategy]
+        chg = get_btc_chg_pct(win_h)
+        if chg is not None and chg <= thresh:
+            return f"exit dini BTC-dump {chg:.2f}% / {win_h} jam"
     if is_quickbear_enabled(strategy):
         qb = quickbear_check(sym, {'opened_ts': opened}, strategy, entry, price)
         if qb:
@@ -19889,6 +19895,7 @@ def live_to_paper_exit_reason(strategy: str, pos: dict, price: float):
 # 05/12/2026 'manual-open-all': Manual Scan "Open Sekarang" for the strategies that have no own branch in /manual_open.
 # name in the dropdown -> (strategy key, timeframe)
 MANUAL_OPEN_BY_NAME = {
+    "brkX2-4h": ("brkX2_4h", "4h"),
     "TrenKonfirmasi-4h": ("trend_confirm_4h", "4h"), "KeltnerBreak-1D": ("kb1d", "1d"),
     "PantulanPanik-4h": ("panic_bounce_4h", "4h"), "Wyckoff-Spring-4h": ("wyckoff_spring_4h", "4h"),
     "Hammer-Kapitulasi-4h": ("hammer_cap_4h", "4h"), "TG-CalmOverbought-4h": ("tg_calm_4h", "4h"),
@@ -21678,7 +21685,7 @@ var SHADOW_LABELS = {
   'rvoltrend_1d': 'RVolTrend-1d (paper)',
   // 05/12/2026 live-to-paper
   'panic_bounce_4h': 'PantulanPanik-4h (paper)', 'hammer_cap_4h': 'Hammer-Kapitulasi-4h (paper)',
-  'wyckoff_spring_4h': 'Wyckoff-Spring-4h (paper)'
+  'wyckoff_spring_4h': 'Wyckoff-Spring-4h (paper)', 'brkX2_4h': 'brkX2-4h (paper)'
 };
 function refreshShadowChart() {
   fetch('/api/shadow_fwdtest_status')
