@@ -225,6 +225,9 @@
 ### tc-tgcalm-kembali-live (05/12, Mas Budi: "SETUJU")
 - TrenKonfirmasi-4h (aturan v2, beli hanya saat BTC Supertrend 1D naik) dan TG-CalmOverbought-4h dikeluarkan dari LIVE_TO_PAPER -> uang asli lagi. PB, Hammer, Wyckoff tetap paper
 - Status: deploy 05/12 (01bd60f) SUCCESS. Rollback: tag PRE-tc-tgcalm-live
+### paper-badge-menu (05/12, Mas Budi: "kamu gak sync ... dengan settingan di menu-menu") -- tampilan saja
+- Strategy Control dan dropdown Manual Scan menandai strategi paper ("PAPER: latihan, tanpa uang"). Centang Izinkan Open Long pada strategi paper = boleh membuka deal latihan, bukan order asli
+- Status: deploy 05/12. Rollback: tag PRE-paper-badge
 ### closed-reason-showall-top (cd82283, 02/12, Mas Budi: "2") -- tampilan saja, tidak menyentuh trading
 - Dropdown alasan close di Closed Trades: pilihan "SEMUA + tersembunyi" (hard stop, [hold:, manual reconcile, strategi dijeda) dipindah dari paling bawah ke urutan ke-2 tepat di bawah "Semua alasan close" dan diberi nama jelas; nilai internal __show_all__ dan logikanya tidak berubah. "Semua alasan close" tetap TIDAK menampilkan baris tersembunyi
 - Belum dikerjakan (opsi 1 yg tidak dipilih): multi-pilih alasan dan kategori terpisah utk Manual close / Keputusan AI

@@ -22718,7 +22718,7 @@ function loadStrategyConfig() {
                     addFundCell = '<td style="text-align:center;padding:5px 8px;color:var(--muted);white-space:nowrap">—</td>';
                 }
                 rows += '<tr data-strategy="' + k + '"' + (strategyEnabled ? '' : ' data-off="1"') + ' style="border-bottom:1px solid rgba(255,255,255,0.04)">'
-                    + '<td style="padding:5px 8px;font-weight:600;white-space:nowrap">' + (SC_LABELS[k] || k) + '</td>'
+                    + '<td style="padding:5px 8px;font-weight:600;white-space:nowrap">' + (SC_LABELS[k] || k) + (cfg.paper ? '<div style="font-size:9px;color:#d29922;font-weight:600" title="Latihan: centang Izinkan Open Long = boleh membuka deal PAPER, tidak ada order beli asli">PAPER: latihan, tanpa uang</div>' : '') + '</td>'
                     + '<td style="text-align:center;padding:5px 8px"><input type="number" id="sc-maxdeals-' + k + '" value="' + (cfg.max_deals || 2) + '" min="1" step="1" style="width:50px;background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:4px;padding:3px 6px;font-size:11px" title="Jumlah maksimum deal aktif bersamaan untuk strategi ini"></td>'
                     + '<td style="text-align:center;padding:5px 8px"><input type="checkbox" id="sc-run-' + k + '" ' + (strategyEnabled ? 'checked' : '') + ' style="width:16px;height:16px;cursor:pointer"></td>'
                     + btcGateCellHtml(k, cfg)
@@ -22748,6 +22748,14 @@ function loadStrategyConfig() {
                     + '</tr>';
             }
             tbody.innerHTML = rows;
+            // 05/12/2026: tandai strategi paper juga di dropdown Manual Scan (TOOLS)
+            var msSel = document.getElementById('strat-select');
+            if (msSel) {
+                Array.prototype.forEach.call(msSel.options, function(o) {
+                    var isPaper = Object.keys(d).some(function(k) { return d[k] && d[k].paper && SC_LABELS[k] === o.value; });
+                    if (isPaper) o.textContent = o.value + ' (PAPER, tanpa uang)';
+                });
+            }
             // 01/10/2026 (permintaan Mas Budi): baris strategi yg "IZINKAN OPEN LONG"-nya OFF di-DIM supaya kelihatan sedang mati.
             // Strategi di SC_PAUSED_LOCKED (di-pause atas keputusan Mas Budi) di-dim SEMUA sel-nya dan DIKUNCI (pointer-events:none,
             // sama spt arti 'dim' di variabel dim atas) -- termasuk centang IZINKAN OPEN LONG dan SAVE. Baris OFF lain (bukan di
@@ -34413,7 +34421,8 @@ def run_web_dashboard():
                 cfg = load_strategy_config()
                 terminated = get_terminated_strategies()
                 # 03/12/2026 QuickBear: read-only field telling the dashboard the LTF size (None = not defined for that strategy's timeframe)
-                return jsonify({k: {**v, "quickbear_ltf_min": quickbear_ltf_minutes(k), "quickbear_x_pct": quickbear_x_pct_for(k)} for k, v in cfg.items() if k not in terminated})
+                return jsonify({k: {**v, "quickbear_ltf_min": quickbear_ltf_minutes(k), "quickbear_x_pct": quickbear_x_pct_for(k),
+                                    "paper": k in LIVE_TO_PAPER + ("mombreak_1h", "bbsnap_4h", "decouple_4h")} for k, v in cfg.items() if k not in terminated})
             save_strategy_config(request.get_json(force=True, silent=True) or {})
             sync_max_deals_globals()  # biar perubahan max_deals langsung kepakai tanpa restart
             return jsonify({"ok": True})
