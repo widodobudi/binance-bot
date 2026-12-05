@@ -37087,7 +37087,7 @@ def run_web_dashboard():
             try:
                 with trades_csv_lock:
                     with open(TRADES_CSV, 'r', newline='', encoding='utf-8') as f:
-                        rows = [r for r in csv.DictReader(f) if r.get('status') == 'CLOSED']
+                        rows = [repair_stale_ondo_base_usd(r) for r in csv.DictReader(f) if r.get('status') == 'CLOSED']
             except Exception:
                 rows = []
             with active_deals_lock:
