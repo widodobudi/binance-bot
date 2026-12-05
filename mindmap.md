@@ -268,7 +268,7 @@
 ### menu-dedup (05/12, Mas Budi: "MAU", ikuti saran) -- tampilan saja
 - CONTROL = mengatur: di bawah nama cuma satu baris (rating, hasil, posisi berjalan), klik -> MONITOR
 - MONITOR = menilai: kolom PF dan Jalan; strategi latihan baris utama angka latihan sekarang (badge LATIHAN), riwayat uang asli lama jadi sub-baris; daftar web robot pindah ke bawah panel ini
-- Status: deploy 05/12. Rollback: tag PRE-menu-dedup
+- Status: deploy 05/12 (31b308d), dicek di dashboard. Rollback: tag PRE-menu-dedup
 ### closed-reason-showall-top (cd82283, 02/12, Mas Budi: "2") -- tampilan saja, tidak menyentuh trading
 - Dropdown alasan close di Closed Trades: pilihan "SEMUA + tersembunyi" (hard stop, [hold:, manual reconcile, strategi dijeda) dipindah dari paling bawah ke urutan ke-2 tepat di bawah "Semua alasan close" dan diberi nama jelas; nilai internal __show_all__ dan logikanya tidak berubah. "Semua alasan close" tetap TIDAK menampilkan baris tersembunyi
 - Belum dikerjakan (opsi 1 yg tidak dipilih): multi-pilih alasan dan kategori terpisah utk Manual close / Keputusan AI
