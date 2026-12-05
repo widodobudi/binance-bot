@@ -22826,6 +22826,7 @@ function loadStrategyConfig() {
                     + '</tr>';
             }
             tbody.innerHTML = rows;
+            if (keys.length > 1) scExtraRows(tbody);
             scSummary(d, tbody);
             // 05/12/2026: tandai strategi paper juga di dropdown Manual Scan (TOOLS)
             var msSel = document.getElementById('strat-select');
@@ -22884,6 +22885,39 @@ function scKind(k, cfg) {
 function scBadge(s) {
     return '<span title="' + s.title + '" style="display:inline-block;font-size:9px;font-weight:600;letter-spacing:.04em;color:' + s.color + ';background:' + s.bg + ';border:1px solid ' + s.color + ';border-radius:4px;padding:1px 6px;margin-bottom:3px">' + s.text + '</span>';
 }
+// 05/12/2026 (Mas Budi: tampilkan juga uji latihan di luar Strategy Control "dan yang mati"): baris info saja, tanpa tombol
+var SC_EXTRA = [
+    {kind: 'paper', name: 'Conf3 StochRSI+BB', shadow: 'conf3_stochrsibb', note: 'Uji latihan, bukan strategi live'},
+    {kind: 'paper', name: 'Dip-Buy Bluechip', shadow: 'dipbuy_bluechip', note: 'Uji latihan, bukan strategi live'},
+    {kind: 'paper', name: 'Uji exit konfirmasi hard-stop', note: 'Latihan cara jual, mengikuti deal asli KeltnerBreak-12h dan TrenKonfirmasi'},
+    {kind: 'off', name: 'RVolTrend-1d', shadow: 'rvoltrend_1d', note: 'Latihan selesai (target tercapai), tidak membuka lagi'},
+    {kind: 'off', name: 'Akuma all3', shadow: 'akuma_all3', note: 'Latihan dimatikan di kode'},
+    {kind: 'off', name: 'Reversal-8h', note: 'Dimatikan 03/10: tidak lolos uji ulang'},
+    {kind: 'off', name: 'CrossEMA-4h', note: 'Dimatikan 03/10: tidak lolos uji ulang'},
+    {kind: 'off', name: 'Akumulasi-4h Entry A', note: 'Dimatikan 03/10: lebih buruk dari acak'},
+    {kind: 'off', name: 'Akumulasi-4h Entry B', note: 'Dimatikan 03/10: hasil tidak konsisten'},
+    {kind: 'off', name: 'Hunting-4h', note: 'Dimatikan 03/10: tidak pernah lolos uji'},
+    {kind: 'off', name: 'RVOLBreak-1h', note: 'Dimatikan 12/10: diganti versi lain'},
+    {kind: 'off', name: 'QScalp-3m', note: 'Dijeda sejak 29/09'}
+];
+function scExtraRows(tbody) {
+    SC_EXTRA.forEach(function(x, i) {
+        var s = SC_KINDS[x.kind];
+        var tr = document.createElement('tr');
+        tr.setAttribute('data-extra', x.kind);
+        tr.style.borderBottom = '1px solid rgba(255,255,255,0.04)';
+        tr.innerHTML = '<td style="padding:7px 10px;font-weight:600;white-space:nowrap;box-shadow:inset 3px 0 0 ' + s.color + '">' + scBadge(s) + '<div>' + x.name + '</div></td>'
+            + '<td colspan="13" style="padding:7px 10px;color:var(--muted);font-size:11px">' + x.note + '<span id="sc-extra-prog-' + i + '"></span> <i>(info saja)</i></td>';
+        tbody.appendChild(tr);
+    });
+    fetch('/api/shadow_fwdtest_status').then(function(r){ return r.json(); }).then(function(data) {
+        SC_EXTRA.forEach(function(x, i) {
+            var v = x.shadow && data[x.shadow], el = document.getElementById('sc-extra-prog-' + i);
+            if (v && el) el.textContent = ' · ' + v.n_closed + '/' + v.target + ' selesai, menang ' + v.wr + '%, ' + (v.n_open || 0) + ' berjalan';
+        });
+    }).catch(function(){});
+}
+
 function scSummary(d, tbody) {
     var table = tbody.closest('table');
     if (!table) return;
@@ -22895,6 +22929,7 @@ function scSummary(d, tbody) {
         table.parentNode.insertBefore(box, table);
     }
     var n = {live: 0, paper: 0, rule: 0, off: 0};
+    tbody.querySelectorAll('tr[data-extra]').forEach(function(tr) { n[tr.getAttribute('data-extra')]++; });
     Object.keys(d).forEach(function(k) {
         var s = scKind(k, d[k]);
         Object.keys(SC_KINDS).forEach(function(x) { if (SC_KINDS[x] === s) n[x]++; });
@@ -22945,6 +22980,7 @@ function scApplyFilter(d, tbody) {
         var kind = Object.keys(SC_KINDS).filter(function(x) { return SC_KINDS[x] === s; })[0];
         tr.style.display = h[kind] ? 'none' : '';
     });
+    tbody.querySelectorAll('tr[data-extra]').forEach(function(tr) { tr.style.display = h[tr.getAttribute('data-extra')] ? 'none' : ''; });
     var btn = document.getElementById('sc-filter-btn');
     if (btn) btn.innerHTML = 'Tampilkan: ' + (shown === total ? 'semua status' : shown + ' dari ' + total + ' status') + ' &#9662;';
 }
