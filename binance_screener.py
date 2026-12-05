@@ -3974,6 +3974,24 @@ def _row_indicators(df_row, vol_ma=None) -> dict:
         'atr_pct':        _f(df_row.get('atr_pct'), '.2f'),
     }
 
+def _perf_row(key: str, label: str, p: dict, r: dict, phases: list) -> dict:
+    """One row of /api/strategy_performance: p = counts/totals, r = closing-speed fields."""
+    return {"key": key, "label": label, "n": p["n"], "win": p["win"], "loss": p["loss"],
+            "total_pct": round(p["total_pct"], 2), "total_usd": round(p.get("total_usd", 0.0), 2),
+            "close_rate": r.get("rate", r.get("close_rate", 0.0)), "close_rate_unit": r.get("rate_unit"),
+            "close_interval_days": r.get("interval_days"), "last_win_close_wib": r.get("last_win_close_wib"),
+            "last_win_symbol": r.get("last_win_symbol"), "phases": phases}
+
+
+def _row_profit_usd(row: dict, pct: float) -> float:
+    """USD result of one CSV row, same formula as the Closed Trades table (profit% x base_usd, 8 if blank)."""
+    try:
+        base = float(row.get('base_usd') or 8)
+    except (ValueError, TypeError):
+        base = 8.0
+    return round(pct / 100 * base, 2)
+
+
 def csv_progress(strategy: str = None, offset: int = 0, until: int = None, since_open_wib: str = None):
     """Baca CSV, hitung trade SELESAI (CLOSED), berapa menang/kalah, total profit%.
     Jika strategy diberikan ('brkX2'/'reversal'), hanya hitung trade strategi itu.
@@ -4027,17 +4045,18 @@ def csv_progress(strategy: str = None, offset: int = 0, until: int = None, since
 
         # Ghost deal exclusion: simbol yang sudah close di broker tapi masih terbaca OPEN di CSV
         _GHOST_EXCLUDE = {}
-        win = 0; total = 0.0
+        win = 0; total = 0.0; usd = 0.0
         for r in closed:
             if r.get('symbol', '').replace('/', '') in _GHOST_EXCLUDE:
                 continue
             try:
-                p = float(r.get('profit_pct', '') or 0)     
+                p = float(r.get('profit_pct', '') or 0)
                 total += p
                 if p > 0: win += 1
+                usd += _row_profit_usd(r, p)
             except (ValueError, TypeError):
                 pass
-        return {'n': n, 'win': win, 'loss': n-win, 'total_pct': total}
+        return {'n': n, 'win': win, 'loss': n-win, 'total_pct': total, 'total_usd': usd}
     except Exception as e:
         log(f"   [CSV] gagal baca progress: {e}")
         return None
@@ -4194,7 +4213,7 @@ def kb12h_perf_rules_now() -> dict:
             p = float(r.get('profit_pct', '') or 0)
         except (ValueError, TypeError):
             continue
-        out['n'] += 1; out['total_pct'] += p
+        out['n'] += 1; out['total_pct'] += p; out['total_usd'] = out.get('total_usd', 0.0) + _row_profit_usd(r, p)
         if p <= 0:
             out['loss'] += 1
             continue
@@ -4237,7 +4256,7 @@ def pb4h_perf_htf(mode: str, strategy: str = 'panic_bounce_4h') -> dict:
             p = float(r.get('profit_pct', '') or 0)
         except (ValueError, TypeError):
             continue
-        out['n'] += 1; out['total_pct'] += p
+        out['n'] += 1; out['total_pct'] += p; out['total_usd'] = out.get('total_usd', 0.0) + _row_profit_usd(r, p)
         if p <= 0:
             out['loss'] += 1
             continue
@@ -21342,7 +21361,7 @@ function confirmRule(parsed) {
   </div>
 </div>
 <script>
-var PERF_SORT_LABELS = {label: 'Strategi', wl: 'Menang/Kalah', wr: 'WR% (jumlah menang)', total: 'Total%', closing: 'Closing', lastwin: 'Terakhir profit'};
+var PERF_SORT_LABELS = {label: 'Strategi', wl: 'Menang/Kalah', wr: 'WR% (jumlah menang)', total: 'Total%', usd: 'Hasil $', closing: 'Closing', lastwin: 'Terakhir profit'};
 var perfSort = {key: 'wl', dir: 'desc'};
 var perfLastData = null;
 function perfGetCookie(name) {
@@ -21380,6 +21399,7 @@ function perfSortValue(r, key) {
   if (key === 'wl') return r.n > 0 ? r.win / r.n : null;
   if (key === 'wr') return r.n > 0 ? r.win : null;
   if (key === 'total') return r.n > 0 ? r.total_pct : null;
+  if (key === 'usd') return r.n > 0 ? r.total_usd : null;
   if (key === 'closing') return (r.close_interval_days !== null && r.close_interval_days !== undefined && r.close_interval_days > 0) ? 1 / r.close_interval_days : null;
   if (key === 'lastwin') {
     if (!r.last_win_close_wib) return null;
@@ -21445,8 +21465,9 @@ function renderPerfChart(data) {
         + sh('wl', 'Menang/Kalah', 'flex:1', 'Urut menurut proporsi menang (default)')
         + sh('wr', 'WR%', 'width:95px;flex-shrink:0', 'Urut menurut JUMLAH deal yang menang')
         + sh('total', 'Total%', 'width:65px;flex-shrink:0', 'Total profit% kumulatif (jumlah semua profit_pct closing)')
-        + sh('closing', 'Closing', 'width:105px;flex-shrink:0', 'Closing PROFIT POSITIF -- tier adaptif: coba /D (7 hari terakhir) dulu, kalau kosong turun ke /W (30 hari), lalu /M (90 hari), supaya strategi jarang-closing tidak kebulat ke 0.00. Singkatan: m=menit, h=jam, D=hari, W=minggu, M=bulan. Urut: paling sering closing profit di atas')
-        + sh('lastwin', 'Terakhir profit', 'width:110px;flex-shrink:0', 'Kapan terakhir ada closing PROFIT POSITIF (bukan closing apa pun). Singkatan: m=menit, h=jam, D=hari, W=minggu, M=bulan. Urut: paling baru di atas')
+        + sh('usd', 'Hasil $', 'width:65px;flex-shrink:0', 'Hasil dalam dolar (jumlah profit% x modal tiap deal, sama spt tabel Closed Trades)')
+        + sh('closing', 'Closing', 'width:105px;flex-shrink:0','Closing PROFIT POSITIF -- tier adaptif: coba /D (7 hari terakhir) dulu, kalau kosong turun ke /W (30 hari), lalu /M (90 hari), supaya strategi jarang-closing tidak kebulat ke 0.00. Singkatan: m=menit, h=jam, D=hari, W=minggu, M=bulan. Urut: paling sering closing profit di atas')
+        + sh('lastwin', 'Terakhir profit', 'width:208px;flex-shrink:0','Kapan terakhir ada closing PROFIT POSITIF (bukan closing apa pun). Singkatan: m=menit, h=jam, D=hari, W=minggu, M=bulan. Urut: paling baru di atas')
         + '</div>';
       // 26/09/2026: format "X lalu" sederhana dari string WIB "YYYY-MM-DD HH:MM:SS"
       function timeAgoWib(wibStr) {
@@ -21526,6 +21547,7 @@ function renderPerfChart(data) {
           + '<div style="flex:1;background:rgba(255,255,255,0.05);border-radius:3px;height:16px">' + wlBar + '</div>'
           + '<div style="width:95px;flex-shrink:0;color:var(--muted)">' + (hasDeals ? (winPct.toFixed(0) + '% (' + r.win + 'W/' + r.loss + 'L)') : '-') + '</div>'
           + '<div style="width:65px;flex-shrink:0" class="' + (r.total_pct > 0 ? 'profit-pos' : (r.total_pct < 0 ? 'profit-neg' : '')) + '">' + (r.total_pct >= 0 ? '+' : '') + r.total_pct + '%</div>'
+          + '<div style="width:65px;flex-shrink:0" class="' + (r.total_usd > 0 ? 'profit-pos' : (r.total_usd < 0 ? 'profit-neg' : '')) + '">' + (hasDeals ? ((r.total_usd < 0 ? '-$' : '+$') + Math.abs(r.total_usd || 0).toFixed(2)) : '-') + '</div>'
           + '<div style="width:105px;flex-shrink:0;color:var(--muted)">' + closeCell + '</div>'
           + '<div style="width:110px;flex-shrink:0;color:var(--muted)" title="' + (r.last_win_close_wib || '-') + ' WIB">' + timeAgoWib(r.last_win_close_wib) + '</div>'
           + '<div style="width:90px;flex-shrink:0;color:var(--text)">' + (r.last_win_symbol || '-') + '</div>'
@@ -36881,25 +36903,25 @@ def run_web_dashboard():
                     p = {"n": 0, "win": 0, "loss": 0, "total_pct": 0.0}
                 r = recent.get(key, {"rate": 0.0, "rate_unit": None, "interval_days": None,
                                      "last_win_close_wib": None, "last_win_symbol": None})
+                # 05/12/2026 'perf-panel-fix' (Mas Budi: "MAU"): label paper, kolom dolar, baris kosong strategi mati
+                # disembunyikan, KeltnerBreak-12h dua baris (semua riwayat + aturan sekarang)
+                paper_tag = " (kini paper)" if key in PAPER_TEST_LABELS else ""
+                active = is_strategy_enabled(key) and key not in get_terminated_strategies()
                 if key == "brkX2_12h_closed":   # 17/11/2026 'kb12h-perf-rules-now' (Mas Budi: "B")
+                    full = csv_progress(key, offset=FWDTEST_BRKX2_PHASE_OFFSET) or {"n": 0, "win": 0, "loss": 0, "total_pct": 0.0}
+                    rows.append(_perf_row(f"{key}_all", "KeltnerBreak-12h (semua riwayat)", full, r, []))
                     p = r = kb12h_perf_rules_now()
                     label = "KeltnerBreak-12h (aturan sekarang)"
-                rows.append({"key": key, "label": label, "n": p["n"], "win": p["win"],
-                             "loss": p["loss"], "total_pct": round(p["total_pct"], 2),
-                             "close_rate": r["rate"], "close_rate_unit": r["rate_unit"],
-                             "close_interval_days": r["interval_days"],
-                             "last_win_close_wib": r["last_win_close_wib"],
-                             "last_win_symbol": r.get("last_win_symbol"),
-                             "phases": [] if key == "brkX2_12h_closed" else phases.get(key, [])})
+                if p["n"] > 0 or active:
+                    rows.append(_perf_row(key, label + paper_tag, p, r, [] if key == "brkX2_12h_closed" else phases.get(key, [])))
                 if (key == "panic_bounce_4h" and PB4H_HTF_SIZE_ENABLED) or (key == "wyckoff_spring_4h" and WK_HTF_SIZE_ENABLED):
                     # 21/11/2026 'pb4h-htf-size' / 'wk-htf-size'
-                    for mode, sub in (("htf_lolos", "lolos cek HTF 1D, modal x2"), ("htf_tidak", "tidak lolos HTF, modal biasa")):
+                    for mode, sub, suffix in (("htf_lolos", "lolos cek HTF 1D, modal x2", "htf_lolos"),
+                                              ("htf_tidak", "tidak lolos HTF, modal biasa", "htf_tidak"),
+                                              ("", "sebelum ada cek HTF", "htf_lama")):
                         q = pb4h_perf_htf(mode, key)
-                        rows.append({"key": f"{key}_{mode}", "label": f"{label} ({sub})", "n": q["n"],
-                                     "win": q["win"], "loss": q["loss"], "total_pct": round(q["total_pct"], 2),
-                                     "close_rate": q["rate"], "close_rate_unit": q["rate_unit"],
-                                     "close_interval_days": q["interval_days"], "last_win_close_wib": q["last_win_close_wib"],
-                                     "last_win_symbol": q.get("last_win_symbol"), "phases": []})
+                        if q["n"] > 0:
+                            rows.append(_perf_row(f"{key}_{suffix}", f"{label} ({sub}){paper_tag}", q, q, []))
             rows.sort(key=lambda r: (r["win"] / r["n"]) if r["n"] > 0 else -1, reverse=True)
             return jsonify({"strategies": rows, "hidden_paused": hidden_paused_labels})
 
