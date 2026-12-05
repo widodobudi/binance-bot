@@ -8276,6 +8276,12 @@ def has_enough_balance_for_hunting(target_usd: float,
             f"kapital={total_capital} locked={locked:.0f} avail={available:.0f} need={target_usd}")
     return ok
 
+# 05/12/2026 (Mas Budi: "belakangan tidak rutin cek Telegram, email saja"): pemberitahuan posisi kecil dikirim lewat email
+def notify_email_alert(text: str) -> None:
+    subject = "[Bot] Posisi di bawah minimum Binance"
+    log(f"[NOTIF-EMAIL] {text[:120]}")
+    threading.Thread(target=send_email_open_long, args=(subject, text), daemon=True).start()
+
 # ── Pagar posisi kecil vs minimum order Binance (05/12/2026, disetujui Mas Budi; kasus BNB) ──────────────
 # BNB dibeli ~$6, harga turun -> nilai jual < $5 -> Binance menolak SEMUA order jual (-1013 NOTIONAL) dan bot
 # mengulang tiap ~15 detik. (1) BELI: pastikan posisi masih bisa dijual walau harga turun 20%; kalau perlu modal
@@ -8336,7 +8342,7 @@ def _notional_mark_stuck(symbol: str, qty: float, value: float, min_notional: fl
     _notional_stuck[symbol] = {"ts": time.time(), "qty": qty}
     if first:
         log(f"WARN [NOTIONAL] {symbol}: belum bisa dijual, nilai ${value:.2f} < minimum ${min_notional:.2f} -- menunggu harga naik / add fund")
-        send_telegram(f"⚠️ {to_display_pair(symbol)} belum bisa dijual: nilainya ${value:.2f}, di bawah minimum Binance "
+        notify_email_alert(f"⚠️ {to_display_pair(symbol)} belum bisa dijual: nilainya ${value:.2f}, di bawah minimum Binance "
                       f"${min_notional:.2f}.\nBot berhenti mengulang order. Penyelamatan otomatis: add fund "
                       f"${NOTIONAL_RESCUE_USD:.0f} lalu jual semua (1x per deal, butuh USDT bebas cukup).")
 
@@ -8361,7 +8367,7 @@ def notional_sell_blocked(symbol: str, qty: float) -> bool:
 
 # 05/12/2026 'notional-rescue' (Mas Budi: "ya"): posisi yg MAU dijual tapi nilainya di bawah minimum -> bot sendiri
 # add fund $6 lalu langsung jual SEMUA (lewat fungsi +Fund & Close yg sudah ada, jadi pencatatannya sama). Add fund
-# maksimal 1x per deal (flag 'notional_rescue_done' tersimpan di deal). USDT bebas kurang -> hanya Telegram (1x),
+# maksimal 1x per deal (flag 'notional_rescue_done' tersimpan di deal). USDT bebas kurang -> hanya email (1x),
 # dicoba lagi tiap NOTIONAL_RETRY_SEC selama posisi masih tersangkut.
 NOTIONAL_RESCUE_ENABLED   = True
 NOTIONAL_RESCUE_USD       = 6.0
@@ -8394,7 +8400,7 @@ def _notional_rescue_run(symbol: str) -> None:
         if not ensure_spot_usdt(NOTIONAL_RESCUE_USD):
             if symbol not in _notional_rescue_nofunds_told:
                 _notional_rescue_nofunds_told.add(symbol)
-                send_telegram(f"⚠️ {pair} tersangkut di bawah minimum Binance dan saldo USDT bebas kurang dari "
+                notify_email_alert(f"⚠️ {pair} tersangkut di bawah minimum Binance dan saldo USDT bebas kurang dari "
                               f"${NOTIONAL_RESCUE_USD:.0f}, jadi belum bisa diselamatkan otomatis. Bot mencoba lagi berkala.")
             return
         # pastikan sesudah ditambah $6 nilainya benar2 bisa dijual -- kalau tidak, jangan keluarkan uang
@@ -8414,7 +8420,7 @@ def _notional_rescue_run(symbol: str) -> None:
         res = execute_add_fund(symbol, NOTIONAL_RESCUE_USD)
         if not res.get("ok"):
             log(f"WARN [NOTIONAL-RESCUE] {symbol}: add fund gagal: {res.get('error')}")
-            send_telegram(f"⚠️ {pair}: add fund penyelamat gagal ({res.get('error')}). Tidak diulang -- cek dashboard.")
+            notify_email_alert(f"⚠️ {pair}: add fund penyelamat gagal ({res.get('error')}). Tidak diulang -- cek dashboard.")
             return
         out = {}
         for _ in range(3):
@@ -8427,7 +8433,7 @@ def _notional_rescue_run(symbol: str) -> None:
             if out.get("ok") or gone:
                 return
             time.sleep(15)
-        send_telegram(f"⚠️ {pair}: add fund ${NOTIONAL_RESCUE_USD:.0f} sudah masuk tapi jual otomatis gagal "
+        notify_email_alert(f"⚠️ {pair}: add fund ${NOTIONAL_RESCUE_USD:.0f} sudah masuk tapi jual otomatis gagal "
                       f"({out.get('error')}). Tekan Close di dashboard.")
     except Exception as e:
         log(f"WARN [NOTIONAL-RESCUE] {symbol}: {e}")
@@ -20097,6 +20103,13 @@ def run_thread_paper_test() -> None:
     decouple_4h, 26/10/2026) tiap 60 detik -- entry & exit SEMUA strategi paper dipanggil dari
     SATU thread ini (bukan nested di scan thread live masing2, meski komentar lama di beberapa
     fungsi paper-scan bilang begitu -- itu sudah stale, cek di sini sumber kebenarannya)."""
+    try:   # 05/12/2026: satu kali saja, bukti bahwa pemberitahuan lewat email jalan
+        _flag = os.path.join(DATA_DIR, "notif_email_test_sent.flag")
+        if not os.path.exists(_flag):
+            open(_flag, "w").close()
+            notify_email_alert("Uji kirim: mulai sekarang pemberitahuan posisi kecil dikirim lewat email ini. Tidak perlu tindakan apa pun.")
+    except Exception as e:
+        log(f"WARN [NOTIF-EMAIL] uji kirim: {e}")
     while True:
         try:
             _paper_test_scan_mombreak()

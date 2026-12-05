@@ -234,6 +234,10 @@
 ### perf-rating (05/12, Mas Budi: "buat rating yang fair ... perbaiki tampilan") -- tampilan saja
 - Panel Performance per Strategy (MONITOR): kolom Rating 0-100 (hasil $ 25, total% 15, rasio menang diperkecil bila sampel sedikit 20, jumlah deal 15, kecepatan closing profit 10, profit terakhir 15; rugi $ = x0,6), urutan default rating, tanda "sampel kecil"/"rugi", sub-baris menempel di bawah induk, badge PAPER, kolom nama diperlebar
 - Status: deploy 05/12. Rollback: tag PRE-perf-rating
+### notional-email (05/12, Mas Budi: "email saja") -- pemberitahuan saja
+- 4 pemberitahuan posisi kecil (tersangkut / penyelamatan gagal / saldo kurang) pindah dari Telegram ke email GMAIL_ADDRESS; 1 email uji sekali saat start
+- Rencana: usulan pertukaran live/paper mingguan juga lewat email, SETELAH uji data lama (belum dibangun)
+- Status: deploy 05/12. Rollback: tag PRE-notional-email
 ### closed-reason-showall-top (cd82283, 02/12, Mas Budi: "2") -- tampilan saja, tidak menyentuh trading
 - Dropdown alasan close di Closed Trades: pilihan "SEMUA + tersembunyi" (hard stop, [hold:, manual reconcile, strategi dijeda) dipindah dari paling bawah ke urutan ke-2 tepat di bawah "Semua alasan close" dan diberi nama jelas; nilai internal __show_all__ dan logikanya tidak berubah. "Semua alasan close" tetap TIDAK menampilkan baris tersembunyi
 - Belum dikerjakan (opsi 1 yg tidak dipilih): multi-pilih alasan dan kategori terpisah utk Manual close / Keputusan AI
