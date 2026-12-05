@@ -22899,9 +22899,54 @@ function scSummary(d, tbody) {
         var s = scKind(k, d[k]);
         Object.keys(SC_KINDS).forEach(function(x) { if (SC_KINDS[x] === s) n[x]++; });
     });
-    box.innerHTML = Object.keys(SC_KINDS).map(function(x) {
-        return '<span>' + scBadge(SC_KINDS[x]) + ' <b>' + n[x] + '</b></span>';
+    // 05/12/2026 (Mas Budi): dropdown berisi checkbox per status utk menyaring baris tabel (pilihan diingat di browser)
+    var wasOpen = (document.getElementById('sc-filter-menu') || {style: {}}).style.display === 'block';
+    var menu = Object.keys(SC_KINDS).map(function(x) {
+        return '<label style="display:flex;align-items:center;gap:8px;padding:5px 12px;cursor:pointer;white-space:nowrap">'
+            + '<input type="checkbox" data-kind="' + x + '"' + (scHidden()[x] ? '' : ' checked') + ' style="width:15px;height:15px;cursor:pointer">'
+            + scBadge(SC_KINDS[x]) + ' <span style="color:var(--muted)">' + n[x] + '</span></label>';
     }).join('');
+    box.innerHTML = '<span id="sc-filter-wrap" style="position:relative">'
+        + '<button type="button" id="sc-filter-btn" style="background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:4px;padding:4px 10px;font-size:11px;cursor:pointer;font-family:var(--font)"></button>'
+        + '<div id="sc-filter-menu" style="display:' + (wasOpen ? 'block' : 'none') + ';position:absolute;left:0;top:calc(100% + 4px);z-index:60;background:var(--surface);border:1px solid var(--border);border-radius:6px;padding:6px 0;box-shadow:0 6px 18px rgba(0,0,0,.35)">' + menu + '</div></span>'
+        + Object.keys(SC_KINDS).map(function(x) {
+            return '<span>' + scBadge(SC_KINDS[x]) + ' <b>' + n[x] + '</b></span>';
+        }).join('');
+    document.getElementById('sc-filter-btn').addEventListener('click', function() {
+        var m = document.getElementById('sc-filter-menu');
+        m.style.display = m.style.display === 'block' ? 'none' : 'block';
+    });
+    box.querySelectorAll('input[data-kind]').forEach(function(cb) {
+        cb.addEventListener('change', function() {
+            var h = scHidden();
+            if (this.checked) delete h[this.getAttribute('data-kind')]; else h[this.getAttribute('data-kind')] = true;
+            try { localStorage.setItem('sc_hidden_kinds', JSON.stringify(h)); } catch (e) {}
+            scApplyFilter(d, tbody);
+        });
+    });
+    if (!window._scFilterOutside) {
+        window._scFilterOutside = true;
+        document.addEventListener('click', function(ev) {
+            var w = document.getElementById('sc-filter-wrap'), m = document.getElementById('sc-filter-menu');
+            if (w && m && !w.contains(ev.target)) m.style.display = 'none';
+        });
+    }
+    scApplyFilter(d, tbody);
+}
+function scHidden() {
+    try { return JSON.parse(localStorage.getItem('sc_hidden_kinds') || '{}') || {}; } catch (e) { return {}; }
+}
+function scApplyFilter(d, tbody) {
+    var h = scHidden(), total = Object.keys(SC_KINDS).length, shown = 0;
+    Object.keys(SC_KINDS).forEach(function(x) { if (!h[x]) shown++; });
+    tbody.querySelectorAll('tr[data-strategy]').forEach(function(tr) {
+        var cfg = d[tr.getAttribute('data-strategy')] || {};
+        var s = scKind(tr.getAttribute('data-strategy'), cfg);
+        var kind = Object.keys(SC_KINDS).filter(function(x) { return SC_KINDS[x] === s; })[0];
+        tr.style.display = h[kind] ? 'none' : '';
+    });
+    var btn = document.getElementById('sc-filter-btn');
+    if (btn) btn.innerHTML = 'Tampilkan: ' + (shown === total ? 'semua status' : shown + ' dari ' + total + ' status') + ' &#9662;';
 }
 
 function saveStrategyConfig(button) {
