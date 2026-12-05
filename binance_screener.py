@@ -10236,6 +10236,14 @@ def open_deal_with_sizing(symbol: str, score: int, strategy: str = 'brkX2',
     atr_pct/vol_ratio: opsional, cuma dipakai brkX2_4h utk cek tier conviction (lihat
     BRKX2_4H_CONVICTION_* di atas) -- strategi lain mengabaikannya.
     Return (ok, target_usd, add_usd)."""
+    # 05/12/2026 'live-to-paper': never buy for these strategies -- record a paper position instead (see LIVE_TO_PAPER).
+    if strategy in LIVE_TO_PAPER:
+        if is_strategy_enabled(strategy):
+            try:
+                live_to_paper_open(strategy, symbol, atr_pct)
+            except Exception as e:
+                log(f"WARN [LIVE-TO-PAPER] {symbol} ({strategy}): {e}")
+        return False, 0, 0
     # Guard: circuit breaker rugi harian (lintas SEMUA strategi) -- lihat is_daily_loss_limit_breached()
     if is_daily_loss_limit_breached():
         log(f"[RISK] {symbol} ({strategy}) skip open -- batas rugi harian tersulut")
@@ -13626,6 +13634,15 @@ def _hb_paper_lines() -> list:
         s += f" · {rt_open} jalan"
     lines.append(s)
     lines.append(_hb_speed_line(_hb_speed_stats_from_wins(_hb_closed_wins(rt_closed))))
+    for key in LIVE_TO_PAPER:   # 05/12/2026 live-to-paper
+        with _paper_test_lock:
+            st_ = _paper_test_state.get(key, {"open": [], "closed": []})
+            closed_, n_open_ = list(st_['closed']), len(st_['open'])
+        s = f"• {PAPER_TEST_LABELS[key]}  {_hb_closed_detail(closed_, PAPER_TEST_TARGET)}"
+        if n_open_:
+            s += f" · {n_open_} jalan"
+        lines.append(s)
+        lines.append(_hb_speed_line(_hb_speed_stats_from_wins(_hb_closed_wins(closed_))))
     try:
         with _shadow_fwdtest_lock:
             sdata = _load_shadow_fwdtest()
@@ -19530,7 +19547,16 @@ PAPER_TEST_MAX_HOLD_HOURS = 48
 PAPER_TEST_FILE = os.path.join(DATA_DIR, "paper_test.json")
 PAPER_TEST_LABELS = {"mombreak_1h": "MomentumBreak-1h",
                       "bbsnap_4h": "BBSnap-4h", "decouple_4h": "Decouple-4h",
-                      "rvoltrend_1d": "RVolTrend-1d"}
+                      "rvoltrend_1d": "RVolTrend-1d",
+                      "panic_bounce_4h": "PantulanPanik-4h", "hammer_cap_4h": "Hammer-Kapitulasi-4h",
+                      "wyckoff_spring_4h": "Wyckoff-Spring-4h", "tg_calm_4h": "TG-CalmOverbought-4h"}
+# 05/12/2026 'live-to-paper' (Mas Budi: "sampel belum cukup / belum bisa dinilai / lemah ... agar alihkan jadi papertest"):
+# these 4 keep running their LIVE scanners unchanged, but open_deal_with_sizing() records a paper position instead of buying.
+# Their paper exits replicate the live ones (tier stop x K, breakeven where the bot has it, arm + progressive trailing, candle
+# time limit, PantulanPanik EMA20 exit, QuickBear if its box is ticked), result net of fee. NOT simulated: add fund. Live deals
+# already open keep being managed by the live monitor; their add-fund checks are switched off. Delete a key here to go live again.
+LIVE_TO_PAPER = ('panic_bounce_4h', 'hammer_cap_4h', 'wyckoff_spring_4h', 'tg_calm_4h')
+LIVE_TO_PAPER_HOLD_CANDLES_4H = {'panic_bounce_4h': 15, 'hammer_cap_4h': 6, 'wyckoff_spring_4h': 15, 'tg_calm_4h': 15}
 # 25/10/2026: BBSnap-4h ditarik ke paper juga. 26/10/2026 (permintaan Mas Budi): Decouple-4h
 # JUGA masuk paper test (bukan langsung live) -- target 15 closed sama spt RVolBreak-8h, baru
 # dianalisis bareng keduanya setelah 15-15 terkumpul apakah layak live.
@@ -19538,7 +19564,67 @@ _paper_test_lock = threading.Lock()
 _paper_test_state = {"mombreak_1h": {"open": [], "closed": []},
                       "bbsnap_4h": {"open": [], "closed": []},
                       "decouple_4h": {"open": [], "closed": []},
-                      "rvoltrend_1d": {"open": [], "closed": []}}
+                      "rvoltrend_1d": {"open": [], "closed": []},
+                      "panic_bounce_4h": {"open": [], "closed": []}, "hammer_cap_4h": {"open": [], "closed": []},
+                      "wyckoff_spring_4h": {"open": [], "closed": []}, "tg_calm_4h": {"open": [], "closed": []}}
+
+
+def live_to_paper_open(strategy: str, symbol: str, atr_pct) -> None:
+    """Called instead of a real buy for LIVE_TO_PAPER strategies: same slot limit as live (max_deals), one position per coin."""
+    max_deals = int(load_strategy_config().get(strategy, {}).get('max_deals', 3) or 3)
+    with _paper_test_lock:
+        open_list = _paper_test_state[strategy]['open']
+        if len(open_list) >= max_deals or any(p['sym'] == symbol for p in open_list):
+            return
+    price = get_price_now(symbol)
+    if price <= 0:
+        return
+    atrp = float(atr_pct or 3.0)
+    n_before = len(_paper_test_state[strategy]['open'])
+    _paper_test_open(strategy, symbol, price, atrp)
+    if len(_paper_test_state[strategy]['open']) > n_before:
+        send_telegram(f"{PAPER_TEST_LABELS[strategy]} (PAPER) | OPEN -- bukan order asli\n{now_wib().strftime('%d/%m/%Y %H:%M')} WIB\n"
+                      f"Pair  : {to_display_pair(symbol)}\nHarga : {_fmt_price(price)} | ATR% {atrp:.2f}", parse_mode=None)
+
+
+def live_to_paper_exit_reason(strategy: str, pos: dict, price: float):
+    """Exit decision of the live bot applied to a paper position (updates pos['peak'] / pos['armed']). Returns reason or None."""
+    sym, entry = pos['sym'], pos['entry_price']
+    atrp = pos.get('atr_pct', 3.0) or 3.0
+    opened = pos['opened_ts'] / 1000.0
+    peak = max(pos.get('peak', entry), price)
+    pos['peak'] = peak
+    peak_pct = (peak / entry - 1) * 100
+    be_trig = BE_TRIGGER_BY_STRATEGY.get(strategy, 0)
+    if be_trig > 0 and peak >= entry * (1 + be_trig / 100):
+        if price <= entry * (1 + BE_EXIT_BUFFER_PCT_BY_STRATEGY.get(strategy, 0.1) / 100):
+            return f"impas setelah untung +{be_trig:g}%"
+    else:
+        hs_pct = hard_stop_pct(atrp, strategy)[2]
+        if price <= entry * (1 - hs_pct / 100):
+            return f"hard-stop {hs_pct:.1f}%"
+    live_atrp = get_live_atr_pct(sym, strategy, atrp)
+    if not pos.get('armed') and peak_pct >= get_arm_pct(live_atrp, strategy):
+        pos['armed'] = True
+    if pos.get('armed'):
+        tdist = trailing_dist_progressive(live_atrp, peak_pct - FEE_ROUND_TRIP_PCT)
+        if price <= peak * (1 - tdist / 100):
+            return f"trailing (dev {tdist}% dari puncak {peak_pct:+.2f}%)"
+    if is_quickbear_enabled(strategy):
+        qb = quickbear_check(sym, {'opened_ts': opened}, strategy, entry, price)
+        if qb:
+            return qb[:120]
+    if strategy == 'panic_bounce_4h' and PB4H_EMA20_EXIT_ENABLED:
+        with active_deals_lock:
+            has_live = sym in active_deals
+        if not has_live:
+            if pb4h_ema20_exit_check(sym, pos, entry, opened):
+                return "EMA20 4h"
+    hold_c = LIVE_TO_PAPER_HOLD_CANDLES_4H[strategy]
+    if time.time() - opened >= hold_c * STRAT4H_SECONDS:
+        return f"batas {hold_c} candle 4h"
+    return None
+
 
 def load_paper_test_state():
     global _paper_test_state
@@ -19648,7 +19734,10 @@ def paper_test_check_exits(strategy: str):
         elapsed_h = (now_ms - pos['opened_ts']) / 3_600_000
         _max_hold_h = PAPER_TEST_MAX_HOLD_HOURS_BY_STRATEGY.get(strategy, PAPER_TEST_MAX_HOLD_HOURS)
         reason = None
-        if strategy == 'mombreak_1h':
+        if strategy in LIVE_TO_PAPER:
+            reason = live_to_paper_exit_reason(strategy, pos, price_now)
+            pct -= FEE_ROUND_TRIP_PCT   # net of fee, comparable with live closed deals
+        elif strategy == 'mombreak_1h':
             peak = max(pos.get('peak', entry), price_now)
             pos['peak'] = peak
             peak_pct = (peak / entry - 1) * 100
@@ -19712,7 +19801,7 @@ def run_thread_paper_test() -> None:
             _paper_test_scan_bbsnap4h()
             _paper_test_scan_decouple4h()
             _paper_test_scan_rvoltrend1d()
-            for strat in ("mombreak_1h", "bbsnap_4h", "decouple_4h", "rvoltrend_1d"):
+            for strat in ("mombreak_1h", "bbsnap_4h", "decouple_4h", "rvoltrend_1d") + LIVE_TO_PAPER:
                 paper_test_check_exits(strat)
         except Exception as e:
             log(f"WARN T-PaperTest: {e}")
@@ -21224,7 +21313,10 @@ var SHADOW_LABELS = {
   'decouple_4h': 'Decouple-4h (paper)',
   // 07/11/2026: RVolTrend-1d -- strategi BARU, lahir dari riset RVol lifecycle, langsung
   // masuk paper test (belum pernah live).
-  'rvoltrend_1d': 'RVolTrend-1d (paper)'
+  'rvoltrend_1d': 'RVolTrend-1d (paper)',
+  // 05/12/2026 live-to-paper
+  'panic_bounce_4h': 'PantulanPanik-4h (paper)', 'hammer_cap_4h': 'Hammer-Kapitulasi-4h (paper)',
+  'wyckoff_spring_4h': 'Wyckoff-Spring-4h (paper)', 'tg_calm_4h': 'TG-CalmOverbought-4h (paper)'
 };
 function refreshShadowChart() {
   fetch('/api/shadow_fwdtest_status')
@@ -28237,7 +28329,7 @@ PB4H_SWING_ADD_MAX_H = 56
 
 
 def pb4h_swing_addfund_check() -> None:
-    if not PB4H_SWING_ADD_ENABLED:
+    if not PB4H_SWING_ADD_ENABLED or 'panic_bounce_4h' in LIVE_TO_PAPER:   # 05/12/2026 live-to-paper: no add fund
         return
     now_ms = int(time.time() * 1000)
     sec4h_ms = STRAT4H_SECONDS * 1000
@@ -28619,6 +28711,8 @@ def thread_wyckoff_scan(dry_run: bool = False) -> None:
 def wk_addfund_check() -> None:
     """Add fund 1x the deal's base ONCE when a closed 4h candle (within WK_ADD_WINDOW_H after the entry) is green and
     closes >= WK_ADD_ABOVE_PCT above the original entry -- same rule as the backtest (wyck_addexit.py)."""
+    if 'wyckoff_spring_4h' in LIVE_TO_PAPER:   # 05/12/2026 live-to-paper: no add fund
+        return
     now_ms = int(time.time() * 1000)
     with active_deals_lock:
         deals = {s: dict(d) for s, d in active_deals.items()
@@ -37179,7 +37273,7 @@ def run_web_dashboard():
             # endpoint/kartu baru.
             with _paper_test_lock:
                 paper_snap = {k: {"open": list(v["open"]), "closed": list(v["closed"])} for k, v in _paper_test_state.items()}
-            for key in ("mombreak_1h", "bbsnap_4h", "decouple_4h", "rvoltrend_1d"):
+            for key in ("mombreak_1h", "bbsnap_4h", "decouple_4h", "rvoltrend_1d") + LIVE_TO_PAPER:
                 closed = paper_snap[key]['closed']
                 n = len(closed)
                 wins = [c for c in closed if c['pct'] > 0]
