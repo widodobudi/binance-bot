@@ -19655,14 +19655,17 @@ PAPER_TEST_LABELS = {"mombreak_1h": "MomentumBreak-1h",
                       "bbsnap_4h": "BBSnap-4h", "decouple_4h": "Decouple-4h",
                       "rvoltrend_1d": "RVolTrend-1d",
                       "panic_bounce_4h": "PantulanPanik-4h", "hammer_cap_4h": "Hammer-Kapitulasi-4h",
-                      "wyckoff_spring_4h": "Wyckoff-Spring-4h", "tg_calm_4h": "TG-CalmOverbought-4h"}
+                      "wyckoff_spring_4h": "Wyckoff-Spring-4h", "tg_calm_4h": "TG-CalmOverbought-4h",
+                      "trend_confirm_4h": "TrenKonfirmasi-4h"}
 # 05/12/2026 'live-to-paper' (Mas Budi: "sampel belum cukup / belum bisa dinilai / lemah ... agar alihkan jadi papertest"):
 # these 4 keep running their LIVE scanners unchanged, but open_deal_with_sizing() records a paper position instead of buying.
 # Their paper exits replicate the live ones (tier stop x K, breakeven where the bot has it, arm + progressive trailing, candle
 # time limit, PantulanPanik EMA20 exit, QuickBear if its box is ticked), result net of fee. NOT simulated: add fund. Live deals
 # already open keep being managed by the live monitor; their add-fund checks are switched off. Delete a key here to go live again.
-LIVE_TO_PAPER = ('panic_bounce_4h', 'hammer_cap_4h', 'wyckoff_spring_4h', 'tg_calm_4h')
-LIVE_TO_PAPER_HOLD_CANDLES_4H = {'panic_bounce_4h': 15, 'hammer_cap_4h': 6, 'wyckoff_spring_4h': 15, 'tg_calm_4h': 15}
+LIVE_TO_PAPER = ('panic_bounce_4h', 'hammer_cap_4h', 'wyckoff_spring_4h', 'tg_calm_4h',
+                 'trend_confirm_4h')   # 05/12/2026 siang: TrenKonfirmasi-4h menyusul (Mas Budi: "TrenKonfirmasi ke paper")
+LIVE_TO_PAPER_HOLD_CANDLES_4H = {'panic_bounce_4h': 15, 'hammer_cap_4h': 6, 'wyckoff_spring_4h': 15, 'tg_calm_4h': 15,
+                                 'trend_confirm_4h': TRENDCONFIRM_MAX_HOLD_CANDLES}
 # 25/10/2026: BBSnap-4h ditarik ke paper juga. 26/10/2026 (permintaan Mas Budi): Decouple-4h
 # JUGA masuk paper test (bukan langsung live) -- target 15 closed sama spt RVolBreak-8h, baru
 # dianalisis bareng keduanya setelah 15-15 terkumpul apakah layak live.
@@ -19672,7 +19675,8 @@ _paper_test_state = {"mombreak_1h": {"open": [], "closed": []},
                       "decouple_4h": {"open": [], "closed": []},
                       "rvoltrend_1d": {"open": [], "closed": []},
                       "panic_bounce_4h": {"open": [], "closed": []}, "hammer_cap_4h": {"open": [], "closed": []},
-                      "wyckoff_spring_4h": {"open": [], "closed": []}, "tg_calm_4h": {"open": [], "closed": []}}
+                      "wyckoff_spring_4h": {"open": [], "closed": []}, "tg_calm_4h": {"open": [], "closed": []},
+                      "trend_confirm_4h": {"open": [], "closed": []}}
 
 
 def live_to_paper_open(strategy: str, symbol: str, atr_pct) -> None:
@@ -19731,6 +19735,70 @@ def live_to_paper_exit_reason(strategy: str, pos: dict, price: float):
         return f"batas {hold_c} candle 4h"
     return None
 
+
+# 05/12/2026 'manual-open-all': Manual Scan "Open Sekarang" for the strategies that have no own branch in /manual_open.
+# name in the dropdown -> (strategy key, timeframe)
+MANUAL_OPEN_BY_NAME = {
+    "TrenKonfirmasi-4h": ("trend_confirm_4h", "4h"), "KeltnerBreak-1D": ("kb1d", "1d"),
+    "PantulanPanik-4h": ("panic_bounce_4h", "4h"), "Wyckoff-Spring-4h": ("wyckoff_spring_4h", "4h"),
+    "Hammer-Kapitulasi-4h": ("hammer_cap_4h", "4h"), "TG-CalmOverbought-4h": ("tg_calm_4h", "4h"),
+    "TG-BTCSurge-4h": ("tg_surge_4h", "4h"),
+    # the old default branch used the legacy key "brkX2" (split on 09/10/2026, hidden); the live KeltnerBreak-12h is this one
+    "KeltnerBreak-12h": ("brkX2_12h_closed", "12h"),
+}
+
+def manual_open_own_strategy(sym: str, name: str) -> dict:
+    """Manual open under the strategy's own key: same size, slot limit and exits as its automatic deals."""
+    key, tf = MANUAL_OPEN_BY_NAME[name]
+    if not is_strategy_enabled(key):
+        return {"ok": False, "error": f"{name} belum dicentang 'Izinkan Open Long' di Strategy Control. Tidak ada yang dibeli."}
+    try:
+        df = get_ohlcv(sym, interval=tf, limit=120)
+        if df is None:
+            return {"ok": False, "error": f"Gagal ambil data candle {tf} {sym}"}
+        if df['ct'].iloc[-1] >= int(time.time() * 1000):
+            df = df.iloc[:-1]
+        signal_price = float(df['close'].iloc[-1])
+        atrp = float(ta.atr(df['high'], df['low'], df['close'], length=14).iloc[-1] / signal_price * 100)
+        if pd.isna(atrp):
+            atrp = 3.0
+    except Exception as e:
+        return {"ok": False, "error": f"Gagal ambil indikator: {e}"}
+
+    if key in LIVE_TO_PAPER:
+        before = len(_paper_test_state[key]['open'])
+        live_to_paper_open(key, sym, atrp)
+        if len(_paper_test_state[key]['open']) > before:
+            return {"ok": True, "sym": sym, "score": "PAPER (latihan, bukan order asli)", "target_usd": 0}
+        return {"ok": False, "error": f"{name} (paper) tidak dibuka: slot penuh, koin sudah terbuka, atau masih cooldown"}
+
+    max_deals = int(load_strategy_config().get(key, {}).get('max_deals', 3) or 3)
+    if deal_count_by_strategy(key) >= max_deals:
+        return {"ok": False, "error": f"Slot {name} penuh ({max_deals}). Tidak ada yang dibeli."}
+    ok, target_usd, add_usd = open_deal_with_sizing(sym, 1, strategy=key, atr_pct=atrp)
+    if not ok:
+        return {"ok": False, "error": "Order beli tidak jalan (cek log server untuk detail)"}
+    entry_price = get_price_now(sym)
+    if entry_price <= 0:
+        entry_price = signal_price
+    sec = 86400 if tf == "1d" else 14400
+    # KeltnerBreak-12h automatic deals store the last CLOSED candle; the others the candle running now
+    candle_ts = int(df['ot'].iloc[-1]) if tf == "12h" else int(time.time() // sec * sec * 1000)
+    add_to_active_deals(sym, {
+        "strategy": key, "entry_price": entry_price, "peak": entry_price, "signal_price": signal_price, "atr_pct": atrp,
+        "score": 1, "opened_ts": time.time(), "opened_candle_ts": candle_ts,
+        "trailing_armed": False, "opened_at": now_wib().strftime('%Y-%m-%d %H:%M:%S'), "target_usd": target_usd,
+        "add_usd": 0, "tf": tf, "manual": True,
+    })
+    csv_log_open({
+        'open_time_wib': now_wib().strftime('%Y-%m-%d %H:%M:%S'), 'symbol': to_display_pair(sym),
+        'signal_price': f"{_fmt_price(signal_price)}", 'entry_price': f"{_fmt_price(entry_price)}",
+        'atr_pct': f"{atrp:.2f}", 'base_usd': target_usd, 'strategy': key, 'rsi_open': '',
+    })
+    send_telegram(f"{name} | OPEN LONG MANUAL\n{now_wib().strftime('%d/%m/%Y %H:%M')} WIB\nPair  : {to_display_pair(sym)}\n"
+                  f"Harga entry: {_fmt_price(entry_price)} | ATR% {atrp:.2f}\nModal: ${target_usd:.2f}", parse_mode=None)
+    log(f"[MANUAL-OPEN] {sym} BERHASIL sebagai {name} target=${target_usd}")
+    return {"ok": True, "sym": sym, "score": 1, "target_usd": target_usd}
 
 def load_paper_test_state():
     global _paper_test_state
@@ -21422,7 +21490,8 @@ var SHADOW_LABELS = {
   'rvoltrend_1d': 'RVolTrend-1d (paper)',
   // 05/12/2026 live-to-paper
   'panic_bounce_4h': 'PantulanPanik-4h (paper)', 'hammer_cap_4h': 'Hammer-Kapitulasi-4h (paper)',
-  'wyckoff_spring_4h': 'Wyckoff-Spring-4h (paper)', 'tg_calm_4h': 'TG-CalmOverbought-4h (paper)'
+  'wyckoff_spring_4h': 'Wyckoff-Spring-4h (paper)', 'tg_calm_4h': 'TG-CalmOverbought-4h (paper)',
+  'trend_confirm_4h': 'TrenKonfirmasi-4h (paper)'
 };
 function refreshShadowChart() {
   fetch('/api/shadow_fwdtest_status')
@@ -35672,10 +35741,12 @@ def run_web_dashboard():
             with active_deals_lock:
                 if sym in active_deals:
                     return jsonify({"ok": False, "error": f"{sym} sudah ada di active_deals"})
-            # 05/12/2026 live-to-paper (Mas Budi: disable manual open if it affects the live rating): these names have no branch below, so
-            # they used to fall into the default one and open a REAL deal recorded as KeltnerBreak-12h. Disabled while on paper test.
-            if strat in {PAPER_TEST_LABELS[k] for k in LIVE_TO_PAPER}:
-                return jsonify({"ok": False, "error": f"Open manual {strat} dimatikan: strategi ini sedang paper test (tidak ada order asli)."})
+            # 05/12/2026 'manual-open-all' (Mas Budi: "strategi apapun yang saya enable, mesti diaccommodate"): every other strategy
+            # opens under its OWN key and timeframe. Strategies on paper test open a PAPER position only (no real order, live rating untouched).
+            if strat in MANUAL_OPEN_BY_NAME:
+                return jsonify(manual_open_own_strategy(sym, strat))
+            if strat not in ("brkX2-4h", "CrossEMA-4h", "Hunting-4h", "MomentumBreak-1h", "Reversal-8h T1"):
+                return jsonify({"ok": False, "error": f"Open manual {strat} belum didukung (strategi dijeda). Tidak ada yang dibeli."})
 
             # Tentukan strategi, timeframe, dan bot berdasarkan strat
             if strat in ("brkX2-4h", "CrossEMA-4h"):

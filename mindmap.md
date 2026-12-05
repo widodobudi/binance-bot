@@ -205,6 +205,11 @@
 - Alasan (live per 05/12): PB 5 deal -1,38%/deal; Hammer 1 deal -13,82%; Wyckoff 6 deal -2,03%; TG-Calm 1 deal +5,43%
 - Tambahan (404d888): open manual dimatikan utk 4 strategi ini -- sebelumnya nama tsb tidak punya cabang di /manual_open sehingga jatuh ke default dan membuka deal ASLI tercatat KeltnerBreak-12h. CATATAN: nama manual lain tanpa cabang (mis. KeltnerBreak-1D, TG-Surge, TrenKonfirmasi) masih jatuh ke default yang sama
 - Status: deploy 05/12 (commit 64514db + 404d888), py_compile OK (dijalankan Mas Budi)
+### notional-guard (453feb7, 05/12, Mas Budi: "SETUJU") -- posisi kecil tidak lagi tersangkut di bawah minimum order Binance
+- Beli: modal dipastikan cukup utk dijual walau harga turun 20% (dinaikkan s/d maks $12, di atas itu koin dilewati)
+- Jual: nilai < minimum -> order tidak diulang tiap 15 detik, 1x Telegram, otomatis dijual saat nilai cukup (harga naik / add fund)
+- Asal: BNB (Wyckoff, beli ~$6) ditolak -1013 NOTIONAL sejak 05/12 03:17
+- Status: deploy 05/12 (453feb7), log 11:50 menunjukkan [NOTIONAL] BNBUSDT 1x lalu diam; py_compile OK (Mas Budi). Rollback: tag PRE-notional-guard
 ### closed-reason-showall-top (cd82283, 02/12, Mas Budi: "2") -- tampilan saja, tidak menyentuh trading
 - Dropdown alasan close di Closed Trades: pilihan "SEMUA + tersembunyi" (hard stop, [hold:, manual reconcile, strategi dijeda) dipindah dari paling bawah ke urutan ke-2 tepat di bawah "Semua alasan close" dan diberi nama jelas; nilai internal __show_all__ dan logikanya tidak berubah. "Semua alasan close" tetap TIDAK menampilkan baris tersembunyi
 - Belum dikerjakan (opsi 1 yg tidak dipilih): multi-pilih alasan dan kategori terpisah utk Manual close / Keputusan AI
