@@ -245,7 +245,7 @@
 - Status: deploy 05/12 (d2b5898) SUCCESS; Strategy Control disimpan 13:45: brkX2-4h $6/maks 1, tiga strategi paper dicentang. Rollback: tag PRE-paper-three-brkx2-6 (dan setelan brkX2-4h $50/3)
 ### status-badge-control (05/12, Mas Budi: "kasih kotak warna ... yang enak dilihat") -- tampilan saja
 - Strategy Control: kotak status di atas nama (UANG ASLI hijau, LATIHAN biru, DARI ATURAN ungu, MATI abu), garis warna di kiri, dan ringkasan jumlah di atas tabel
-- Status: deploy 05/12. Rollback: tag PRE-status-badge
+- Status: deploy 05/12 (ebbf1e7), dicek di dashboard. Rollback: tag PRE-status-badge
 ### closed-reason-showall-top (cd82283, 02/12, Mas Budi: "2") -- tampilan saja, tidak menyentuh trading
 - Dropdown alasan close di Closed Trades: pilihan "SEMUA + tersembunyi" (hard stop, [hold:, manual reconcile, strategi dijeda) dipindah dari paling bawah ke urutan ke-2 tepat di bawah "Semua alasan close" dan diberi nama jelas; nilai internal __show_all__ dan logikanya tidak berubah. "Semua alasan close" tetap TIDAK menampilkan baris tersembunyi
 - Belum dikerjakan (opsi 1 yg tidak dipilih): multi-pilih alasan dan kategori terpisah utk Manual close / Keputusan AI
