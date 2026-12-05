@@ -199,11 +199,12 @@
 - Notif Telegram "sudah normal kembali" tetap dari _anthropic_ai_call (tidak ada notif baru); biaya ~sepersekian sen/panggilan
 - Uji: simulasi gagal/berhasil/sudah-OK -> down/ok/skip, py_compile OK
 - Status: deploy 29/11 (commit e4b0ad1)
-### live-to-paper (BELUM commit, 05/12, Mas Budi: "agar alihkan jadi papertest") -- 4 strategi dari LIVE ke PAPER: PantulanPanik-4h, Hammer-Kapitulasi-4h, Wyckoff-Spring-4h, TG-CalmOverbought-4h
+### live-to-paper (64514db, 05/12, Mas Budi: "agar alihkan jadi papertest") -- 4 strategi dari LIVE ke PAPER: PantulanPanik-4h, Hammer-Kapitulasi-4h, Wyckoff-Spring-4h, TG-CalmOverbought-4h
 - Scanner live tetap jalan; open_deal_with_sizing mencatat posisi paper (slot = max_deals, 1 per koin, cooldown paper 8 jam) dan TIDAK membeli. Exit paper meniru live: stop tier x K, impas (Wyckoff), arm + trailing progresif, batas candle (PB 15, Hammer 6, Wyckoff 15, Calm 15), EMA20 PantulanPanik, QuickBear bila dicentang; hasil neto fee; add fund TIDAK disimulasikan dan add fund deal live PB/Wyckoff dimatikan. Cek exit tiap 60 detik (live 15-20 detik)
 - Deal live yang sudah terbuka (BNB Wyckoff) tetap dikelola monitor live. Balik ke live: hapus key dari LIVE_TO_PAPER
 - Alasan (live per 05/12): PB 5 deal -1,38%/deal; Hammer 1 deal -13,82%; Wyckoff 6 deal -2,03%; TG-Calm 1 deal +5,43%
-- Status: kode tertulis, MENUNGGU py_compile (Bash diblokir plugin privasi utk file bot) sebelum commit/deploy
+- Tambahan (404d888): open manual dimatikan utk 4 strategi ini -- sebelumnya nama tsb tidak punya cabang di /manual_open sehingga jatuh ke default dan membuka deal ASLI tercatat KeltnerBreak-12h. CATATAN: nama manual lain tanpa cabang (mis. KeltnerBreak-1D, TG-Surge, TrenKonfirmasi) masih jatuh ke default yang sama
+- Status: deploy 05/12 (commit 64514db + 404d888), py_compile OK (dijalankan Mas Budi)
 ### closed-reason-showall-top (cd82283, 02/12, Mas Budi: "2") -- tampilan saja, tidak menyentuh trading
 - Dropdown alasan close di Closed Trades: pilihan "SEMUA + tersembunyi" (hard stop, [hold:, manual reconcile, strategi dijeda) dipindah dari paling bawah ke urutan ke-2 tepat di bawah "Semua alasan close" dan diberi nama jelas; nilai internal __show_all__ dan logikanya tidak berubah. "Semua alasan close" tetap TIDAK menampilkan baris tersembunyi
 - Belum dikerjakan (opsi 1 yg tidak dipilih): multi-pilih alasan dan kategori terpisah utk Manual close / Keputusan AI
