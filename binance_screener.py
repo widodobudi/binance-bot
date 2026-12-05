@@ -20125,6 +20125,48 @@ def paper_test_check_exits(strategy: str):
         _paper_test_state[strategy]['open'] = still_open
     _save_paper_test_state()
 
+# 05/12/2026 (Mas Budi: "kamu harus lakukan itu"): email sekali per strategi latihan saat deal latihan tertutup mencapai target
+PAPER_REVIEW_EMAIL_FILE = os.path.join(DATA_DIR, "paper_review_email_sent.json")
+
+def paper_review_email_check() -> None:
+    try:
+        sent = {}
+        if os.path.exists(PAPER_REVIEW_EMAIL_FILE):
+            with open(PAPER_REVIEW_EMAIL_FILE, encoding="utf-8") as f:
+                sent = json.load(f)
+        due = []
+        for key in LIVE_TO_PAPER + PAPER_ONLY_OLD + ('rvoltrend_1d',):
+            with _paper_test_lock:
+                closed = list(_paper_test_state.get(key, {}).get('closed', []))
+            if len(closed) >= PAPER_TEST_TARGET and key not in sent:
+                due.append((key, closed))
+        if not due:
+            return
+        blocks = []
+        for key, closed in due:
+            pcts = [float(c.get('pct', 0) or 0) for c in closed]
+            wins = sum(1 for v in pcts if v > 0)
+            blocks.append(chr(10).join([
+                f"{PAPER_TEST_LABELS.get(key, key)}",
+                f"  Deal latihan tertutup : {len(pcts)} (target {PAPER_TEST_TARGET})",
+                f"  Menang / kalah        : {wins} / {len(pcts) - wins}",
+                f"  Win rate              : {wins / len(pcts) * 100:.0f}%",
+                f"  Profit factor         : {_profit_factor(pcts)}",
+                f"  Total persen          : {sum(pcts):+.1f}%",
+                f"  Rata-rata per deal    : {sum(pcts) / len(pcts):+.2f}%"]))
+        subject = f"[Bot] Latihan mencapai {PAPER_TEST_TARGET} deal: " + ", ".join(PAPER_TEST_LABELS.get(k, k) for k, _c in due)
+        body = ("Strategi latihan berikut sudah cukup deal untuk ditinjau (tanpa uang asli). "
+                "Profit factor di atas 1 berarti untung. Tidak ada yang diubah otomatis."
+                + chr(10) * 2 + (chr(10) * 2).join(blocks))
+        for key, closed in due:
+            sent[key] = now_wib().strftime('%Y-%m-%d %H:%M:%S')
+        with open(PAPER_REVIEW_EMAIL_FILE, "w", encoding="utf-8") as f:
+            json.dump(sent, f)
+        log(f"[PAPER-REVIEW-EMAIL] kirim: {', '.join(k for k, _c in due)}")
+        threading.Thread(target=send_email_open_long, args=(subject, body), daemon=True).start()
+    except Exception as e:
+        log(f"WARN [PAPER-REVIEW-EMAIL] {e}")
+
 def run_thread_paper_test() -> None:
     """Thread T-PaperTest: cek exit posisi paper (mombreak_1h + rvolbreak_8h + bbsnap_4h +
     decouple_4h, 26/10/2026) tiap 60 detik -- entry & exit SEMUA strategi paper dipanggil dari
@@ -20145,6 +20187,7 @@ def run_thread_paper_test() -> None:
             _paper_test_scan_rvoltrend1d()
             for strat in ("mombreak_1h", "bbsnap_4h", "decouple_4h", "rvoltrend_1d") + LIVE_TO_PAPER:
                 paper_test_check_exits(strat)
+            paper_review_email_check()
         except Exception as e:
             log(f"WARN T-PaperTest: {e}")
         time.sleep(60)
