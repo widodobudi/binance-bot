@@ -264,7 +264,7 @@
 - [pacific-grace] brkX2-4h masuk LIVE_TO_PAPER (hold 15 candle, K0,30, impas +1%, exit BTC-dump ditiru). Alasan: sejak rumus 03/10 hanya 4W dari 10 deal, -$19,77
 - [web robot] target kartu brkx2_4h dan trend_confirm_4h 10 -> 40 supaya membuka posisi lagi
 - Keputusan: TrenKonfirmasi pacific-grace v2 tetap uang asli; rumus web robot hanya pembanding; brkX2 web TIDAK disalin ke CONTROL
-- Status: deploy 05/12. Rollback: tag PRE-brkx2-paper (bot), PRE-target40 (web)
+- Status: deploy 05/12 SUCCESS (bot 11a34de, web f90efe1); web TC membuka ALGO paper 14:44. Rollback: tag PRE-brkx2-paper (bot), PRE-target40 (web)
 ### closed-reason-showall-top (cd82283, 02/12, Mas Budi: "2") -- tampilan saja, tidak menyentuh trading
 - Dropdown alasan close di Closed Trades: pilihan "SEMUA + tersembunyi" (hard stop, [hold:, manual reconcile, strategi dijeda) dipindah dari paling bawah ke urutan ke-2 tepat di bawah "Semua alasan close" dan diberi nama jelas; nilai internal __show_all__ dan logikanya tidak berubah. "Semua alasan close" tetap TIDAK menampilkan baris tersembunyi
 - Belum dikerjakan (opsi 1 yg tidak dipilih): multi-pilih alasan dan kategori terpisah utk Manual close / Keputusan AI
