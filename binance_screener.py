@@ -22796,7 +22796,7 @@ function loadStrategyConfig() {
                     addFundCell = '<td style="text-align:center;padding:5px 8px;color:var(--muted);white-space:nowrap">—</td>';
                 }
                 rows += '<tr data-strategy="' + k + '"' + (strategyEnabled ? '' : ' data-off="1"') + ' style="border-bottom:1px solid rgba(255,255,255,0.04)">'
-                    + '<td style="padding:5px 8px;font-weight:600;white-space:nowrap">' + (SC_LABELS[k] || k) + (cfg.paper ? '<div style="font-size:9px;color:#d29922;font-weight:600" title="Latihan: centang Izinkan Open Long = boleh membuka deal PAPER, tidak ada order beli asli">PAPER: latihan, tanpa uang</div>' : '') + '</td>'
+                    + '<td style="padding:7px 10px;font-weight:600;white-space:nowrap;box-shadow:inset 3px 0 0 ' + scKind(k, cfg).color + '">' + scBadge(scKind(k, cfg)) + '<div>' + (SC_LABELS[k] || k) + '</div></td>'
                     + '<td style="text-align:center;padding:5px 8px"><input type="number" id="sc-maxdeals-' + k + '" value="' + (cfg.max_deals || 2) + '" min="1" step="1" style="width:50px;background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:4px;padding:3px 6px;font-size:11px" title="Jumlah maksimum deal aktif bersamaan untuk strategi ini"></td>'
                     + '<td style="text-align:center;padding:5px 8px"><input type="checkbox" id="sc-run-' + k + '" ' + (strategyEnabled ? 'checked' : '') + ' style="width:16px;height:16px;cursor:pointer"></td>'
                     + btcGateCellHtml(k, cfg)
@@ -22826,6 +22826,7 @@ function loadStrategyConfig() {
                     + '</tr>';
             }
             tbody.innerHTML = rows;
+            scSummary(d, tbody);
             // 05/12/2026: tandai strategi paper juga di dropdown Manual Scan (TOOLS)
             var msSel = document.getElementById('strat-select');
             if (msSel) {
@@ -22866,6 +22867,41 @@ function onScToggle(k) {
     if (baseEl) { baseEl.style.opacity = sizingEnabled ? '1' : '0.35'; baseEl.style.pointerEvents = sizingEnabled ? '' : 'none'; }
     var addEl = document.getElementById('sc-add-' + k);
     if (addEl) { addEl.style.opacity = sizingEnabled ? '1' : '0.35'; addEl.style.pointerEvents = sizingEnabled ? '' : 'none'; }
+}
+
+// 05/12/2026 (Mas Budi: "kasih kotak warna ... enak dilihat mata"): status tiap strategi di atas namanya
+var SC_KINDS = {
+    live:  {text: 'UANG ASLI', color: '#2ea043', bg: 'rgba(46,160,67,0.14)', title: 'Dicentang: boleh membeli dengan uang asli'},
+    paper: {text: 'LATIHAN', color: '#4c8fe0', bg: 'rgba(76,143,224,0.14)', title: 'Dicentang: hanya deal latihan (paper), tidak ada order beli asli'},
+    rule:  {text: 'DARI ATURAN', color: '#9a7bd8', bg: 'rgba(154,123,216,0.14)', title: 'Bukan strategi: membeli dengan uang asli hanya kalau aturan buatan sendiri terpenuhi'},
+    off:   {text: 'MATI', color: '#8b949e', bg: 'rgba(139,148,158,0.14)', title: 'Tidak dicentang: tidak membuka deal'}
+};
+function scKind(k, cfg) {
+    if (cfg.strategy_enabled === false) return SC_KINDS.off;
+    if (k === 'rule_triggered') return SC_KINDS.rule;
+    return cfg.paper ? SC_KINDS.paper : SC_KINDS.live;
+}
+function scBadge(s) {
+    return '<span title="' + s.title + '" style="display:inline-block;font-size:9px;font-weight:600;letter-spacing:.04em;color:' + s.color + ';background:' + s.bg + ';border:1px solid ' + s.color + ';border-radius:4px;padding:1px 6px;margin-bottom:3px">' + s.text + '</span>';
+}
+function scSummary(d, tbody) {
+    var table = tbody.closest('table');
+    if (!table) return;
+    var box = document.getElementById('sc-summary');
+    if (!box) {
+        box = document.createElement('div');
+        box.id = 'sc-summary';
+        box.style.cssText = 'display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:8px 0;font-size:11px';
+        table.parentNode.insertBefore(box, table);
+    }
+    var n = {live: 0, paper: 0, rule: 0, off: 0};
+    Object.keys(d).forEach(function(k) {
+        var s = scKind(k, d[k]);
+        Object.keys(SC_KINDS).forEach(function(x) { if (SC_KINDS[x] === s) n[x]++; });
+    });
+    box.innerHTML = Object.keys(SC_KINDS).map(function(x) {
+        return '<span>' + scBadge(SC_KINDS[x]) + ' <b>' + n[x] + '</b></span>';
+    }).join('');
 }
 
 function saveStrategyConfig(button) {
