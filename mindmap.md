@@ -251,7 +251,7 @@
 - Status: deploy 05/12 (a500457), diuji di dashboard (15 baris, tanpa LATIHAN 9 baris). Rollback: tag PRE-status-filter
 ### extra-rows-control (05/12, Mas Budi: tampilkan uji latihan di luar Strategy Control "YANG MATI JUGA") -- tampilan saja
 - Strategy Control: baris info (tanpa tombol): LATIHAN Conf3 StochRSI+BB, Dip-Buy Bluechip, uji exit konfirmasi hard-stop; MATI RVolTrend-1d, Akuma all3, Reversal-8h, CrossEMA-4h, Akumulasi A/B, Hunting-4h, RVOLBreak-1h, QScalp-3m. Top Gainers-4h dan TG-BearQuiet TIDAK ditampilkan (permintaan lama: hilangkan dari semua menu)
-- Status: deploy 05/12. Rollback: tag PRE-extra-rows
+- Status: deploy 05/12 (f91cacd), dicek: 6 UANG ASLI semua dicentang; ringkasan 6/9/1/11. Rollback: tag PRE-extra-rows
 ### closed-reason-showall-top (cd82283, 02/12, Mas Budi: "2") -- tampilan saja, tidak menyentuh trading
 - Dropdown alasan close di Closed Trades: pilihan "SEMUA + tersembunyi" (hard stop, [hold:, manual reconcile, strategi dijeda) dipindah dari paling bawah ke urutan ke-2 tepat di bawah "Semua alasan close" dan diberi nama jelas; nilai internal __show_all__ dan logikanya tidak berubah. "Semua alasan close" tetap TIDAK menampilkan baris tersembunyi
 - Belum dikerjakan (opsi 1 yg tidak dipilih): multi-pilih alasan dan kategori terpisah utk Manual close / Keputusan AI
