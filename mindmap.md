@@ -248,7 +248,7 @@
 - Status: deploy 05/12 (ebbf1e7), dicek di dashboard. Rollback: tag PRE-status-badge
 ### status-filter-control (05/12, Mas Budi: "agar bisa di-filter") -- tampilan saja
 - Strategy Control: tombol dropdown "Tampilkan" berisi checkbox UANG ASLI / LATIHAN / DARI ATURAN / MATI untuk menyaring baris; pilihan diingat di browser (localStorage sc_hidden_kinds)
-- Status: deploy 05/12. Rollback: tag PRE-status-filter
+- Status: deploy 05/12 (a500457), diuji di dashboard (15 baris, tanpa LATIHAN 9 baris). Rollback: tag PRE-status-filter
 ### closed-reason-showall-top (cd82283, 02/12, Mas Budi: "2") -- tampilan saja, tidak menyentuh trading
 - Dropdown alasan close di Closed Trades: pilihan "SEMUA + tersembunyi" (hard stop, [hold:, manual reconcile, strategi dijeda) dipindah dari paling bawah ke urutan ke-2 tepat di bawah "Semua alasan close" dan diberi nama jelas; nilai internal __show_all__ dan logikanya tidak berubah. "Semua alasan close" tetap TIDAK menampilkan baris tersembunyi
 - Belum dikerjakan (opsi 1 yg tidak dipilih): multi-pilih alasan dan kategori terpisah utk Manual close / Keputusan AI
