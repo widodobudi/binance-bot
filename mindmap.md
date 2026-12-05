@@ -271,10 +271,10 @@
 - Status: deploy 05/12 (31b308d), dicek di dashboard. Rollback: tag PRE-menu-dedup
 ### paper-counter (05/12, Mas Budi: "tulis counter nya") -- tampilan saja
 - Strategi latihan menampilkan "counter #n/15" di CONTROL (baris ringkas) dan MONITOR (di bawah nama)
-- Status: deploy 05/12. Rollback: tag PRE-paper-counter
+- Status: deploy 05/12 (3be96ce). Rollback: tag PRE-paper-counter
 ### paper15-email (05/12, Mas Budi: "kamu harus lakukan itu") -- pemberitahuan saja
 - Email sekali per strategi latihan saat deal latihan tertutup >= 15 (W/L, WR, PF, total & rata-rata persen); yang sudah lewat 15 dikirim sekaligus dalam satu email pertama. File penanda paper_review_email_sent.json
-- Status: deploy 05/12. Rollback: tag PRE-paper15-email
+- Status: deploy 05/12 (dd4f7d9) SUCCESS; email pertama terkirim 16:30 (mombreak, bbsnap, decouple, rvoltrend). Rollback: tag PRE-paper15-email
 ### closed-reason-showall-top (cd82283, 02/12, Mas Budi: "2") -- tampilan saja, tidak menyentuh trading
 - Dropdown alasan close di Closed Trades: pilihan "SEMUA + tersembunyi" (hard stop, [hold:, manual reconcile, strategi dijeda) dipindah dari paling bawah ke urutan ke-2 tepat di bawah "Semua alasan close" dan diberi nama jelas; nilai internal __show_all__ dan logikanya tidak berubah. "Semua alasan close" tetap TIDAK menampilkan baris tersembunyi
 - Belum dikerjakan (opsi 1 yg tidak dipilih): multi-pilih alasan dan kategori terpisah utk Manual close / Keputusan AI
