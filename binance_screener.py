@@ -4349,7 +4349,6 @@ def strategy_phase_breakdown() -> dict:
         out['brkX2_4h'] = [
             _phase_entry('LIVE', csv_progress('brkX2_4h')),
             _phase_entry('2nd', csv_progress('brkX2_4h', offset=STRAT4H_LIVE_BASELINE), STRAT4H_PHASE2_TARGET),
-            _phase_entry('Akumulasi-4h all_three (slot 2)', akum2_progress(), AKUM2_TARGET),
         ]
     except Exception as e:
         log(f"   [PHASE] gagal hitung brkX2_4h: {e}")
@@ -8835,7 +8834,6 @@ def execute_close_now(sym: str, reason: str, telegram_header: str = "CLOSE MANUA
             # mekanisme impas strategi -- close manual/paksa SELALU mengakhiri rantai).
             if strat == 'trend_confirm_4h': handle_tc4h_chain_close(sym, price_now, d.get('quick_reentry_hop', 0), False)
             if strat == 'brkX2_4h' and d.get('quick_reentry_open'): record_quick_reentry_close(sym, prof)
-            if strat == 'akum_entry_a' and d.get('akum2'): record_akum2_close(sym, prof)
             log(f"[{log_tag}] {sym} @ {price_now:.6g} profit={prof:.2f}%")
             _profit_usd = total_usd * prof / 100
             # 11/10/2026 (permintaan Mas Budi): sama pola spt thread2_monitor() -- jalur close INI
@@ -16470,7 +16468,6 @@ def thread2_monitor():
                 if strat == 'brkX2_4h' and trail_stop_triggered: record_trail_close(sym, price)
                 if strat == 'trend_confirm_4h': handle_tc4h_chain_close(sym, price, d.get('quick_reentry_hop', 0), _be_forced_close)
                 if strat == 'brkX2_4h' and d.get('quick_reentry_open'): record_quick_reentry_close(sym, prof_from_entry)
-                if strat == 'akum_entry_a' and d.get('akum2'): record_akum2_close(sym, prof_from_entry)
                 if _hold_no_sell:
                     record_hold_no_sell_closed(sym)
                     record_hold_no_sell_price(sym, d.get('entry_price', 0) or 0, strat, mark_price=price)
@@ -22964,7 +22961,6 @@ var SC_EXTRA = [
     {kind: 'paper', name: 'Dip-Buy Bluechip', shadow: 'dipbuy_bluechip', note: 'Uji latihan, bukan strategi live'},
     {kind: 'paper', name: 'Uji exit konfirmasi hard-stop', note: 'Latihan cara jual, mengikuti deal asli KeltnerBreak-12h dan TrenKonfirmasi'},
     {kind: 'off', name: 'RVolTrend-1d', shadow: 'rvoltrend_1d', note: 'Latihan selesai (target tercapai), tidak membuka lagi'},
-    {kind: 'off', name: 'Akuma all3', shadow: 'akuma_all3', note: 'Latihan dimatikan di kode'},
     {kind: 'off', name: 'Reversal-8h', note: 'Dimatikan 03/10: tidak lolos uji ulang'},
     {kind: 'off', name: 'CrossEMA-4h', note: 'Dimatikan 03/10: tidak lolos uji ulang'},
     {kind: 'off', name: 'Akumulasi-4h Entry A', note: 'Dimatikan 03/10: lebih buruk dari acak'},
@@ -26099,220 +26095,6 @@ def run_thread_akum_entry():
         time.sleep(AKUM_ENTRY_SCAN_INTERVAL)
 
 
-# ===== Akumulasi-4h "all_three" -- slot LIVE kedua (22/09/2026, promosi dari shadow akuma_all3 =====
-# setelah forward-test paper #21/20, 17W/4L +26.4%, permintaan Mas Budi). TERPISAH dari Akumulasi-4h
-# yang sekarang (bukan ganti) -- 2 slot baru, base_usd SAMA dgn Akumulasi-4h sekarang ($20, ambil
-# dari Strategy Control key 'akum_entry_a' krn reuse strat itu). Pembeda HANYA di deteksi entry:
-# pakai _akuma_detect_entry_param + SHADOW_AKUMA_ALL3_PARAMS (persis fungsi yg sudah diverifikasi
-# shadow test), BUKAN detect_entry_a_spring milik Entry A biasa. Posisi kandidat ditandai
-# akum2=True di active_deals -- dipakai utk slot cap sendiri (AKUM2_MAX_DEALS) dan counter
-# forward-test sendiri (target 20, dibekukan kalau tercapai, direview lagi sebelum naik target,
-# pola sama KeltnerBreak-12h phase 2). Exit (TP1/TP2/TP3/SL/timeout/cooldown) full ikut mesin Entry A
-# yang sudah ada -- reuse strat 'akum_entry_a', TIDAK bikin whitelist strat baru di puluhan
-# tempat lain di file ini (CSV/dashboard/JS strat_map/dst) supaya risiko integrasi minimal.
-# 27/09/2026 (KEPUTUSAN Mas Budi): live slot "all_three" DIKEMBALIKAN ke tes tanpa uang asli --
-# dasar promosi 22/09 (paper #21/20, 17W/4L WR81%) ternyata TERINFLASI oleh bug re-open sinyal-sama
-# (pola sama persis dipbuy_universe, lihat commit dfc9522): data mentah akuma_all3 (diambil dari
-# /data/shadow_fwdtest.json via Railway Console atas permintaan Mas Budi) menunjukkan rangkaian
-# re-open 1-2 detik pada simbol sama (IOUSDT 7x, TQQQBUSDT 3x, QQQBUSDT 3x, TRXUSDT 2x) --
-# dihitung sbg KEJADIAN SINYAL NYATA jadi ~10 (7W/3L, WR70%), di bawah breakeven WR strategi ini.
-# TIDAK ADA deal live yg sempat terbuka sejak promosi 22/09 s/d 27/09 (diverifikasi 0 log
-# "[T_AKUM2] OPEN" di Railway), jadi ini murni pencegahan, BUKAN penarikan posisi yg sudah ada.
-# Shadow paper-test DIHIDUPKAN LAGI (lihat _shadow_akuma_try_open di bawah _shadow_conf3_try_open)
-# dgn fix dedup sinyal (sig_ts, sama pola spt dipbuy_universe/_shadow_signal_already_traded) supaya
-# WR tidak terinflasi lagi -- target TETAP 20 (SHADOW_AKUMA_TARGET, permintaan Mas Budi "buat ulang
-# dengan target counter 20"), direview ulang sebelum dipertimbangkan live lagi.
-# ROLLBACK (nyalakan live lagi): set True.
-AKUM2_LIVE_ENABLED = False
-AKUM2_MAX_DEALS = 2
-AKUM2_TARGET    = 20
-AKUM2_FILE      = os.path.join(DATA_DIR, "akum2_trades.json")
-akum2_trades    = []
-akum2_lock      = threading.Lock()
-
-def load_akum2_trades():
-    global akum2_trades
-    if not os.path.exists(AKUM2_FILE):
-        return
-    try:
-        with open(AKUM2_FILE, 'r') as f: data = json.load(f)
-        with akum2_lock:
-            akum2_trades = data
-        log(f"   Loaded akum2_trades: {len(akum2_trades)} trade.")
-    except Exception as e:
-        log(f"WARN gagal baca akum2_trades.json: {e}")
-
-def save_akum2_trades():
-    try:
-        with akum2_lock: data = list(akum2_trades)
-        with open(AKUM2_FILE, 'w') as f: json.dump(data, f, indent=2)
-    except Exception as e:
-        log(f"WARN gagal simpan akum2_trades.json: {e}")
-
-def record_akum2_close(symbol: str, profit_pct: float):
-    with akum2_lock:
-        akum2_trades.append({'symbol': symbol, 'ts': time.time(), 'profit_pct': profit_pct})
-    save_akum2_trades()
-
-def akum2_progress() -> dict:
-    with akum2_lock:
-        trades = list(akum2_trades)
-    n = len(trades)
-    if n == 0:
-        return {'n': 0, 'win': 0, 'loss': 0, 'total_pct': 0.0}
-    win = sum(1 for t in trades if t.get('profit_pct', 0) > 0)
-    total = sum(t.get('profit_pct', 0) for t in trades)
-    return {'n': n, 'win': win, 'loss': n - win, 'total_pct': total}
-
-def active_deal_count_akum2() -> int:
-    with active_deals_lock:
-        return sum(1 for d in active_deals.values() if d.get('strategy') == 'akum_entry_a' and d.get('akum2'))
-
-def thread_akum2_entry_scan():
-    """Scan LIVE Entry A varian 'all_three' (Ronde-2 params) -- 2 slot terpisah dari Akumulasi-4h
-    biasa. Nebeng toggle/cooldown/AI-toggle 'akum_entry_a' yg sudah ada (belum ada baris
-    Strategy Control sendiri -- kalau mau off, matikan 'akum_entry_a' akan matikan keduanya)."""
-    if not AKUM2_LIVE_ENABLED:   # 27/09/2026: dikembalikan ke paper test, lihat REMARK di AKUM2_LIVE_ENABLED
-        return
-    if not is_strategy_enabled('akum_entry_a'):
-        return
-    if akum2_progress()['n'] >= AKUM2_TARGET:
-        return  # target tercapai -- dibekukan sampai Mas Budi review & naikkan target (lihat memory)
-    with _akum_lock:
-        kandidat = list(_akum_near_miss)
-    if not kandidat:
-        return
-    n_akum2 = active_deal_count_akum2()
-    if n_akum2 >= AKUM2_MAX_DEALS:
-        return
-    vol_spike, rsi_min, rsi_max_entry, obv_c, touch_buf, reentry_c = SHADOW_AKUMA_ALL3_PARAMS
-    for item in kandidat:
-        n_akum2 = active_deal_count_akum2()
-        if n_akum2 >= AKUM2_MAX_DEALS:
-            break
-        sym = item.get('sym', '')
-        if not sym or sym in SYMBOL_BLACKLIST:
-            continue
-        with active_deals_lock:
-            if sym in active_deals: continue
-        if is_cooldown_enabled('akum_entry_a') and cooldown_remaining(sym) > 0:
-            continue
-        if sizing_fail_remaining(sym) > 0:
-            continue
-        try:
-            df = get_ohlcv_4h(sym, limit=AKUM_CANDLE_LIMIT)
-            if df is None or len(df) < AKUM_SIDEWAYS_CANDLES + 100:
-                continue
-            if df['ct'].iloc[-1] >= int(time.time() * 1000):
-                df = df.iloc[:-1]
-            a = _akumb_precompute(df)
-            vol_ma20 = pd.Series(a['vol']).rolling(20).mean().values
-            i = a['n'] - 1
-            wscore = _akumb_window_score(a, i)
-            if wscore is None:
-                continue
-            has_struct = (wscore['support_zone_low'] <= wscore['support_zone_high'] <=
-                          wscore['resistance_zone_low'] <= wscore['resistance_zone_high'])
-            support_ref = wscore['support_zone_low'] if has_struct else wscore['support']
-            support_reentry_ref = wscore['support_zone_high'] if has_struct else wscore['support']
-            cand_score = item.get('weighted_score') or item.get('total_score') or item.get('score', 0)
-            sig = _akuma_detect_entry_param(a, vol_ma20, i, support_ref, support_reentry_ref,
-                                             vol_spike, rsi_min, rsi_max_entry, obv_c,
-                                             touch_buf, reentry_c)
-            if sig is None:
-                continue
-            entry_price = float(a['close'][i])
-
-            _rsi_a2 = None
-            try:
-                _rsi_a2 = float(ta.rsi(df['close'], length=14).iloc[-1])
-                if pd.isna(_rsi_a2): _rsi_a2 = None
-            except Exception:
-                pass
-            _rvol_a2 = None
-            try:
-                _vm2 = df['vol'].rolling(20).mean().iloc[-1]
-                _rvol_a2 = float(df['vol'].iloc[-1]) / float(_vm2) if pd.notna(_vm2) and _vm2 > 0 else None
-            except Exception:
-                pass
-
-            if is_ai_call_open_enabled('akum_entry_a'):
-                _ai_ind = {'variant': 'all_three (Ronde-2)', 'price_now': _fmt_price(entry_price),
-                           'sl_price': _fmt_price(sig['sl_price'])}
-                if _rsi_a2 is not None: _ai_ind['rsi'] = f"{_rsi_a2:.1f}"
-                if _rvol_a2 is not None: _ai_ind['rvol'] = f"{_rvol_a2:.2f}x"
-                if not ai_decision_open(sym, 'Akumulasi-4h all_three', _ai_ind, active_deal_count(), notify=False):
-                    log(f"[T_AKUM2] {sym} di-skip oleh AI individual")
-                    continue
-
-            ok, target_usd, add_usd = open_deal_with_sizing(sym, cand_score, 'akum_entry_a')
-            if not ok:
-                log_open_fail("Akumulasi-4h all_three", to_display_pair(sym),
-                               "Binance order ditolak (cek saldo/lot size)" if USE_BINANCE_DIRECT else "3Commas tolak (cek saldo/slot)",
-                               extra=f"Harga: {_fmt_price(entry_price)}")
-                continue
-
-            ts = now_wib().strftime('%Y-%m-%d %H:%M:%S')
-            add_to_active_deals(sym, {
-                'strategy':         'akum_entry_a',
-                'akum2':            True,
-                'entry_price':      entry_price,
-                'peak':             entry_price,
-                'signal_price':     entry_price,
-                'sl_price':         sig['sl_price'],
-                'atr_pct':          3.0,
-                'opened_candle_ts': int(a['ct'][i]) if 'ct' in a else int(df['ct'].iloc[-1]),
-                'trailing_armed':   False,
-                'opened_at':        ts,
-                'target_usd':       target_usd,
-                'add_usd':          add_usd,
-                'tf':               AKUM_TIMEFRAME,
-                'entry_type':       'A (all_three)',
-                'timeout_candles':  AKUM_ENTRY_TIMEOUT,
-                'rsi_open':         _rsi_a2,
-            })
-            csv_log_open({
-                'open_time_wib':  ts,
-                'symbol':         to_display_pair(sym),
-                'signal_price':   f"{_fmt_price(entry_price)}",
-                'entry_price':    f"{_fmt_price(entry_price)}",
-                'slip_pct':       '0.00',
-                'atr_pct':        '3.00',
-                'trail_dist_pct': f"{trailing_dist(3.0)}",
-                'base_usd':       target_usd,
-                'score':          cand_score,
-                'strategy':       'akum_entry_a',
-                'rsi_open':       f"{_rsi_a2:.1f}" if _rsi_a2 is not None else '',
-            })
-            log(f"[T_AKUM2] {sym} OPEN all_three @ {_fmt_price(entry_price)} SL={_fmt_price(sig['sl_price'])}")
-            send_telegram(
-                f"Akumulasi-4h all_three (LIVE, slot 2) | OPEN LONG\n"
-                f"{ts} WIB\n"
-                f"Pair : {to_display_pair(sym)}\n"
-                f"Entry: {_fmt_price(entry_price)}\n"
-                f"SL   : {_fmt_price(sig['sl_price'])}\n"
-                f"Target: ${target_usd}"
-            )
-            log_oac('OPEN', sym, 'Akumulasi-4h all_three', {
-                'entry_price': _fmt_price(entry_price), 'sl_price': _fmt_price(sig['sl_price']),
-                'target_usd': f"${target_usd}",
-            })
-        except Exception as e:
-            log(f"WARN [T_AKUM2] {sym}: {e}")
-
-
-def run_thread_akum2_entry():
-    """Thread T_AKUM2: scan Akumulasi-4h all_three (slot live kedua) tiap AKUM_ENTRY_SCAN_INTERVAL."""
-    log("[T_AKUM2] Thread entry akumulasi all_three dimulai.")
-    time.sleep(150)  # geser dikit dari T_AKUM_ENTRY (120s) biar nggak race baca _akum_near_miss
-    while True:
-        try:
-            thread_akum2_entry_scan()
-        except Exception as e:
-            log(f"WARN [T_AKUM2] thread error: {e}")
-        time.sleep(AKUM_ENTRY_SCAN_INTERVAL)
-
-
 # ===================== SHADOW FORWARD-TEST (13/09/2026, permintaan Mas Budi) =====================
 # Dua kandidat dari riset backtest sesi ini yang "layak forward test, TAPI JANGAN live dulu":
 #   1. akuma_all3   -- Entry A (Spring) dgn parameter Ronde 2 "all_three" (VOL_SPIKE_MULT
@@ -26335,19 +26117,7 @@ SHADOW_FWDTEST_FILE       = os.path.join(DATA_DIR, "shadow_fwdtest.json")
 _shadow_fwdtest_lock      = threading.Lock()
 SHADOW_SCAN_INTERVAL      = 1800   # 30 menit -- cukup responsif utk exit, hemat API utk entry scan
 SHADOW_MAX_OPEN_PER_COMBO = 5      # batas posisi shadow terbuka bersamaan per kombo (anti runaway)
-SHADOW_AKUMA_TARGET       = 20     # target forward-test (paper) akuma_all3
-# TERMINATED 04/10/2026 (keputusan Mas Budi, re-audit metode walk-forward per-kuartal 2022-2026,
-# beda dari 2-blok train/test biasa): cuma 7/19 kuartal (37%) arah positif, 5 kuartal SIGNIFIKAN
-# NEGATIF (makin parah di 2025-2026: 2025Q1/2026Q1/2026Q3 semua signifikan negatif) -- konsisten
-# dgn Entry A & Entry B penyusunnya yg sudah di-terminate duluan (lihat STRAT_AKUM_ENABLED) dan
-# dgn riwayat promosi live-nya yg ternyata terinflasi bug re-open (lihat REMARK AKUM2_LIVE_ENABLED).
-# Posisi shadow yg masih terbuka TETAP dicek exit-nya seperti biasa (_shadow_akuma_check_exits),
-# cuma TIDAK buka posisi baru lagi (_shadow_akuma_try_open).
-SHADOW_AKUMA_ENABLED      = False
 SHADOW_CONF3_TARGET       = 20     # target forward-test (paper) conf3_stochrsibb
-# Params Ronde 2 "all_three": (vol_spike_mult, rsi_min, rsi_max_entry, obv_slope_candles,
-# support_touch_buffer, reentry_candles) -- sama persis baris 'all_three' di AKUMA_ENTRY_SWEEP.
-SHADOW_AKUMA_ALL3_PARAMS  = (1.2, 40, 65, 3, 0.004, 25)
 SHADOW_CONF3_KEYS         = ['stoch_static', 'rsi_lt20', 'bb_crossup0']
 SHADOW_CONF3_SL_K         = 2.0    # sama MULTI_IND_EXIT_CFG (atr_2x_4x)
 SHADOW_CONF3_TP_K         = 4.0
@@ -26430,8 +26200,7 @@ SHADOW_DIPBUY_BC_WHITELIST = {
 
 
 def _load_shadow_fwdtest() -> dict:
-    default = {"akuma_all3": {"open": [], "closed": []},
-               "conf3_stochrsibb": {"open": [], "closed": []},
+    default = {"conf3_stochrsibb": {"open": [], "closed": []},
                "dipbuy_universe": {"open": [], "closed": []},
                "dipbuy_bluechip": {"open": [], "closed": []},
                "decouple_4h": {"open": [], "closed": []},
@@ -26547,34 +26316,22 @@ def _shadow_levels_exit(sym: str, pos: dict, sl_price: float, tp_price: float, h
         return True, price_now, "timeout"
     return False, None, None
 
-def archive_akuma_all3_inflated_once():
-    """Sekali jalan (marker di config_migrations_done.json): arsipkan data 'akuma_all3' LAMA
-    (21 closed, hasil sblm dedup sinyal -- 17W/4L WR81% ternyata cuma ~10 kejadian nyata,
-    lihat REMARK di AKUM2_LIVE_ENABLED) lalu RESET ke {"open": [], "closed": []} supaya
-    _shadow_akuma_try_open/check_exits (dihidupkan lagi 27/09/2026) mulai dari #0/20 yg bersih --
-    dedup sinyal baru sudah aktif, jadi hitungan ke depan tidak akan terinflasi lagi. Data lama
-    TIDAK dihapus, dipindah ke key 'akuma_all3_archive_inflated_20260925' di file yg sama."""
-    key = "akuma_all3_archive_reset_20260927"
+def purge_akuma_all3_once():
+    """05/12/2026 (Mas Budi: "delete semua data dari strategi ini dan hilangkan dari pacific grace" + "ya, hapus permanen"):
+    hapus permanen data latihan akuma_all3 (termasuk arsip lama) dan file deal slot live "all_three". Aman dijalankan ulang."""
     try:
-        done = {}
-        if os.path.exists(CONFIG_MIGRATIONS_FILE):
-            with open(CONFIG_MIGRATIONS_FILE) as f:
-                done = json.load(f)
-        if key in done:
-            return
         with _shadow_fwdtest_lock:
             data = _load_shadow_fwdtest()
-            old = data.get("akuma_all3", {"open": [], "closed": []})
-            n_old = len(old.get("closed", []))
-            data["akuma_all3_archive_inflated_20260925"] = old
-            data["akuma_all3"] = {"open": [], "closed": []}
-            _save_shadow_fwdtest(data)
-        done[key] = {"ts": now_wib().strftime('%Y-%m-%d %H:%M:%S'), "n_archived": n_old}
-        with open(CONFIG_MIGRATIONS_FILE, "w") as f:
-            json.dump(done, f, indent=2)
-        log(f"[MIGRASI] akuma_all3: {n_old} closed lama diarsipkan, counter direset ke 0/{SHADOW_AKUMA_TARGET}")
+            gone = {k: len((data.pop(k) or {}).get("closed", [])) for k in [k for k in data if k.startswith("akuma_all3")]}
+            if gone:
+                _save_shadow_fwdtest(data)
+                log(f"[PURGE] akuma_all3 dihapus permanen: {gone}")
+        old_file = os.path.join(DATA_DIR, "akum2_trades.json")
+        if os.path.exists(old_file):
+            os.remove(old_file)
+            log("[PURGE] akum2_trades.json dihapus")
     except Exception as e:
-        log(f"WARN archive_akuma_all3_inflated_once: {e}")
+        log(f"WARN purge_akuma_all3_once: {e}")
 
 
 def reset_shadow_keltnerbreak_closed_once():
@@ -26663,140 +26420,6 @@ def recompute_shadow_levels_once():
             + " | " + " | ".join(summary))
     except Exception as e:
         log(f"WARN recompute_shadow_levels_once: {e}")
-
-
-# 25/09/2026: _shadow_akuma_try_open()/_shadow_akuma_check_exits() (paper forward-test akuma_all3)
-# sempat DICABUT setelah target SHADOW_AKUMA_TARGET (20) tercapai (#21/20, 17W/4L, WR 81%, +26.4%)
-# dipakai mengonfirmasi promosi "all_three" ke LIVE slot 2 (22/09/2026). DIHIDUPKAN LAGI 27/09/2026
-# (lihat REMARK panjang di AKUM2_LIVE_ENABLED) setelah ketahuan WR 81% itu terinflasi bug re-open
-# sinyal-sama -- fungsi di bawah SAMA PERSIS dgn versi lama, HANYA ditambah dedup (symbol, sig_ts)
-# via _shadow_signal_already_traded() supaya tidak terulang. SHADOW_AKUMA_ALL3_PARAMS tetap sama.
-
-def _shadow_akuma_try_open(data: dict) -> None:
-    """Cek kandidat live _akum_near_miss (sudah lolos gating structural score_akumulasi)
-    terhadap syarat Entry A params 'all_three'. Reuse _akumb_window_score()/
-    _akuma_detect_entry_param() -- fungsi PERSIS yg sudah dibacktest, cuma dipanggil di
-    candle LIVE terbaru, bukan replay historis."""
-    with _akum_lock:
-        kandidat = list(_akum_near_miss)
-    if not kandidat:
-        return
-    open_syms = {p['sym'] for p in data['akuma_all3']['open']}
-    if len(data['akuma_all3']['open']) >= SHADOW_MAX_OPEN_PER_COMBO:
-        return
-    vol_spike, rsi_min, rsi_max_entry, obv_c, touch_buf, reentry_c = SHADOW_AKUMA_ALL3_PARAMS
-    for item in kandidat:
-        if len(data['akuma_all3']['open']) >= SHADOW_MAX_OPEN_PER_COMBO:
-            break
-        sym = item.get('sym', '')
-        if not sym or sym in open_syms or sym in SYMBOL_BLACKLIST:
-            continue
-        try:
-            df = get_ohlcv_4h(sym, limit=AKUM_CANDLE_LIMIT)
-            if df is None or len(df) < AKUM_SIDEWAYS_CANDLES + 100:
-                continue
-            if df['ct'].iloc[-1] >= int(time.time() * 1000):
-                df = df.iloc[:-1]
-            a = _akumb_precompute(df)
-            vol_ma20 = pd.Series(a['vol']).rolling(20).mean().values
-            i = a['n'] - 1
-            score = _akumb_window_score(a, i)
-            if score is None:
-                continue
-            has_struct = (score['support_zone_low'] <= score['support_zone_high'] <=
-                          score['resistance_zone_low'] <= score['resistance_zone_high'])
-            support_ref = score['support_zone_low'] if has_struct else score['support']
-            support_reentry_ref = score['support_zone_high'] if has_struct else score['support']
-            sig = _akuma_detect_entry_param(a, vol_ma20, i, support_ref, support_reentry_ref,
-                                             vol_spike, rsi_min, rsi_max_entry, obv_c,
-                                             touch_buf, reentry_c)
-            if sig is None:
-                continue
-            # 27/09/2026: dedup (symbol, waktu candle sinyal) -- lihat REMARK di AKUM2_LIVE_ENABLED.
-            sig_ts = int(df['ts'].iloc[-1])
-            if _shadow_signal_already_traded(data['akuma_all3'], sym, sig_ts):
-                continue
-            entry_price = float(a['close'][i])
-            pos = {"sym": sym, "entry_price": entry_price, "sl_price": sig['sl_price'], "sig_ts": sig_ts,
-                   "opened_ts": int(time.time()), "opened_wib": now_wib().strftime('%Y-%m-%d %H:%M:%S')}
-            data['akuma_all3']['open'].append(pos)
-            open_syms.add(sym)
-            log(f"[SHADOW-AKUMA] OPEN {sym} @ {entry_price:.8g} (SL {sig['sl_price']:.8g})")
-            send_telegram(
-                f"🔬 Shadow FWD-TEST OPEN -- Entry A 'all_three' (paper, BUKAN order asli)\n"
-                f"{to_display_pair(sym)} @ {_fmt_price(entry_price)} | SL {_fmt_price(sig['sl_price'])}\n"
-                f"Progress: #{len(data['akuma_all3']['closed'])}/{SHADOW_AKUMA_TARGET} ({_shadow_wl_tag(data['akuma_all3']['closed'])})",
-                parse_mode=None)
-        except Exception as e:
-            log(f"WARN [SHADOW-AKUMA] {sym}: {e}")
-
-
-def _shadow_akuma_check_exits(data: dict) -> None:
-    """Cek tiap posisi shadow akuma_all3 yg masih terbuka thd harga LIVE sekarang --
-    replikasi RINGKAS TP1(swing-high)/TP2(momentum OB)/TP3(pivot resistance)/SL yg dipakai
-    live T2 monitor (lihat blok 'Cek TP akumulasi' di thread2), TANPA AI call/eksekusi order
-    (murni evaluasi, paper)."""
-    still_open = []
-    for pos in data['akuma_all3']['open']:
-        sym = pos['sym']; entry_price = pos['entry_price']; sl_price = pos['sl_price']
-        closed = False; exit_price = None; reason = None
-        try:
-            age_sec = time.time() - pos['opened_ts']
-            price = get_price_now(sym)
-            if price <= 0:
-                still_open.append(pos); continue
-            prof_from_entry = (price / entry_price - 1) * 100 - FEE_ROUND_TRIP_PCT
-            if sl_price > 0 and price <= sl_price:
-                closed, exit_price, reason = True, price, f"SL ({_fmt_price(price)} <= {_fmt_price(sl_price)})"
-            if not closed:
-                df4 = get_ohlcv_4h(sym, limit=max(AKUM_TP_SWING_LOOKBACK + 10, 80))
-                if df4 is not None and len(df4) >= 10:
-                    swing_hi = get_akum_swing_high(df4, AKUM_TP_SWING_LOOKBACK)
-                    if swing_hi > 0 and price >= swing_hi and prof_from_entry >= AKUM_TP_MIN_PROFIT_PCT:
-                        closed, exit_price, reason = True, price, f"TP1 swing-high (profit {prof_from_entry:+.2f}%)"
-                    if not closed:
-                        _rsi = ta.rsi(df4['close'], length=14)
-                        _stoch = ta.stoch(df4['high'], df4['low'], df4['close'], k=14, d=3)
-                        _macd = ta.macd(df4['close'], fast=12, slow=26, signal=9)
-                        rsi_now = float(_rsi.iloc[-1]) if _rsi is not None and not pd.isna(_rsi.iloc[-1]) else 0
-                        sk_now = float(_stoch.iloc[-1, 0]) if _stoch is not None and not pd.isna(_stoch.iloc[-1, 0]) else 0
-                        sk_prev = float(_stoch.iloc[-2, 0]) if _stoch is not None and len(_stoch) >= 2 and not pd.isna(_stoch.iloc[-2, 0]) else 0
-                        macd_now = float(_macd.iloc[-1, 2]) if _macd is not None and not pd.isna(_macd.iloc[-1, 2]) else 0
-                        macd_prev = float(_macd.iloc[-2, 2]) if _macd is not None and len(_macd) >= 2 and not pd.isna(_macd.iloc[-2, 2]) else 0
-                        stoch_ob = sk_now > AKUM_TP_STOCH_OB and sk_now < sk_prev
-                        macd_turn = macd_now < macd_prev
-                        rsi_ob = rsi_now >= AKUM_TP_RSI_OB
-                        if (rsi_ob or (stoch_ob and macd_turn)) and prof_from_entry >= AKUM_TP_MIN_PROFIT_PCT:
-                            closed, exit_price, reason = True, price, f"TP2 momentum (profit {prof_from_entry:+.2f}%)"
-                    if not closed:
-                        N4 = 4; hi_arr = df4['high'].values; cur_high = hi_arr[-1]
-                        pivots = [hi_arr[pi] for pi in range(N4, len(hi_arr) - N4)
-                                  if all(hi_arr[pi] > hi_arr[pi - j] for j in range(1, N4 + 1))
-                                  and all(hi_arr[pi] > hi_arr[pi + j] for j in range(1, N4 + 1))]
-                        res_above = sorted(p for p in pivots if p > price)
-                        if res_above and cur_high >= res_above[0] and prof_from_entry >= AKUM_TP_MIN_PROFIT_PCT:
-                            closed, exit_price, reason = True, price, f"TP3 pivot (profit {prof_from_entry:+.2f}%)"
-            if not closed and age_sec >= AKUM_ENTRY_TIMEOUT * STRAT4H_SECONDS:
-                closed, exit_price, reason = True, price, "timeout"
-        except Exception as e:
-            log(f"WARN [SHADOW-AKUMA] check exit {sym}: {e}")
-            still_open.append(pos); continue
-
-        if closed:
-            pct = (exit_price / entry_price - 1) * 100 - FEE_ROUND_TRIP_PCT
-            pos_closed = dict(pos, exit_price=exit_price, closed_ts=int(time.time()),
-                               closed_wib=now_wib().strftime('%Y-%m-%d %H:%M:%S'),
-                               pct=round(pct, 2), reason=reason)
-            data['akuma_all3']['closed'].append(pos_closed)
-            n_done = len(data['akuma_all3']['closed'])
-            log(f"[SHADOW-AKUMA] CLOSE {sym} @ {exit_price:.8g} ({pct:+.2f}%) -- {reason} -- #{n_done}/{SHADOW_AKUMA_TARGET}")
-            send_telegram(
-                f"{'✅' if pct > 0 else '❌'} Shadow FWD-TEST CLOSE -- Entry A 'all_three' (paper)\n"
-                f"{to_display_pair(sym)} @ {_fmt_price(exit_price)} ({pct:+.2f}%) -- {reason}\n"
-                f"Progress: #{n_done}/{SHADOW_AKUMA_TARGET} ({_shadow_wl_tag(data['akuma_all3']['closed'])})", parse_mode=None)
-        else:
-            still_open.append(pos)
-    data['akuma_all3']['open'] = still_open
 
 
 def _shadow_conf3_try_open(data: dict) -> None:
@@ -30316,7 +29939,6 @@ def thread_shadow_fwdtest_scan() -> None:
     with _shadow_fwdtest_lock:
         data = _load_shadow_fwdtest()
         try:
-            _shadow_akuma_check_exits(data)
             _shadow_conf3_check_exits(data)
             _shadow_dipbuy_universe_check_exits(data)
             _shadow_dipbuy_bc_check_exits(data)
@@ -30324,8 +29946,6 @@ def thread_shadow_fwdtest_scan() -> None:
             _shadow_newstrat_check_exits(data, 'oscconfluence_4h', SHADOW_OSCCONFLUENCE_TARGET)
             _shadow_keltnerbreak_check_exits(data)
             _shadow_rvolbreak_check_exits(data)
-            if SHADOW_AKUMA_ENABLED and len(data['akuma_all3']['closed']) < SHADOW_AKUMA_TARGET:
-                _shadow_akuma_try_open(data)
             if len(data['conf3_stochrsibb']['closed']) < SHADOW_CONF3_TARGET:
                 _shadow_conf3_try_open(data)
             # dipbuy_universe DIPENSIUNKAN 09/10/2026 (Tahap 3/4, permintaan Mas Budi): lulus
@@ -37964,15 +37584,11 @@ def run_web_dashboard():
 
         @app.route("/api/shadow_fwdtest_status")
         def api_shadow_fwdtest_status():
-            """Status shadow forward-test (paper only): akuma_all3, conf3_stochrsibb, dipbuy_universe,
-            dipbuy_bluechip. (akuma_all3 dihidupkan lagi 27/09/2026 dari 0/20 -- counter lama 21 closed
-            (17W/4L WR81%, dipakai promosi live slot 2 'all_three' 22/09/2026) ternyata terinflasi bug
-            re-open sinyal-sama, diarsipkan ke key 'akuma_all3_archive_inflated_20260925' di
-            shadow_fwdtest.json oleh archive_akuma_all3_inflated_once(), lihat REMARK di AKUM2_LIVE_ENABLED.)"""
+            """Status shadow forward-test (paper only): conf3_stochrsibb, dipbuy_universe, dipbuy_bluechip."""
             with _shadow_fwdtest_lock:
                 data = _load_shadow_fwdtest()
             out = {}
-            for key, target in (("akuma_all3", SHADOW_AKUMA_TARGET), ("conf3_stochrsibb", SHADOW_CONF3_TARGET),
+            for key, target in (("conf3_stochrsibb", SHADOW_CONF3_TARGET),
                                  ("dipbuy_universe", SHADOW_DIPBUY_UNIVERSE_TARGET),
                                  ("dipbuy_bluechip", SHADOW_DIPBUY_BC_TARGET)):
                 closed = data[key]['closed']
@@ -40710,7 +40326,7 @@ if __name__ == '__main__':
     migrate_trim_reversal_2nd3rd_once()   # 02/10/2026: hapus closed deals "2nd"/"3rd" reversal-8h, permintaan Mas Budi
     threading.Thread(target=backfill_mombreak_rsi_once, daemon=True).start()   # 21/09/2026: isi RSI@Open MomentumBreak lama
     threading.Thread(target=recompute_shadow_levels_once, daemon=True).start()   # 21/09/2026: hitung ulang paper test ber-level tetap
-    threading.Thread(target=archive_akuma_all3_inflated_once, daemon=True).start()   # 27/09/2026: arsip akuma_all3 lama, reset ke 0/20
+    purge_akuma_all3_once()   # 05/12/2026: hapus permanen data akuma_all3
     threading.Thread(target=reset_shadow_keltnerbreak_closed_once, daemon=True).start()   # 03/10/2026: arsip 3 closed lama shadow keltnerbreak_12h, reset ke 0/20
     mcap_refresh_async(force=True)   # 20/09/2026: siapkan cache peringkat CoinGecko sebelum OPEN pertama
     threading.Thread(target=earn_selfcheck, daemon=True).start()   # 20/09/2026: cek read-only akses Simple Earn
@@ -40722,7 +40338,6 @@ if __name__ == '__main__':
     load_trail_reentry()
     load_tc4h_impas_reentry()
     load_quick_reentry_trades()
-    load_akum2_trades()
     load_ai_provider_health()
     sync_base_usd_from_binance()  # auto-fix base_usd dari Binance API saat startup
     try:
@@ -40827,9 +40442,6 @@ if __name__ == '__main__':
         n_threads += 1
         t_akum_entry = threading.Thread(target=run_thread_akum_entry, daemon=True, name="T-AkumEntry")
         threads.append(t_akum_entry)
-        n_threads += 1
-        t_akum2 = threading.Thread(target=run_thread_akum2_entry, daemon=True, name="T-Akum2")
-        threads.append(t_akum2)
         n_threads += 1
     t_shadow = threading.Thread(target=run_thread_shadow_fwdtest, daemon=True, name="T-ShadowFwdTest")
     threads.append(t_shadow)
