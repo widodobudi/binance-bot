@@ -277,7 +277,7 @@
 - Status: deploy 05/12 (dd4f7d9) SUCCESS; email pertama terkirim 16:30 (mombreak, bbsnap, decouple, rvoltrend). Rollback: tag PRE-paper15-email
 ### sc-sort-nama (05/12, Mas Budi: "defaultkan ke alfabetik A to Z") -- tampilan saja
 - Strategy Control: judul STRATEGI dengan panah atas/bawah, default A-Z (tanpa beda huruf besar/kecil), klik untuk Z-A; baris info LATIHAN/MATI ikut diurutkan; pilihan diingat (localStorage sc_sort_dir)
-- Status: deploy 05/12. Rollback: tag PRE-sc-sort
+- Status: deploy 05/12 (e32bd7a) SUCCESS 22:13, log bersih. Rollback: tag PRE-sc-sort
 ### closed-reason-showall-top (cd82283, 02/12, Mas Budi: "2") -- tampilan saja, tidak menyentuh trading
 - Dropdown alasan close di Closed Trades: pilihan "SEMUA + tersembunyi" (hard stop, [hold:, manual reconcile, strategi dijeda) dipindah dari paling bawah ke urutan ke-2 tepat di bawah "Semua alasan close" dan diberi nama jelas; nilai internal __show_all__ dan logikanya tidak berubah. "Semua alasan close" tetap TIDAK menampilkan baris tersembunyi
 - Belum dikerjakan (opsi 1 yg tidak dipilih): multi-pilih alasan dan kategori terpisah utk Manual close / Keputusan AI
