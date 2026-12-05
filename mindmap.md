@@ -210,6 +210,11 @@
 - Jual: nilai < minimum -> order tidak diulang tiap 15 detik, 1x Telegram, otomatis dijual saat nilai cukup (harga naik / add fund)
 - Asal: BNB (Wyckoff, beli ~$6) ditolak -1013 NOTIONAL sejak 05/12 03:17
 - Status: deploy 05/12 (453feb7), log 11:50 menunjukkan [NOTIONAL] BNBUSDT 1x lalu diam; py_compile OK (Mas Budi). Rollback: tag PRE-notional-guard
+### tc-paper + manual-open-all (7843488, 05/12, Mas Budi: "TrenKonfirmasi ke paper" + "strategi apapun yang saya enable mesti diaccommodate")
+- TrenKonfirmasi-4h masuk LIVE_TO_PAPER (entry v2 tetap, tidak ada order asli, tahan maks 20 candle 4h). Alasan: 01-09/11 -0,29%/deal; sejak v2 2 deal hard stop
+- Tombol TOOLS > Manual Scan > Open Sekarang: KeltnerBreak-12h (kini key brkX2_12h_closed, bukan key lama brkX2), KeltnerBreak-1D, TG-BTCSurge = beli asli atas key sendiri (cek centang + slot); 5 strategi paper = posisi paper saja; strategi dijeda = ditolak
+- Menunggu keputusan: isi paper TC dipakai versi 31/10 atau tetap v2
+- Status: deploy 05/12 (7843488), py_compile OK (Mas Budi). Rollback: tag PRE-tc-paper-manual-open
 ### closed-reason-showall-top (cd82283, 02/12, Mas Budi: "2") -- tampilan saja, tidak menyentuh trading
 - Dropdown alasan close di Closed Trades: pilihan "SEMUA + tersembunyi" (hard stop, [hold:, manual reconcile, strategi dijeda) dipindah dari paling bawah ke urutan ke-2 tepat di bawah "Semua alasan close" dan diberi nama jelas; nilai internal __show_all__ dan logikanya tidak berubah. "Semua alasan close" tetap TIDAK menampilkan baris tersembunyi
 - Belum dikerjakan (opsi 1 yg tidak dipilih): multi-pilih alasan dan kategori terpisah utk Manual close / Keputusan AI
