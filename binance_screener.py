@@ -19760,8 +19760,8 @@ PAPER_TEST_LABELS = {"mombreak_1h": "MomentumBreak-1h",
 # Their paper exits replicate the live ones (tier stop x K, breakeven where the bot has it, arm + progressive trailing, candle
 # time limit, PantulanPanik EMA20 exit, QuickBear if its box is ticked), result net of fee. NOT simulated: add fund. Live deals
 # already open keep being managed by the live monitor; their add-fund checks are switched off. Delete a key here to go live again.
-LIVE_TO_PAPER = ('panic_bounce_4h', 'hammer_cap_4h', 'wyckoff_spring_4h', 'tg_calm_4h',
-                 'trend_confirm_4h')   # 05/12/2026 siang: TrenKonfirmasi-4h menyusul (Mas Budi: "TrenKonfirmasi ke paper")
+# 05/12/2026 sore (Mas Budi: "SETUJU"): TrenKonfirmasi-4h (aturan v2) dan TG-CalmOverbought-4h DIKEMBALIKAN KE LIVE
+LIVE_TO_PAPER = ('panic_bounce_4h', 'hammer_cap_4h', 'wyckoff_spring_4h')
 LIVE_TO_PAPER_HOLD_CANDLES_4H = {'panic_bounce_4h': 15, 'hammer_cap_4h': 6, 'wyckoff_spring_4h': 15, 'tg_calm_4h': 15,
                                  'trend_confirm_4h': TRENDCONFIRM_MAX_HOLD_CANDLES}
 # 25/10/2026: BBSnap-4h ditarik ke paper juga. 26/10/2026 (permintaan Mas Budi): Decouple-4h
@@ -21591,8 +21591,7 @@ var SHADOW_LABELS = {
   'rvoltrend_1d': 'RVolTrend-1d (paper)',
   // 05/12/2026 live-to-paper
   'panic_bounce_4h': 'PantulanPanik-4h (paper)', 'hammer_cap_4h': 'Hammer-Kapitulasi-4h (paper)',
-  'wyckoff_spring_4h': 'Wyckoff-Spring-4h (paper)', 'tg_calm_4h': 'TG-CalmOverbought-4h (paper)',
-  'trend_confirm_4h': 'TrenKonfirmasi-4h (paper)'
+  'wyckoff_spring_4h': 'Wyckoff-Spring-4h (paper)'
 };
 function refreshShadowChart() {
   fetch('/api/shadow_fwdtest_status')
@@ -36905,7 +36904,7 @@ def run_web_dashboard():
                                      "last_win_close_wib": None, "last_win_symbol": None})
                 # 05/12/2026 'perf-panel-fix' (Mas Budi: "MAU"): label paper, kolom dolar, baris kosong strategi mati
                 # disembunyikan, KeltnerBreak-12h dua baris (semua riwayat + aturan sekarang)
-                paper_tag = " (kini paper)" if key in PAPER_TEST_LABELS else ""
+                paper_tag = " (kini paper)" if key in LIVE_TO_PAPER + ("mombreak_1h", "bbsnap_4h", "decouple_4h", "rvoltrend_1d") else ""
                 active = is_strategy_enabled(key) and key not in get_terminated_strategies()
                 if key == "brkX2_12h_closed":   # 17/11/2026 'kb12h-perf-rules-now' (Mas Budi: "B")
                     full = csv_progress(key, offset=FWDTEST_BRKX2_PHASE_OFFSET) or {"n": 0, "win": 0, "loss": 0, "total_pct": 0.0}

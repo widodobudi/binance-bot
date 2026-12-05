@@ -222,6 +222,9 @@
 ### perf-panel-fix (05/12, Mas Budi: "MAU") -- tampilan saja, tidak menyentuh trading
 - Judul kolom panel Performance per Strategy diluruskan; kolom baru "Hasil $"; strategi paper ditandai "(kini paper)"; sub-baris "sebelum ada cek HTF" (PB/Wyckoff); baris kosong strategi mati disembunyikan; KeltnerBreak-12h dua baris (semua riwayat + aturan sekarang)
 - Status: deploy 05/12. Rollback: tag PRE-perf-panel
+### tc-tgcalm-kembali-live (05/12, Mas Budi: "SETUJU")
+- TrenKonfirmasi-4h (aturan v2, beli hanya saat BTC Supertrend 1D naik) dan TG-CalmOverbought-4h dikeluarkan dari LIVE_TO_PAPER -> uang asli lagi. PB, Hammer, Wyckoff tetap paper
+- Status: deploy 05/12. Rollback: tag PRE-tc-tgcalm-live
 ### closed-reason-showall-top (cd82283, 02/12, Mas Budi: "2") -- tampilan saja, tidak menyentuh trading
 - Dropdown alasan close di Closed Trades: pilihan "SEMUA + tersembunyi" (hard stop, [hold:, manual reconcile, strategi dijeda) dipindah dari paling bawah ke urutan ke-2 tepat di bawah "Semua alasan close" dan diberi nama jelas; nilai internal __show_all__ dan logikanya tidak berubah. "Semua alasan close" tetap TIDAK menampilkan baris tersembunyi
 - Belum dikerjakan (opsi 1 yg tidak dipilih): multi-pilih alasan dan kategori terpisah utk Manual close / Keputusan AI
