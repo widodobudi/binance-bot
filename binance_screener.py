@@ -8225,6 +8225,89 @@ def has_enough_balance_for_hunting(target_usd: float,
             f"kapital={total_capital} locked={locked:.0f} avail={available:.0f} need={target_usd}")
     return ok
 
+# ── Pagar posisi kecil vs minimum order Binance (05/12/2026, disetujui Mas Budi; kasus BNB) ──────────────
+# BNB dibeli ~$6, harga turun -> nilai jual < $5 -> Binance menolak SEMUA order jual (-1013 NOTIONAL) dan bot
+# mengulang tiap ~15 detik. (1) BELI: pastikan posisi masih bisa dijual walau harga turun 20%; kalau perlu modal
+# dinaikkan (maks $12), kalau butuh lebih dari itu coin dilewati. (2) JUAL: kalau nilai di bawah minimum, order
+# tidak dikirim berulang, 1x Telegram, otomatis dicoba lagi begitu nilainya cukup (harga naik / add fund).
+NOTIONAL_GUARD_DROP     = 0.20
+NOTIONAL_GUARD_BUFFER   = 1.05
+NOTIONAL_GUARD_MAX_USD  = 12.0
+NOTIONAL_RETRY_SEC      = 300
+_notional_filter_cache: dict = {}
+_notional_stuck: dict = {}   # symbol -> {"ts": waktu ditolak, "qty": qty saat ditolak}
+
+def _notional_filters(symbol: str):
+    """{'step', 'min_qty', 'min_notional'} dari exchangeInfo (cache), atau None kalau gagal dibaca."""
+    hit = _notional_filter_cache.get(symbol)
+    if hit:
+        return hit
+    try:
+        resp = _binance_get("/api/v3/exchangeInfo", params={"symbol": symbol}, timeout=10)
+        if resp is None:
+            return None
+        filters = {f.get("filterType"): f for f in resp.json().get("symbols", [{}])[0].get("filters", [])}
+        lot = filters.get("LOT_SIZE", {})
+        notional = filters.get("NOTIONAL", filters.get("MIN_NOTIONAL", {}))
+        info = {"step": float(lot.get("stepSize", 0) or 0), "min_qty": float(lot.get("minQty", 0) or 0),
+                "min_notional": float(notional.get("minNotional", 0) or 0)}
+        if info["step"] <= 0 or info["min_notional"] <= 0:
+            return None
+        _notional_filter_cache[symbol] = info
+        return info
+    except Exception as e:
+        log(f"WARN [NOTIONAL] filter {symbol}: {e}")
+        return None
+
+def notional_safe_usd(symbol: str, usd: float):
+    """Modal beli yg aman utk `symbol`: `usd` apa adanya kalau cukup, dinaikkan kalau kurang (maks
+    NOTIONAL_GUARD_MAX_USD), None kalau butuh lebih dari itu. Gagal baca data -> `usd` apa adanya."""
+    import math
+    info = _notional_filters(symbol)
+    price = get_price_now(symbol) if info else 0
+    if not info or price <= 0:
+        return usd
+    step = info["step"]
+    qty_need = max(info["min_notional"] * NOTIONAL_GUARD_BUFFER / (price * (1 - NOTIONAL_GUARD_DROP)), info["min_qty"])
+    qty_need = math.ceil(qty_need / step - 1e-9) * step
+    # +1 step: fee beli dipotong dari koin, sisa pecahannya hilang saat dibulatkan ke bawah ketika jual
+    need_usd = math.ceil((qty_need + step) * price * 1.003 * 100) / 100
+    if usd >= need_usd:
+        return usd
+    if need_usd <= NOTIONAL_GUARD_MAX_USD:
+        log(f"[NOTIONAL] {symbol}: modal ${usd:.2f} dinaikkan ke ${need_usd:.2f} supaya posisi tetap bisa dijual saat harga turun")
+        return need_usd
+    log(f"[NOTIONAL] {symbol}: DILEWATI -- butuh ${need_usd:.2f} (> ${NOTIONAL_GUARD_MAX_USD:.0f}) supaya posisi bisa dijual saat harga turun")
+    return None
+
+def _notional_mark_stuck(symbol: str, qty: float, value: float, min_notional: float) -> None:
+    first = symbol not in _notional_stuck
+    _notional_stuck[symbol] = {"ts": time.time(), "qty": qty}
+    if first:
+        log(f"WARN [NOTIONAL] {symbol}: belum bisa dijual, nilai ${value:.2f} < minimum ${min_notional:.2f} -- menunggu harga naik / add fund")
+        send_telegram(f"⚠️ {to_display_pair(symbol)} belum bisa dijual: nilainya ${value:.2f}, di bawah minimum Binance "
+                      f"${min_notional:.2f}.\nBot berhenti mengulang order dan akan menjual otomatis kalau nilainya sudah cukup "
+                      f"(harga naik, atau Add Fund dari dashboard).")
+
+def notional_sell_blocked(symbol: str, qty: float) -> bool:
+    """True = jangan kirim order jual dulu (pasti ditolak NOTIONAL)."""
+    info = _notional_filters(symbol)
+    price = get_price_now(symbol) if info else 0
+    if not info or price <= 0 or qty <= 0:
+        return False
+    sellable = (qty // info["step"]) * info["step"]
+    value = sellable * price
+    if value < info["min_notional"]:
+        _notional_mark_stuck(symbol, qty, value, info["min_notional"])
+        return True
+    st = _notional_stuck.get(symbol)
+    # Binance menilai minimum pakai rata-rata harga 5 menit: kalau baru ditolak, qty sama dan nilainya masih
+    # mepet, tunggu NOTIONAL_RETRY_SEC dulu
+    if st and time.time() - st["ts"] < NOTIONAL_RETRY_SEC and abs(qty - st["qty"]) < info["step"] / 2 \
+            and value < info["min_notional"] * NOTIONAL_GUARD_BUFFER:
+        return True
+    return False
+
 def send_open_long(symbol: str, strategy: str = 'brkX2', usd_override: float | None = None) -> bool:
     """Buka long position. Kalau USE_BINANCE_DIRECT=True → langsung ke Binance market buy.
     17/10/2026 (patch "sizing-disconnect-fix", permintaan Mas Budi -- ketahuan dari kasus
@@ -8251,6 +8334,10 @@ def send_open_long(symbol: str, strategy: str = 'brkX2', usd_override: float | N
     if USE_BINANCE_DIRECT:
         try:
             usd = float(usd_override) if usd_override is not None else get_strategy_base_usd(strategy)
+            usd = notional_safe_usd(symbol, float(usd))
+            if usd is None:
+                record_sizing_fail(symbol)
+                return False
             if not ensure_spot_usdt(float(usd)):
                 # 17/09/2026 (permintaan Mas Budi): kandidat ini SUDAH lolos semua syarat
                 # (teknikal + AI) -- kalau Spot USDT + Earn Flexible (ensure_spot_usdt)
@@ -8302,10 +8389,19 @@ def send_close_long(symbol: str, strategy: str = 'brkX2') -> bool:
             if qty_coin <= 0:
                 log(f"WARN [BINANCE] send_close_long {symbol}: qty_coin=0, tidak ada posisi")
                 return False
+            _eff_qty = wallet_qty if wallet_qty > 0 else qty_coin   # yg benar2 bisa dikirim ke order jual
+            if notional_sell_blocked(symbol, _eff_qty):
+                return False
             result = binance_sell_market(symbol, qty_coin)
             log(f"[BINANCE] CLOSE {symbol}: proceeds={result.get('proceeds_usdt',0):.2f} USDT")
+            _notional_stuck.pop(symbol, None)
             return True
         except Exception as e:
+            if "NOTIONAL" in str(e):
+                _info = _notional_filters(symbol) or {}
+                _notional_mark_stuck(symbol, _eff_qty, _eff_qty * max(get_price_now(symbol), 0),
+                                     _info.get("min_notional", 5.0))
+                return False
             log(f"WARN [BINANCE] send_close_long {symbol}: {e}")
             return False
     bid, tok = commas_creds(strategy)
@@ -8625,6 +8721,8 @@ def execute_close_now(sym: str, reason: str, telegram_header: str = "CLOSE MANUA
             with active_deals_lock:
                 if sym in active_deals:
                     active_deals[sym].pop('_closing', None)
+            if sym in _notional_stuck:
+                return {"ok": False, "error": "Nilai posisi di bawah minimum order Binance ($5), belum bisa dijual. Tunggu harga naik atau Add Fund dulu."}
             return {"ok": False, "error": "Binance order close gagal (cek log server untuk detail)" if USE_BINANCE_DIRECT else "3Commas menolak close"}
     except Exception as e:
         with active_deals_lock:
@@ -10463,6 +10561,14 @@ def open_deal_with_sizing(symbol: str, score: int, strategy: str = 'brkX2',
     # 17/10/2026 (patch "sizing-disconnect-fix"): usd_override=target -- lihat REMARK di
     # send_open_long(). Sebelum patch ini, 'target' yang dihitung di atas (termasuk potongan
     # size-cut apa pun) TIDAK PERNAH dipakai order BELI yang sesungguhnya.
+    # 05/12/2026 pagar posisi kecil: dihitung di sini juga supaya modal yg DICATAT = modal yg benar2 dibeli
+    if USE_BINANCE_DIRECT:
+        _safe_usd = notional_safe_usd(symbol, float(target))
+        if _safe_usd is None:
+            record_sizing_fail(symbol)
+            _pending_size_cut_reason.pop(symbol, None)
+            return False, target, 0
+        target = _safe_usd
     ok = send_open_long(symbol, strategy, usd_override=target)
     if not ok:
         _pending_size_cut_reason.pop(symbol, None)
