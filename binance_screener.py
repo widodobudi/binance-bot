@@ -13741,9 +13741,18 @@ def _hb_detail(n: int, win: int, total_pct: float, target: int = None) -> str:
         return f"{head} (belum ada)"
     return f"{head} ({win}W/{n - win}L, {total_pct:+.1f}%)"
 
+def _profit_factor(values: list):
+    """Total of winning results / total of losing results. None = nothing closed, 'tanpa rugi' = no losing result."""
+    if not values:
+        return None
+    gw = sum(v for v in values if v > 0); gl = -sum(v for v in values if v <= 0)
+    return round(gw / gl, 2) if gl > 0 else 'tanpa rugi'
+
 def _hb_closed_detail(closed: list, target: int = None) -> str:
-    return _hb_detail(len(closed), sum(1 for c in closed if c.get('pct', 0) > 0),
+    text = _hb_detail(len(closed), sum(1 for c in closed if c.get('pct', 0) > 0),
                       sum(float(c.get('pct', 0) or 0) for c in closed), target)
+    pf = _profit_factor([float(c.get('pct', 0) or 0) for c in closed])
+    return f"{text} PF {pf}" if pf is not None else text
 
 def _hb_since_lines(since_dt) -> list:
     """Baris blok 'sejak notif terakhir': deal LIVE tutup/buka sejak since_dt + status Binance."""
@@ -13877,7 +13886,7 @@ def _hb_paper_lines() -> list:
         s += f" · {rt_open} jalan"
     lines.append(s)
     lines.append(_hb_speed_line(_hb_speed_stats_from_wins(_hb_closed_wins(rt_closed))))
-    for key in LIVE_TO_PAPER:   # 05/12/2026 live-to-paper
+    for key in LIVE_TO_PAPER + PAPER_ONLY_OLD:   # 05/12/2026 live-to-paper (+ 3 latihan lama)
         with _paper_test_lock:
             st_ = _paper_test_state.get(key, {"open": [], "closed": []})
             closed_, n_open_ = list(st_['closed']), len(st_['open'])
@@ -22828,6 +22837,7 @@ function loadStrategyConfig() {
             tbody.innerHTML = rows;
             if (keys.length > 1) scExtraRows(tbody);
             scSummary(d, tbody);
+            scIndicators(tbody);
             // 05/12/2026: tandai strategi paper juga di dropdown Manual Scan (TOOLS)
             var msSel = document.getElementById('strat-select');
             if (msSel) {
@@ -22900,6 +22910,29 @@ var SC_EXTRA = [
     {kind: 'off', name: 'RVOLBreak-1h', note: 'Dimatikan 12/10: diganti versi lain'},
     {kind: 'off', name: 'QScalp-3m', note: 'Dijeda sejak 29/09'}
 ];
+function scIndicators(tbody) {
+    fetch('/api/strategy_indicators').then(function(r){ return r.json(); }).then(function(data) {
+        tbody.querySelectorAll('tr[data-strategy]').forEach(function(tr) {
+            var v = data[tr.getAttribute('data-strategy')];
+            if (!v || tr.querySelector('.sc-ind')) return;
+            var el = document.createElement('div');
+            el.className = 'sc-ind';
+            el.style.cssText = 'font-size:9px;font-weight:400;color:var(--muted);margin-top:3px;line-height:1.5';
+            var head = v.paper ? 'Latihan' : 'Uang asli';
+            var tail = v.open + ' berjalan';
+            if (!v.n) {
+                el.textContent = head + ': belum ada deal tertutup · ' + tail;
+            } else {
+                var good = v.pf === 'tanpa rugi' || v.pf >= 1;
+                var money = v.paper ? ((v.total_pct >= 0 ? '+' : '') + v.total_pct + '%') : ((v.total_usd >= 0 ? '+$' : '-$') + Math.abs(v.total_usd).toFixed(2));
+                el.innerHTML = head + ': #' + v.n + ' · ' + v.win + 'W/' + v.loss + 'L · WR ' + v.wr + '%<br>'
+                    + '<span style="color:' + (good ? '#2ea043' : '#c9756f') + '">PF ' + v.pf + ' · ' + money + '</span> · ' + tail
+                    + '<br>profit terakhir: ' + (v.last_win_days === null ? 'belum ada' : (v.last_win_days === 0 ? 'hari ini' : v.last_win_days + ' hari lalu'));
+            }
+            tr.children[0].appendChild(el);
+        });
+    }).catch(function(){});
+}
 function scExtraRows(tbody) {
     SC_EXTRA.forEach(function(x, i) {
         var s = SC_KINDS[x.kind];
@@ -22913,7 +22946,7 @@ function scExtraRows(tbody) {
     fetch('/api/shadow_fwdtest_status').then(function(r){ return r.json(); }).then(function(data) {
         SC_EXTRA.forEach(function(x, i) {
             var v = x.shadow && data[x.shadow], el = document.getElementById('sc-extra-prog-' + i);
-            if (v && el) el.textContent = ' · ' + v.n_closed + '/' + v.target + ' selesai, menang ' + v.wr + '%, ' + (v.n_open || 0) + ' berjalan';
+            if (v && el) el.textContent = ' · ' + v.n_closed + '/' + v.target + ' selesai, menang ' + v.wr + '%, PF ' + (v.pf === null || v.pf === undefined ? '-' : v.pf) + ', ' + (v.n_open || 0) + ' berjalan';
         });
     }).catch(function(){});
 }
@@ -37046,6 +37079,54 @@ def run_web_dashboard():
                     "signals": list(_hunting_signals),
                     "scan_ts": _hunting_scan_ts,
                 })
+
+        @app.route("/api/strategy_indicators")
+        def api_strategy_indicators():
+            """05/12/2026 (Mas Budi: "MAU"): ringkasan sepintas per strategi utk Strategy Control. Strategi paper = angka latihan;
+            lainnya = deal uang asli yang sudah tutup. Baca saja."""
+            try:
+                with trades_csv_lock:
+                    with open(TRADES_CSV, 'r', newline='', encoding='utf-8') as f:
+                        rows = [r for r in csv.DictReader(f) if r.get('status') == 'CLOSED']
+            except Exception:
+                rows = []
+            with active_deals_lock:
+                live_open = [d.get('strategy') for d in active_deals.values()]
+            now = now_wib().replace(tzinfo=None)
+            def pack(pcts, usd, wins_at, n_open, paper):
+                n = len(pcts); w = sum(1 for v in pcts if v > 0)
+                return {"paper": paper, "n": n, "win": w, "loss": n - w, "wr": round(w / n * 100) if n else None,
+                        "pf": _profit_factor(pcts if paper else usd), "total_pct": round(sum(pcts), 1),
+                        "total_usd": None if paper else round(sum(usd), 2), "open": n_open,
+                        "last_win_days": int((now - max(wins_at)).total_seconds() // 86400) if wins_at else None}
+            out = {}
+            for key in load_strategy_config():
+                if key in LIVE_TO_PAPER + PAPER_ONLY_OLD:
+                    with _paper_test_lock:
+                        st_ = _paper_test_state.get(key, {"open": [], "closed": []})
+                        closed_, n_open = list(st_['closed']), len(st_['open'])
+                    pcts = [float(c.get('pct', 0) or 0) for c in closed_]
+                    wins_at = [t.replace(tzinfo=None) for t, _s in _hb_closed_wins(closed_)]
+                    out[key] = pack(pcts, [], wins_at, n_open, True)
+                    continue
+                names = ('brkX2_12h_closed', 'brkX2_closed', 'brkX2_intrabar', 'brkX2') if key == 'brkX2_12h_closed' else (key,)
+                mine = [r for r in rows if (r.get('strategy') or 'brkX2') in names]
+                if key == 'brkX2_12h_closed':
+                    mine = mine[FWDTEST_BRKX2_PHASE_OFFSET:]
+                pcts, usd, wins_at = [], [], []
+                for r in mine:
+                    try:
+                        v = float(r.get('profit_pct') or 0)
+                    except (ValueError, TypeError):
+                        continue
+                    pcts.append(v); usd.append(_row_profit_usd(r, v))
+                    if v > 0:
+                        try:
+                            wins_at.append(datetime.strptime((r.get('close_time_wib') or '').strip(), '%Y-%m-%d %H:%M:%S'))
+                        except ValueError:
+                            pass
+                out[key] = pack(pcts, usd, wins_at, sum(1 for s in live_open if s in names), False)
+            return jsonify(out)
 
         @app.route("/api/strategy_performance")
         def api_strategy_performance():
