@@ -304,9 +304,9 @@
 - MomentumBreak-1h, Decouple-4h, BBSnap-4h, RVolTrend-1d: semua deal tertutup SEBELUM 26/10, 31/10, 25/10, 07/11 dihapus (latihan + baris tertutup di CSV termasuk riwayat uang asli lama). Migrasi sekali jalan purge_paper_prerevisi_20261206 (berjalan 10:40: 17 baris CSV + 62 latihan Decouple dihapus). Rollback kode: tag PRE-purge-prerevisi (data tidak kembali)
 ### terminate-4-paper (06/12, Mas Budi: "Hentikan keempatnya, XP")
 - MomentumBreak-1h, Decouple-4h, BBSnap-4h, RVolTrend-1d dihentikan permanen: pemindai latihan dimatikan, is_strategy_enabled selalu False, masuk get_terminated_strategies (hilang dari tabel Strategy Control), jadi baris info XP dengan hasil akhir; keluar dari email/Telegram latihan dan dari dropdown Manual Scan. Data sesudah revisi masih tersimpan. Posisi paper terbuka tetap ditutup
-- Status: deploy 06/12. Rollback: tag PRE-terminate-four
+- Status: deploy 06/12 (c4e16f7) SUCCESS 10:46, log bersih. Rollback: tag PRE-terminate-four
 ### destroy-four-xp (06/12, Mas Budi: "XP agar hapus permanen semua data") -- HAPUS PERMANEN
-- Semua data MomentumBreak-1h, Decouple-4h, BBSnap-4h, RVolTrend-1d (CSV trades + deal_log, paper_test, shadow_fwdtest, setelan, penanda email) dihapus; migrasi sekali jalan destroy_four_paper_20261206. Rollback kode: tag PRE-destroy-four (data tidak kembali)
+- Semua data MomentumBreak-1h, Decouple-4h, BBSnap-4h, RVolTrend-1d (CSV trades + deal_log, paper_test, shadow_fwdtest, setelan, penanda email) dihapus; migrasi sekali jalan destroy_four_paper_20261206. Berjalan 06/12 10:53 (f042aff): 5 baris trades CSV + 16 baris deal_log dihapus, paper/shadow/setelan/penanda email dibersihkan. Rollback kode: tag PRE-destroy-four (data tidak kembali)
 ### closed-reason-showall-top (cd82283, 02/12, Mas Budi: "2") -- tampilan saja, tidak menyentuh trading
 - Dropdown alasan close di Closed Trades: pilihan "SEMUA + tersembunyi" (hard stop, [hold:, manual reconcile, strategi dijeda) dipindah dari paling bawah ke urutan ke-2 tepat di bawah "Semua alasan close" dan diberi nama jelas; nilai internal __show_all__ dan logikanya tidak berubah. "Semua alasan close" tetap TIDAK menampilkan baris tersembunyi
 - Belum dikerjakan (opsi 1 yg tidak dipilih): multi-pilih alasan dan kategori terpisah utk Manual close / Keputusan AI
