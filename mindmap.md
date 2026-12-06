@@ -314,8 +314,6 @@
 - Status: deploy 06/12 (c46fea9) SUCCESS 11:06, log bersih; belum ada sinyal PT baru sejak deploy (slot 5 menyusul 66862bb). Rollback: tag PRE-pt-always-open
 ### restore-kite-hammer (06/12, f6b4cae, Mas Budi: "lancang alasan apa kamu hapus, kembalikan")
 - Purge Hammer 10:16 ikut menghapus deal UANG ASLI KITE/USDT (buka 05/12 11:02, tutup 06/12 10:09 via QuickBear, +3,15%, modal $5,99). Migrasi sekali jalan restore_kite_hammer_20261206 menambah baris itu kembali ke trades_forwardtest.csv (History). Latihan Hammer tetap 0/15. Rollback: commit 0c3637b
-### qb-retrace (06/12, Mas Budi: "MAU") -- QuickBear X default 1% -> 2% + syarat turun dari puncak >= 1,5%
-- Uji 1.364 deal 4h (newstrat/qb_var_run.py): rata-rata per deal +1,82 -> +1,41 (X=1% saja: +0,97), untung-lalu-rugi 23% -> 14%. Untung kotor minimal 2%, puncak minimal +3,5%. X yang sudah tersimpan eksplisit per strategi tidak berubah. Rollback: tag PRE-qb-retrace
 ### closed-reason-showall-top (cd82283, 02/12, Mas Budi: "2") -- tampilan saja, tidak menyentuh trading
 - Dropdown alasan close di Closed Trades: pilihan "SEMUA + tersembunyi" (hard stop, [hold:, manual reconcile, strategi dijeda) dipindah dari paling bawah ke urutan ke-2 tepat di bawah "Semua alasan close" dan diberi nama jelas; nilai internal __show_all__ dan logikanya tidak berubah. "Semua alasan close" tetap TIDAK menampilkan baris tersembunyi
 - Belum dikerjakan (opsi 1 yg tidak dipilih): multi-pilih alasan dan kategori terpisah utk Manual close / Keputusan AI

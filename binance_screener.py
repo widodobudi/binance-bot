@@ -12297,11 +12297,7 @@ def check_tg_bear_review():
 # Back-test (scratchpad newstrat/qb_intrabar.py, qb_adapt.py, 1-minute data, slippage 0.1%): X=1%, 4h deals (1,364) with 3m: deals that were
 # in profit >= 2% and still ended negative 23% -> 9%, win rate 65% -> 77%, average profit per deal +1.82% -> +0.97%, QuickBear closes were
 # 100% net profitable (worst +0.63%). 12h (KB12h) 5m: average +2.26% -> -0.70% (NOT recommended); 1D 10m: +1.36% -> +0.32%.
-# 06/12/2026 (Mas Budi: "MAU"): X default 1% -> 2% and a new gate: price must already be >= QB_RETRACE_PCT below the deal's peak
-# (so QuickBear fires only after a real pullback; with X=2% the deal peaked at >= +3.5% and the sale is >= +2% gross).
-# Back-test 1,364 4h deals (scratchpad newstrat/qb_var_run.py): average per deal +1.82 -> +1.41 (X=1% alone: +0.97), profit-then-loss 23% -> 14%.
-QB_X_PCT = 2.0
-QB_RETRACE_PCT = 1.5
+QB_X_PCT = 1.0
 QB_MIN_BEARISH_BARS = 4          # 3 closed + the running one
 QB_SAFETY_PCT = 0.3              # extra margin above the round-trip fee at the final live-price check
 QB_KLINE_CACHE_SEC = 15
@@ -12420,7 +12416,7 @@ def quickbear_evaluate(rows, now_ms, ent_min, entry, price, k, x_pct=None):
     return True, {"bar_open": cur_first[0], "k": k}
 
 
-def quickbear_check(sym, d, strat, entry, price, peak=None):
+def quickbear_check(sym, d, strat, entry, price):
     """Called from thread2_monitor for deals of strategies with the QuickBear box ticked. Returns the close reason text or None."""
     try:
         k = quickbear_ltf_minutes(strat)
@@ -12430,8 +12426,6 @@ def quickbear_check(sym, d, strat, entry, price, peak=None):
         x_pct = quickbear_x_pct_for(strat)
         if price < entry * (1 + x_pct / 100.0):
             return None                                   # cheap gate first: no klines request while not in the profit zone
-        if peak is not None and peak > 0 and (peak - price) / entry * 100.0 < QB_RETRACE_PCT:
-            return None                                   # no pullback from the peak yet (QB_RETRACE_PCT)
         now = time.time()
         rows = _qb_get_1m(sym, now)
         if not rows:
@@ -16473,7 +16467,7 @@ def thread2_monitor():
                 reason = _ema_reason
         # 03/12/2026 QuickBear (lihat REMARK di quickbear_check): overlay exit, hanya untuk strategi yg kotak "Apply QuickBear"-nya dicentang
         if not do_close and not _is_akum and entry > 0 and is_quickbear_enabled(strat):
-            _qb_reason = quickbear_check(sym, d, strat, entry, price, peak)
+            _qb_reason = quickbear_check(sym, d, strat, entry, price)
             if _qb_reason:
                 do_close = True; _qb_forced_close = True
                 reason = _qb_reason
@@ -20109,7 +20103,7 @@ def live_to_paper_exit_reason(strategy: str, pos: dict, price: float):
         if chg is not None and chg <= thresh:
             return f"exit dini BTC-dump {chg:.2f}% / {win_h} jam"
     if is_quickbear_enabled(strategy):
-        qb = quickbear_check(sym, {'opened_ts': opened}, strategy, entry, price, peak)
+        qb = quickbear_check(sym, {'opened_ts': opened}, strategy, entry, price)
         if qb:
             return qb[:120]
     if strategy == 'panic_bounce_4h' and PB4H_EMA20_EXIT_ENABLED:
@@ -23128,7 +23122,7 @@ function loadStrategyConfig() {
                         ? '<td style="text-align:center;padding:5px 8px;white-space:nowrap"><label style="display:flex;align-items:center;gap:4px;justify-content:center;cursor:pointer" title="' + (cfg.quickbear_note ? cfg.quickbear_note + ' ' : '') + '4 candle x ' + cfg.quickbear_ltf_min + ' menit."><input type="checkbox" id="sc-quickbear-' + k + '" ' + (cfg.quickbear_on ? 'checked' : '') + ' style="width:16px;height:16px;cursor:pointer"><span style="font-size:9px;color:var(--muted)">' + cfg.quickbear_ltf_min + 'm</span></label></td>'
                         : '<td style="text-align:center;padding:5px 8px"><span style="color:var(--muted);font-size:10px;font-style:italic" title="QuickBear belum didefinisikan untuk timeframe strategi ini">N/A</span></td>')
                     + (cfg.quickbear_ltf_min
-                        ? '<td style="text-align:center;padding:5px 8px;white-space:nowrap"><input type="number" id="sc-quickbear-x-' + k + '" value="' + (cfg.quickbear_x_pct || 2) + '" min="0.5" max="20" step="0.5" style="width:56px;background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:4px;padding:3px 6px;font-size:11px" title="QuickBear baru boleh menutup bila harga >= avg + X% DAN sudah turun minimal 1,5% dari puncak deal. Default 2, step 0,5, minimal 0,5."><span style="font-size:10px;color:var(--muted);margin-left:2px">%</span></td>'
+                        ? '<td style="text-align:center;padding:5px 8px;white-space:nowrap"><input type="number" id="sc-quickbear-x-' + k + '" value="' + (cfg.quickbear_x_pct || 1) + '" min="0.5" max="20" step="0.5" style="width:56px;background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:4px;padding:3px 6px;font-size:11px" title="QuickBear baru boleh menutup bila harga >= avg + X%. Default 1, step 0,5, minimal 0,5."><span style="font-size:10px;color:var(--muted);margin-left:2px">%</span></td>'
                         : '<td style="text-align:center;padding:5px 8px"><span style="color:var(--muted);font-size:10px;font-style:italic">N/A</span></td>')
                     + '<td style="text-align:center;padding:5px 8px">' + saveButton + '</td>'
                     + '</tr>';
