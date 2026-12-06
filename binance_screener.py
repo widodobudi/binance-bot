@@ -2197,6 +2197,46 @@ def apply_one_time_config_migrations():
             done[kt_key] = {"applied_wib": now_wib().strftime('%Y-%m-%d %H:%M:%S'), "rows_restored": n_add}
             changed = True
             log(f"[MIGRASI] KITE/USDT (Hammer, uang asli) dikembalikan ke History: {n_add} baris ({kt_key})")
+        # 06/12/2026: purge Hammer juga menghapus deal UANG ASLI PENDLE/USDT (hard stop, tutup 05/12 20:09). Dikembalikan dari log. Sekali jalan.
+        pd_key = "restore_pendle_hammer_20261206"
+        if pd_key not in done:
+            n_add = 0
+            if os.path.exists(TRADES_CSV):
+                with trades_csv_lock:
+                    with open(TRADES_CSV, 'r', newline='', encoding='utf-8') as f:
+                        rd = csv.DictReader(f); fields = rd.fieldnames; rows = list(rd)
+                    if fields and not any(r.get('symbol') == 'PENDLE/USDT' and (r.get('close_time_wib') or '').startswith('2026-12-05 20:09') for r in rows):
+                        nr = {k: '' for k in fields}
+                        nr.update({'open_time_wib': '2026-12-05 11:02:13', 'symbol': 'PENDLE/USDT', 'strategy': 'hammer_cap_4h',
+                                   'entry_price': '0.954000', 'base_usd': '5.91', 'close_time_wib': '2026-12-05 20:09:14',
+                                   'exit_price': '0.866000', 'exit_ticker': '0.865000', 'profit_pct': '-9.42', 'status': 'CLOSED',
+                                   'exit_reason': 'hard stop volatilitas [Volatil, ATR 5.52%]: price 0.865000 turun >= 9.00% dari entry (base 9.0% x K1.00) | profit -9.53%'})
+                        rows.append({k: nr.get(k, '') for k in fields}); n_add = 1
+                        with open(TRADES_CSV, 'w', newline='', encoding='utf-8') as f:
+                            w = csv.DictWriter(f, fieldnames=fields); w.writeheader(); w.writerows(rows)
+            done[pd_key] = {"applied_wib": now_wib().strftime('%Y-%m-%d %H:%M:%S'), "rows_restored": n_add}
+            changed = True
+            log(f"[MIGRASI] PENDLE/USDT (Hammer, uang asli) dikembalikan ke History: {n_add} baris ({pd_key})")
+        # 06/12/2026: purge Hammer juga menghapus PARTI/USDT (uang asli, hard stop, tutup 05/12 05:47). Dikembalikan dari log. Sekali jalan.
+        pa_key = "restore_parti_hammer_20261206"
+        if pa_key not in done:
+            n_add = 0
+            if os.path.exists(TRADES_CSV):
+                with trades_csv_lock:
+                    with open(TRADES_CSV, 'r', newline='', encoding='utf-8') as f:
+                        rd = csv.DictReader(f); fields = rd.fieldnames; rows = list(rd)
+                    if fields and not any(r.get('symbol') == 'PARTI/USDT' and (r.get('close_time_wib') or '').startswith('2026-12-05 05:47') for r in rows):
+                        nr = {k: '' for k in fields}
+                        nr.update({'open_time_wib': '2026-12-05 03:02:09', 'symbol': 'PARTI/USDT', 'strategy': 'hammer_cap_4h',
+                                   'entry_price': '0.030100', 'base_usd': '6.00', 'close_time_wib': '2026-12-05 05:47:15',
+                                   'exit_price': '0.026000', 'exit_ticker': '0.026100', 'profit_pct': '-13.82', 'status': 'CLOSED',
+                                   'exit_reason': 'hard stop volatilitas [Ekstrem, ATR 8.95%]: price 0.026100 turun >= 11.00% dari entry (base 11.0% x K1.00) | profit -13.49%'})
+                        rows.append({k: nr.get(k, '') for k in fields}); n_add = 1
+                        with open(TRADES_CSV, 'w', newline='', encoding='utf-8') as f:
+                            w = csv.DictWriter(f, fieldnames=fields); w.writeheader(); w.writerows(rows)
+            done[pa_key] = {"applied_wib": now_wib().strftime('%Y-%m-%d %H:%M:%S'), "rows_restored": n_add}
+            changed = True
+            log(f"[MIGRASI] PARTI/USDT (Hammer, uang asli) dikembalikan ke History: {n_add} baris ({pa_key})")
         # 06/12/2026 (Mas Budi: "sebelum keempat waktu itu, destroy hapus dan hilangkan saja data nya"): hapus permanen data
         # MomentumBreak-1h, Decouple-4h, BBSnap-4h, RVolTrend-1d yang DITUTUP sebelum tanggal perubahan aturan terakhir
         # (data latihan di paper_test.json + shadow_fwdtest.json dan baris tertutup di trades_forwardtest.csv). Sekali jalan.
