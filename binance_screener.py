@@ -12341,11 +12341,13 @@ def is_quickbear_enabled(strat) -> bool:
 
 # 06/12/2026 (Mas Budi: "MAU" + "kasih tool tip masing-masing"): default X% per strategy from the 1-minute back-tests (scratchpad newstrat/
 # qb_perset.py, qb_wy.py, qb_pp2.py, qb_brk.py); a value saved by hand in Control wins over this default. Others keep QB_X_PCT.
-QB_X_DEFAULT_BY_STRAT = {'hammer_cap_4h': 2.0, 'wyckoff_spring_4h': 3.0, 'panic_bounce_4h': 3.0, 'brkX2_4h': 1.0}
+QB_X_DEFAULT_BY_STRAT = {'hammer_cap_4h': 2.0, 'wyckoff_spring_4h': 3.0, 'panic_bounce_4h': 3.0, 'brkX2_4h': 1.0, 'tg_calm_4h': 3.0, 'tg_surge_4h': 4.0}
 QB_X_NOTE = {
     'hammer_cap_4h': 'X=2% dipilih dari uji 394 deal Hammer (candle 1 menit): deal yang sempat untung lalu rugi turun dari 23% menjadi 13%, rata-rata per deal +2,41% menjadi +1,77%. X=1% memberi +1,41%, X=3% +1,92%.',
     'wyckoff_spring_4h': 'X=3% dipilih dari uji 325 deal Wyckoff (candle 1 menit): untung lalu rugi turun dari 30% menjadi 17%, rata-rata per deal +1,12% menjadi +0,77%. X=1% hanya menyisakan +0,16%.',
     'panic_bounce_4h': 'X=3% dipilih dari uji 553 deal PantulanPanik (candle 1 menit): untung lalu rugi turun dari 32% menjadi 17%, rata-rata per deal justru naik +1,80% menjadi +1,95%. X=5% memberi +2,48%.',
+    'tg_calm_4h': 'X=3% dipilih dari uji 439 deal TG-Calm (candle 1 menit): untung lalu rugi turun dari 34% menjadi 20%, rata-rata per deal +1,37% menjadi +1,26%. X=1% hanya menyisakan +0,54%.',
+    'tg_surge_4h': 'X=4% dipilih dari uji 347 deal TG-Surge (candle 1 menit): untung lalu rugi turun dari 27% menjadi 23%, rata-rata per deal +2,04% menjadi +1,70%. X=1% hanya menyisakan +0,87%.',
     'brkX2_4h': 'X=1% (default): uji 2.051 sinyal Keltner 4h menunjukkan QuickBear hampir tidak pernah menyala di brkX2-4h (3% deal), karena hard stop K0,30 dan impas +1% menutup deal lebih dulu. Berapa pun X, hasilnya nyaris sama.',
 }
 QB_X_NOTE_DEFAULT = 'Default 1%. Belum ada uji khusus untuk strategi ini; angka 1% dari uji gabungan 1.364 deal 4h (untung lalu rugi 23% menjadi 9%, rata-rata per deal +1,82% menjadi +0,97%).'
@@ -26583,7 +26585,7 @@ def quickbear_default_on_once():
 def quickbear_x_per_strategy_once():
     """06/12/2026 (Mas Budi: "MAU"): sekali jalan, set X% empat strategi ke angka hasil backtest (menimpa angka tersimpan, termasuk
     angka 2 sementara dari versi yang dibatalkan). Setelah ini angka yang Mas ubah sendiri di Control dihormati."""
-    key = "quickbear_x_per_strategy_20261206"
+    key = "quickbear_x_per_strategy_20261206b"
     try:
         done = {}
         if os.path.exists(CONFIG_MIGRATIONS_FILE):
