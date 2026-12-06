@@ -2148,6 +2148,34 @@ def apply_one_time_config_migrations():
             done[tgb_key] = {"applied_wib": now_wib().strftime('%Y-%m-%d %H:%M:%S'), "csv_rows_deleted": n_rows}
             changed = True
             log(f"[MIGRASI] TG-BearQuiet-4h dihapus permanen: {n_rows} baris trade dihapus dari CSV + config/paper-test ({tgb_key})")
+        # 06/12/2026 (Mas Budi: "hapus destroy ... mulai dari awal 0W/0L dengan 15 target"): hapus SEMUA baris tertutup Hammer-Kapitulasi-4h
+        # dari trades_forwardtest.csv + reset data latihannya. Deal yang masih terbuka tidak disentuh. Sekali jalan.
+        hc_key = "purge_hammer_cap_4h_20261206"
+        if hc_key not in done:
+            n_rows = 0
+            if os.path.exists(TRADES_CSV):
+                with trades_csv_lock:
+                    with open(TRADES_CSV, 'r', newline='', encoding='utf-8') as f:
+                        rd = csv.DictReader(f); fields = rd.fieldnames; rows = list(rd)
+                    keep = [r for r in rows if not ((r.get('strategy') or '') == 'hammer_cap_4h' and r.get('status') == 'CLOSED')]
+                    n_rows = len(rows) - len(keep)
+                    if n_rows and fields:
+                        with open(TRADES_CSV, 'w', newline='', encoding='utf-8') as f:
+                            w = csv.DictWriter(f, fieldnames=fields); w.writeheader(); w.writerows(keep)
+            try:
+                pt = os.path.join(DATA_DIR, "paper_test.json")
+                if os.path.exists(pt):
+                    with open(pt, encoding='utf-8') as f:
+                        js = json.load(f)
+                    if isinstance(js, dict) and 'hammer_cap_4h' in js:
+                        js['hammer_cap_4h'] = {"open": [], "closed": []}
+                        with open(pt, 'w', encoding='utf-8') as f:
+                            json.dump(js, f, indent=2, default=str)
+            except Exception as e:
+                log(f"WARN [MIGRASI] {hc_key}: {e}")
+            done[hc_key] = {"applied_wib": now_wib().strftime('%Y-%m-%d %H:%M:%S'), "csv_rows_deleted": n_rows}
+            changed = True
+            log(f"[MIGRASI] Hammer-Kapitulasi-4h: {n_rows} baris tertutup dihapus permanen, latihan direset ke 0/15 ({hc_key})")
         if changed:
             with open(CONFIG_MIGRATIONS_FILE, "w") as f:
                 json.dump(done, f, indent=2)
@@ -29081,7 +29109,7 @@ def hc_symbol_excluded(sym: str) -> bool:
 def hc_eval(df) -> dict:
     """Evaluate the hammer-capitulation rules on the LAST CLOSED 4h candle of df (oldest first).
     Returns {'signal', 'fails', 'atr', 'rvol', 'rsi', 'wick_ratio', 'qv24'} (values None when not computable)."""
-    out = {'signal': False, 'fails': [], 'atr': None, 'rvol': None, 'rsi': None, 'wick_ratio': None, 'qv24': None}
+    out = {'signal': False, 'fails': [], 'atr': None, 'rvol': None, 'rsi': None, 'wick_ratio': None, 'qv24': None, 'green_body': None}
     if df is None or len(df) < HC_MIN_BARS:
         out['fails'].append("data candle 4h kurang"); return out
     o, h, l, c, v = (df[k].astype(float) for k in ('open', 'high', 'low', 'close', 'vol'))
@@ -29095,7 +29123,8 @@ def hc_eval(df) -> dict:
     atrp = float((atr_s / c * 100).iloc[-1]) if atr_s is not None and not pd.isna(atr_s.iloc[-1]) else float('nan')
     qv24 = float(df['qvol'].astype(float).tail(6).sum())
     wick_ratio = (lower_wick / body) if body > 0 else (999.0 if lower_wick > 0 else 0.0)
-    out.update(atr=atrp, rvol=rvol, rsi=rsi, wick_ratio=wick_ratio, qv24=qv24)
+    out.update(atr=atrp, rvol=rvol, rsi=rsi, wick_ratio=wick_ratio, qv24=qv24,
+               green_body=((float(c.iloc[-1]) / float(o.iloc[-1]) - 1) * 100) if float(o.iloc[-1]) > 0 else None)
     f = out['fails']
     if not float(c.iloc[-1]) > float(o.iloc[-1]):
         f.append("candle 4h terakhir merah")
@@ -29180,6 +29209,7 @@ def thread_hammer_scan(dry_run: bool = False) -> None:
             break
         with active_deals_lock:
             if sym in active_deals: continue
+        log(f"[T_HC-GREEN] {sym} badan hijau candle sinyal {ev.get('green_body') or 0:+.2f}% (pencatatan saja, ambang uji 1.2%)")
         ok, target_usd, add_usd = open_deal_with_sizing(sym, 1, strategy='hammer_cap_4h', atr_pct=atrp)
         if not ok: continue
         try:
@@ -29192,7 +29222,7 @@ def thread_hammer_scan(dry_run: bool = False) -> None:
             "strategy": "hammer_cap_4h", "entry_price": entry_price, "peak": entry_price, "signal_price": signal_price,
             "atr_pct": atrp, "score": 1, "opened_ts": time.time(), "opened_candle_ts": int(candle_open_ms),
             "trailing_armed": False, "opened_at": now_wib().strftime('%Y-%m-%d %H:%M:%S'), "target_usd": target_usd,
-            "add_usd": 0, "tf": "4h", "hc_rvol": round(ev['rvol'], 2), "hc_rsi": round(ev['rsi'], 1),
+            "add_usd": 0, "tf": "4h", "hc_rvol": round(ev['rvol'], 2), "hc_rsi": round(ev['rsi'], 1), "hc_green": round(ev.get('green_body') or 0, 2),
         })
         send_telegram(
             f"Hammer-Kapitulasi-4h | OPEN LONG\n{now_wib().strftime('%d/%m/%Y %H:%M')} WIB\n"
