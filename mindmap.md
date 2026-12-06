@@ -312,6 +312,8 @@
 ### pt-selalu-buka (06/12, Mas Budi: "strategi PT pastikan tetap open deal supaya counter naik")
 - Strategi PT (PantulanPanik, Wyckoff, Hammer, brkX2-4h): batas rugi harian tidak lagi menghentikan pemindai latihan; brkX2-4h latihan tanpa AI individual/batch (murni aturan); slot latihan 5 posisi bersamaan per strategi (diubah dari 'minimal 3' atas permintaan Mas Budi, tag PRE-paper-slot5); cooldown 8 jam per koin dan satu posisi per koin tetap
 - Status: deploy 06/12 (c46fea9) SUCCESS 11:06, log bersih; belum ada sinyal PT baru sejak deploy (slot 5 menyusul 66862bb). Rollback: tag PRE-pt-always-open
+### restore-kite-hammer (06/12, f6b4cae, Mas Budi: "lancang alasan apa kamu hapus, kembalikan")
+- Purge Hammer 10:16 ikut menghapus deal UANG ASLI KITE/USDT (buka 05/12 11:02, tutup 06/12 10:09 via QuickBear, +3,15%, modal $5,99). Migrasi sekali jalan restore_kite_hammer_20261206 menambah baris itu kembali ke trades_forwardtest.csv (History). Latihan Hammer tetap 0/15. Rollback: commit 0c3637b
 ### closed-reason-showall-top (cd82283, 02/12, Mas Budi: "2") -- tampilan saja, tidak menyentuh trading
 - Dropdown alasan close di Closed Trades: pilihan "SEMUA + tersembunyi" (hard stop, [hold:, manual reconcile, strategi dijeda) dipindah dari paling bawah ke urutan ke-2 tepat di bawah "Semua alasan close" dan diberi nama jelas; nilai internal __show_all__ dan logikanya tidak berubah. "Semua alasan close" tetap TIDAK menampilkan baris tersembunyi
 - Belum dikerjakan (opsi 1 yg tidak dipilih): multi-pilih alasan dan kategori terpisah utk Manual close / Keputusan AI
