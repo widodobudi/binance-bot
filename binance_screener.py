@@ -12111,7 +12111,7 @@ def quickbear_ltf_minutes(strat):
 
 def is_quickbear_enabled(strat) -> bool:
     try:
-        return load_strategy_config().get(strat, {}).get("quickbear", False) is True
+        return load_strategy_config().get(strat, {}).get("quickbear", True) is not False   # 06/12/2026: default ON
     except Exception:
         return False
 
@@ -22885,7 +22885,7 @@ function loadStrategyConfig() {
                         : '<td style="text-align:center;padding:5px 8px"><input type="number" id="sc-sellpct-' + k + '" value="' + (cfg.close_sell_pct || 100) + '" min="1" max="100" step="1" style="width:55px;background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:4px;padding:3px 6px;font-size:11px" title="Persentase koin yang DIJUAL saat close yang UNTUNG. Sisanya disimpan di Simple Earn Flexible (kalau koin tidak punya produk Earn atau sisa terlalu kecil, dijual 100%). Close rugi / hard-stop selalu 100%. 100 = jual semua (perilaku lama)."></td>')
                     + '<td style="text-align:center;padding:5px 8px"><input type="checkbox" id="sc-cooldown-' + k + '" ' + (cooldownEnabled ? 'checked' : '') + ' style="width:16px;height:16px;cursor:pointer" title="Skip re-entry pair yang sama selama masih cooldown"></td>'
                     + (cfg.quickbear_ltf_min
-                        ? '<td style="text-align:center;padding:5px 8px;white-space:nowrap"><label style="display:flex;align-items:center;gap:4px;justify-content:center;cursor:pointer" title="4 candle x ' + cfg.quickbear_ltf_min + ' menit. Default mati."><input type="checkbox" id="sc-quickbear-' + k + '" ' + (cfg.quickbear === true ? 'checked' : '') + ' style="width:16px;height:16px;cursor:pointer"><span style="font-size:9px;color:var(--muted)">' + cfg.quickbear_ltf_min + 'm</span></label></td>'
+                        ? '<td style="text-align:center;padding:5px 8px;white-space:nowrap"><label style="display:flex;align-items:center;gap:4px;justify-content:center;cursor:pointer" title="4 candle x ' + cfg.quickbear_ltf_min + ' menit. Default menyala."><input type="checkbox" id="sc-quickbear-' + k + '" ' + (cfg.quickbear !== false ? 'checked' : '') + ' style="width:16px;height:16px;cursor:pointer"><span style="font-size:9px;color:var(--muted)">' + cfg.quickbear_ltf_min + 'm</span></label></td>'
                         : '<td style="text-align:center;padding:5px 8px"><span style="color:var(--muted);font-size:10px;font-style:italic" title="QuickBear belum didefinisikan untuk timeframe strategi ini">N/A</span></td>')
                     + (cfg.quickbear_ltf_min
                         ? '<td style="text-align:center;padding:5px 8px;white-space:nowrap"><input type="number" id="sc-quickbear-x-' + k + '" value="' + (cfg.quickbear_x_pct || 1) + '" min="0.5" max="20" step="0.5" style="width:56px;background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:4px;padding:3px 6px;font-size:11px" title="QuickBear baru boleh menutup bila harga >= avg + X%. Default 1, step 0,5, minimal 0,5."><span style="font-size:10px;color:var(--muted);margin-left:2px">%</span></td>'
@@ -26315,6 +26315,30 @@ def _shadow_levels_exit(sym: str, pos: dict, sl_price: float, tp_price: float, h
     if now_ms >= start_ms + hold_sec * 1000:
         return True, price_now, "timeout"
     return False, None, None
+
+def quickbear_default_on_once():
+    """06/12/2026 (Mas Budi: "default kan status jadi TRUE di semua strategi"): sekali jalan, buang setelan quickbear=False yang
+    tersimpan supaya semua strategi ikut default baru (nyala). Setelah ini, centang yang dimatikan Mas tetap dihormati."""
+    key = "quickbear_default_on_20261206"
+    try:
+        done = {}
+        if os.path.exists(CONFIG_MIGRATIONS_FILE):
+            with open(CONFIG_MIGRATIONS_FILE) as f:
+                done = json.load(f)
+        if key in done:
+            return
+        cfg = load_strategy_config()
+        n = 0
+        for v in cfg.values():
+            if isinstance(v, dict) and v.get("quickbear") is False:
+                v.pop("quickbear"); n += 1
+        save_strategy_config(cfg)
+        done[key] = {"ts": now_wib().strftime('%Y-%m-%d %H:%M:%S'), "n_reset": n}
+        with open(CONFIG_MIGRATIONS_FILE, "w") as f:
+            json.dump(done, f, indent=2)
+        log(f"[MIGRASI] QuickBear default ON: {n} setelan 'mati' dibersihkan")
+    except Exception as e:
+        log(f"WARN quickbear_default_on_once: {e}")
 
 def purge_akuma_all3_once():
     """05/12/2026 (Mas Budi: "delete semua data dari strategi ini dan hilangkan dari pacific grace" + "ya, hapus permanen"):
@@ -40326,6 +40350,7 @@ if __name__ == '__main__':
     migrate_trim_reversal_2nd3rd_once()   # 02/10/2026: hapus closed deals "2nd"/"3rd" reversal-8h, permintaan Mas Budi
     threading.Thread(target=backfill_mombreak_rsi_once, daemon=True).start()   # 21/09/2026: isi RSI@Open MomentumBreak lama
     threading.Thread(target=recompute_shadow_levels_once, daemon=True).start()   # 21/09/2026: hitung ulang paper test ber-level tetap
+    quickbear_default_on_once()
     purge_akuma_all3_once()   # 05/12/2026: hapus permanen data akuma_all3
     threading.Thread(target=reset_shadow_keltnerbreak_closed_once, daemon=True).start()   # 03/10/2026: arsip 3 closed lama shadow keltnerbreak_12h, reset ke 0/20
     mcap_refresh_async(force=True)   # 20/09/2026: siapkan cache peringkat CoinGecko sebelum OPEN pertama

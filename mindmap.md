@@ -281,6 +281,9 @@
 ### purge-akuma-all3 (05/12, Mas Budi: "delete semua data" + "ya, hapus permanen") -- HAPUS PERMANEN
 - Data latihan akuma_all3 (4 closed + arsip 21) dan akum2_trades.json dihapus saat start (purge_akuma_all3_once); kode scanner latihan, slot live "all_three" (T-Akum2), baris di CONTROL/MONITOR dihapus. Akumulasi-4h Entry A/B tidak disentuh. Data tidak bisa dikembalikan
 - Status: deploy 05/12 (f859962) SUCCESS; log 22:27 [PURGE] 4 closed + 21 arsip dihapus. Rollback kode: tag PRE-purge-akuma-all3
+### quickbear-default-on (06/12, Mas Budi: "default kan status jadi TRUE di semua strategi")
+- QuickBear nyala default di semua strategi (kode + centang CONTROL); setelan lama 'mati' dibersihkan sekali (migrasi). Mematikan manual lewat centang + SAVE tetap berlaku. Catatan uji lama: KB12h 12h kurang baik dgn QuickBear (avg +2,26 -> -0,70)
+- Status: deploy 06/12. Rollback: tag PRE-quickbear-default
 ### closed-reason-showall-top (cd82283, 02/12, Mas Budi: "2") -- tampilan saja, tidak menyentuh trading
 - Dropdown alasan close di Closed Trades: pilihan "SEMUA + tersembunyi" (hard stop, [hold:, manual reconcile, strategi dijeda) dipindah dari paling bawah ke urutan ke-2 tepat di bawah "Semua alasan close" dan diberi nama jelas; nilai internal __show_all__ dan logikanya tidak berubah. "Semua alasan close" tetap TIDAK menampilkan baris tersembunyi
 - Belum dikerjakan (opsi 1 yg tidak dipilih): multi-pilih alasan dan kategori terpisah utk Manual close / Keputusan AI
