@@ -2320,6 +2320,49 @@ def apply_one_time_config_migrations():
             done[d4_key] = {"applied_wib": now_wib().strftime('%Y-%m-%d %H:%M:%S'), "detail": gone}
             changed = True
             log(f"[MIGRASI] Data 4 strategi XP dihapus permanen: {gone} ({d4_key})")
+        # 06/12/2026 (Mas Budi: "kalau yang XP masih listed di sini, agar musnahkan"): hapus SEMUA data strategi XP yang masih tampil di
+        # Closed Trades (tampilan tersembunyi): Akumulasi Entry A/B, CrossEMA-4h, Hunting-4h, Reversal-8h, Top Gainers-4h (+ sisa
+        # RVOLBreak-1h dan TG-BearQuiet-4h kalau ada). TIDAK menyentuh 'brkX2' (histori lama KeltnerBreak-12h yang digabung). Sekali jalan.
+        d6_key = "destroy_xp_six_20261206"
+        if d6_key not in done:
+            d6 = ('reversal', 'brkX2_crossema', 'akum_entry_a', 'akum_entry_b', 'hunting_4h', 'topgainers_4h', 'rvolbreak_1h', 'tg_bear_4h')
+            gone = {}
+            for path in (TRADES_CSV, DEAL_LOG_CSV):
+                try:
+                    if os.path.exists(path):
+                        lock = trades_csv_lock if path == TRADES_CSV else DEAL_LOG_LOCK
+                        with lock:
+                            with open(path, 'r', newline='', encoding='utf-8') as f:
+                                rd = csv.DictReader(f); fields = rd.fieldnames; rows = list(rd)
+                            keep = [r for r in rows if (r.get('strategy') or '') not in d6]
+                            if len(keep) != len(rows) and fields:
+                                with open(path, 'w', newline='', encoding='utf-8') as f:
+                                    w = csv.DictWriter(f, fieldnames=fields); w.writeheader(); w.writerows(keep)
+                            gone[os.path.basename(path)] = len(rows) - len(keep)
+                except Exception as e:
+                    log(f"WARN [MIGRASI] {d6_key} {path}: {e}")
+            for path in (os.path.join(DATA_DIR, "paper_test.json"), SHADOW_FWDTEST_FILE, PAPER_REVIEW_EMAIL_FILE):
+                try:
+                    if os.path.exists(path):
+                        with open(path, encoding='utf-8') as f:
+                            js = json.load(f)
+                        ch = False
+                        for k in list(js.keys()):
+                            if k in d6 or k.split(':')[0] in d6:
+                                if path.endswith("paper_test.json") or path == SHADOW_FWDTEST_FILE:
+                                    js[k] = {"open": [], "closed": []}
+                                else:
+                                    js.pop(k)
+                                ch = True
+                        if ch:
+                            with open(path, 'w', encoding='utf-8') as f:
+                                json.dump(js, f, indent=2, default=str)
+                            gone[os.path.basename(path)] = 'dibersihkan'
+                except Exception as e:
+                    log(f"WARN [MIGRASI] {d6_key} {path}: {e}")
+            done[d6_key] = {"applied_wib": now_wib().strftime('%Y-%m-%d %H:%M:%S'), "detail": gone}
+            changed = True
+            log(f"[MIGRASI] Data strategi XP (6) dihapus permanen: {gone} ({d6_key})")
         if changed:
             with open(CONFIG_MIGRATIONS_FILE, "w") as f:
                 json.dump(done, f, indent=2)
