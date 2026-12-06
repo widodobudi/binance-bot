@@ -37063,6 +37063,7 @@ def run_web_dashboard():
                         row["label"] = f"{PAPER_TEST_LABELS[key]} (riwayat uang asli dulu)"
                         row["open"] = None
                 rows.append(pr)
+            rows = [r_ for r_ in rows if not (str(r_["key"]).endswith("_asli") and not r_.get("n"))]   # 06/12/2026: sub-baris riwayat uang asli yang kosong disembunyikan
             for row in rows:
                 row["rating"] = perf_rating(row)
                 if row["paper"]:
