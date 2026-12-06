@@ -295,7 +295,7 @@
 - Status: deploy 06/12 (482c955, b069409, 3eef8bd) SUCCESS; reset berjalan 06/12 10:16 WIB, 3 baris dihapus. Rollback kode: tag PRE-hammer-purge
 ### badge-singkat (06/12, Mas Budi: "SETUJU sambil dibedakan X dan XP") -- tampilan saja
 - Kotak status disingkat: R (hijau, uang asli), PT (biru, paper test), AT (ungu, aturan), X (abu, mati sementara = baris strategi tidak dicentang), XP (merah bata redup, mati permanen = baris info kode dimatikan); tooltip berisi arti lengkap; ringkasan dan filter ikut. Badge MONITOR LATIHAN -> PT
-- Status: deploy 06/12. Rollback: tag PRE-badge-short
+- Status: deploy 06/12 (6a99808) SUCCESS 10:25, log bersih. Rollback: tag PRE-badge-short
 ### closed-reason-showall-top (cd82283, 02/12, Mas Budi: "2") -- tampilan saja, tidak menyentuh trading
 - Dropdown alasan close di Closed Trades: pilihan "SEMUA + tersembunyi" (hard stop, [hold:, manual reconcile, strategi dijeda) dipindah dari paling bawah ke urutan ke-2 tepat di bawah "Semua alasan close" dan diberi nama jelas; nilai internal __show_all__ dan logikanya tidak berubah. "Semua alasan close" tetap TIDAK menampilkan baris tersembunyi
 - Belum dikerjakan (opsi 1 yg tidak dipilih): multi-pilih alasan dan kategori terpisah utk Manual close / Keputusan AI
