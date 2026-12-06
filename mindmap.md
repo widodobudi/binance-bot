@@ -296,6 +296,9 @@
 ### badge-singkat (06/12, Mas Budi: "SETUJU sambil dibedakan X dan XP") -- tampilan saja
 - Kotak status disingkat: R (hijau, uang asli), PT (biru, paper test), AT (ungu, aturan), X (abu, mati sementara = baris strategi tidak dicentang), XP (merah bata redup, mati permanen = baris info kode dimatikan); tooltip berisi arti lengkap; ringkasan dan filter ikut. Badge MONITOR LATIHAN -> PT
 - Status: deploy 06/12 (6a99808) SUCCESS 10:25, log bersih. Rollback: tag PRE-badge-short
+### paper-since-revisi (06/12, Mas Budi: "MAU" hitungan sejak perubahan terakhir, data tidak dihapus)
+- MomentumBreak-1h sejak 26/10, Decouple-4h 31/10, BBSnap-4h 25/10, RVolTrend-1d 07/11 (PAPER_COUNT_SINCE_WIB): counter, MONITOR, CONTROL, Telegram dan email 15 deal hanya memakai deal tertutup sesudah tanggal itu; email dikirim ulang sekali (kunci ':sejak-revisi'); ringkasan SEMUA vs SEJAK di log [PAPER-SINCE] saat start
+- Status: deploy 06/12. Rollback: tag PRE-paper-since
 ### closed-reason-showall-top (cd82283, 02/12, Mas Budi: "2") -- tampilan saja, tidak menyentuh trading
 - Dropdown alasan close di Closed Trades: pilihan "SEMUA + tersembunyi" (hard stop, [hold:, manual reconcile, strategi dijeda) dipindah dari paling bawah ke urutan ke-2 tepat di bawah "Semua alasan close" dan diberi nama jelas; nilai internal __show_all__ dan logikanya tidak berubah. "Semua alasan close" tetap TIDAK menampilkan baris tersembunyi
 - Belum dikerjakan (opsi 1 yg tidak dipilih): multi-pilih alasan dan kategori terpisah utk Manual close / Keputusan AI

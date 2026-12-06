@@ -4002,6 +4002,18 @@ def _row_indicators(df_row, vol_ma=None) -> dict:
         'atr_pct':        _f(df_row.get('atr_pct'), '.2f'),
     }
 
+# 06/12/2026 (Mas Budi: "MAU"): strategi latihan lama dinilai HANYA dari deal yang ditutup sejak perubahan aturan terakhir
+# (data lama tidak dihapus). Tanggal = hari perubahan (00:00 WIB) dari riwayat commit/REMARK.
+PAPER_COUNT_SINCE_WIB = {"mombreak_1h": "2026-10-26 00:00:00", "decouple_4h": "2026-10-31 00:00:00",
+                         "bbsnap_4h": "2026-10-25 00:00:00", "rvoltrend_1d": "2026-11-07 00:00:00"}
+
+def paper_effective_closed(key: str, closed: list) -> list:
+    since = PAPER_COUNT_SINCE_WIB.get(key)
+    if not since:
+        return closed
+    t0 = datetime.strptime(since, '%Y-%m-%d %H:%M:%S').replace(tzinfo=timezone(timedelta(hours=7))).timestamp()
+    return [c for c in closed if float(c.get('closed_ts', 0) or 0) >= t0]
+
 PAPER_RESET_MIGRATION_KEY = {"hammer_cap_4h": "purge_hammer_cap_4h_20261206"}
 
 def paper_reset_text(key: str):
@@ -13954,7 +13966,7 @@ def _hb_paper_lines() -> list:
     for key in LIVE_TO_PAPER + PAPER_ONLY_OLD:   # 05/12/2026 live-to-paper (+ 3 latihan lama)
         with _paper_test_lock:
             st_ = _paper_test_state.get(key, {"open": [], "closed": []})
-            closed_, n_open_ = list(st_['closed']), len(st_['open'])
+            closed_, n_open_ = paper_effective_closed(key, list(st_['closed'])), len(st_['open'])
         s = f"• {PAPER_TEST_LABELS[key]}  {_hb_closed_detail(closed_, PAPER_TEST_TARGET)}"
         if n_open_:
             s += f" · {n_open_} jalan"
@@ -20197,8 +20209,9 @@ def paper_review_email_check() -> None:
         due = []
         for key in LIVE_TO_PAPER + PAPER_ONLY_OLD + ('rvoltrend_1d',):
             with _paper_test_lock:
-                closed = list(_paper_test_state.get(key, {}).get('closed', []))
-            if len(closed) >= PAPER_TEST_TARGET and key not in sent:
+                closed = paper_effective_closed(key, list(_paper_test_state.get(key, {}).get('closed', [])))
+            skey = key + (':sejak-revisi' if key in PAPER_COUNT_SINCE_WIB else '')
+            if len(closed) >= PAPER_TEST_TARGET and skey not in sent:
                 due.append((key, closed))
         if not due:
             return
@@ -20219,7 +20232,7 @@ def paper_review_email_check() -> None:
                 "Profit factor di atas 1 berarti untung. Tidak ada yang diubah otomatis."
                 + chr(10) * 2 + (chr(10) * 2).join(blocks))
         for key, closed in due:
-            sent[key] = now_wib().strftime('%Y-%m-%d %H:%M:%S')
+            sent[key + (':sejak-revisi' if key in PAPER_COUNT_SINCE_WIB else '')] = now_wib().strftime('%Y-%m-%d %H:%M:%S')
         with open(PAPER_REVIEW_EMAIL_FILE, "w", encoding="utf-8") as f:
             json.dump(sent, f)
         log(f"[PAPER-REVIEW-EMAIL] kirim: {', '.join(k for k, _c in due)}")
@@ -20227,11 +20240,22 @@ def paper_review_email_check() -> None:
     except Exception as e:
         log(f"WARN [PAPER-REVIEW-EMAIL] {e}")
 
+def log_paper_since_summary() -> None:
+    for key, since in PAPER_COUNT_SINCE_WIB.items():
+        with _paper_test_lock:
+            allc = list(_paper_test_state.get(key, {}).get('closed', []))
+        for nm, cl in (("SEMUA", allc), ("SEJAK " + since[:10], paper_effective_closed(key, allc))):
+            pc = [float(c.get('pct', 0) or 0) for c in cl]
+            w = sum(1 for v in pc if v > 0)
+            log(f"[PAPER-SINCE] {key} {nm}: n={len(pc)} W={w} L={len(pc) - w} PF={_profit_factor(pc)} total={sum(pc):+.1f}% rata2={(sum(pc) / len(pc) if pc else 0):+.2f}%")
+
 def run_thread_paper_test() -> None:
     """Thread T-PaperTest: cek exit posisi paper (mombreak_1h + rvolbreak_8h + bbsnap_4h +
     decouple_4h, 26/10/2026) tiap 60 detik -- entry & exit SEMUA strategi paper dipanggil dari
     SATU thread ini (bukan nested di scan thread live masing2, meski komentar lama di beberapa
     fungsi paper-scan bilang begitu -- itu sudah stale, cek di sini sumber kebenarannya)."""
+    time.sleep(20)
+    log_paper_since_summary()
     try:   # 05/12/2026: satu kali saja, bukti bahwa pemberitahuan lewat email jalan
         _flag = os.path.join(DATA_DIR, "notif_email_test_sent.flag")
         if not os.path.exists(_flag):
@@ -37051,13 +37075,13 @@ def run_web_dashboard():
             for key in LIVE_TO_PAPER + PAPER_ONLY_OLD:
                 with _paper_test_lock:
                     st_ = _paper_test_state.get(key, {"open": [], "closed": []})
-                    closed_, n_open = list(st_['closed']), len(st_['open'])
+                    closed_, n_open = paper_effective_closed(key, list(st_['closed'])), len(st_['open'])
                 pcts = [float(c.get('pct', 0) or 0) for c in closed_]
                 wins = sum(1 for v in pcts if v > 0)
                 speed = _hb_speed_stats_from_wins(_hb_closed_wins(closed_)) or {}
                 pr = _perf_row(key, PAPER_TEST_LABELS[key], {"n": len(pcts), "win": wins, "loss": len(pcts) - wins,
                                "total_pct": sum(pcts), "total_usd": sum(pcts) * 6 / 100, "usd_list": pcts}, speed, [])
-                pr["open"] = n_open; pr["paper"] = True; pr["target"] = PAPER_TEST_TARGET; pr["reset_note"] = paper_reset_text(key)   # 05/12/2026 counter latihan
+                pr["open"] = n_open; pr["paper"] = True; pr["target"] = PAPER_TEST_TARGET; pr["reset_note"] = paper_reset_text(key) or (("Dihitung hanya dari deal yang ditutup sejak " + PAPER_COUNT_SINCE_WIB[key][:10] + " (perubahan aturan terakhir). Data lama tidak dihapus.") if key in PAPER_COUNT_SINCE_WIB else "")   # 05/12/2026 counter latihan
                 for row in rows:
                     if row["key"] == key:
                         row["key"] = f"{key}_asli"; row["parent"] = key
