@@ -2379,6 +2379,8 @@ PAUSED_HIDDEN_STRATEGIES = ('brkX2_crossema', 'reversal', 'akum_entry_a', 'akum_
 # ketinggalan -- masih tampil permanen seolah strategi aktif. Sekarang satu sumber kebenaran.
 
 def is_strategy_enabled(strategy: str) -> bool:
+    if strategy in ('mombreak_1h', 'decouple_4h', 'bbsnap_4h', 'rvoltrend_1d'):   # 06/12/2026 dihentikan permanen (XP)
+        return False
     cfg = load_strategy_config()
     item = cfg.get(strategy, {})
     return item.get("strategy_enabled", item.get("enabled", True))
@@ -2416,6 +2418,8 @@ def get_terminated_strategies() -> set:
             # closed deals-nya DIHILANGKAN dari Performance/Closed Trades jg (lihat
             # PAUSED_HIDDEN_STRATEGIES) -- data CSV TETAP ADA, tampil lagi via ?show_paused=1.
             "topgainers_4h": TOPGAINERS_ENABLED,
+            # 06/12/2026 (Mas Budi: "Hentikan keempatnya, XP"): latihan MomentumBreak-1h/Decouple-4h/BBSnap-4h/RVolTrend-1d dihentikan permanen
+            "mombreak_1h": False, "decouple_4h": False, "bbsnap_4h": False, "rvoltrend_1d": False,
         }.items() if not enabled
     }
 
@@ -14003,7 +14007,7 @@ def _hb_paper_lines() -> list:
         s += f" · {rt_open} jalan"
     lines.append(s)
     lines.append(_hb_speed_line(_hb_speed_stats_from_wins(_hb_closed_wins(rt_closed))))
-    for key in LIVE_TO_PAPER + PAPER_ONLY_OLD:   # 05/12/2026 live-to-paper (+ 3 latihan lama)
+    for key in LIVE_TO_PAPER:   # 05/12/2026 live-to-paper (3 latihan lama dihentikan 06/12)
         with _paper_test_lock:
             st_ = _paper_test_state.get(key, {"open": [], "closed": []})
             closed_, n_open_ = paper_effective_closed(key, list(st_['closed'])), len(st_['open'])
@@ -20247,7 +20251,7 @@ def paper_review_email_check() -> None:
             with open(PAPER_REVIEW_EMAIL_FILE, encoding="utf-8") as f:
                 sent = json.load(f)
         due = []
-        for key in LIVE_TO_PAPER + PAPER_ONLY_OLD + ('rvoltrend_1d',):
+        for key in LIVE_TO_PAPER:
             with _paper_test_lock:
                 closed = paper_effective_closed(key, list(_paper_test_state.get(key, {}).get('closed', [])))
             skey = key + (':sejak-revisi' if key in PAPER_COUNT_SINCE_WIB else '')
@@ -20305,10 +20309,7 @@ def run_thread_paper_test() -> None:
         log(f"WARN [NOTIF-EMAIL] uji kirim: {e}")
     while True:
         try:
-            _paper_test_scan_mombreak()
-            _paper_test_scan_bbsnap4h()
-            _paper_test_scan_decouple4h()
-            _paper_test_scan_rvoltrend1d()
+            # 06/12/2026: pemindai latihan mombreak/bbsnap/decouple/rvoltrend DIHENTIKAN permanen (XP); posisi paper yang masih terbuka tetap ditutup oleh pengecek exit di bawah
             for strat in ("mombreak_1h", "bbsnap_4h", "decouple_4h", "rvoltrend_1d") + LIVE_TO_PAPER:
                 paper_test_check_exits(strat)
             paper_review_email_check()
@@ -23029,6 +23030,7 @@ function loadStrategyConfig() {
             var msSel = document.getElementById('strat-select');
             if (msSel) {
                 Array.prototype.forEach.call(msSel.options, function(o) {
+                    if (['MomentumBreak-1h', 'Decouple-4h', 'BBSnap-4h'].indexOf(o.value) >= 0) { o.remove(); return; }
                     var isPaper = Object.keys(d).some(function(k) { return d[k] && d[k].paper && SC_LABELS[k] === o.value; });
                     if (isPaper) o.textContent = o.value + ' (PAPER, tanpa uang)';
                 });
@@ -23093,6 +23095,10 @@ var SC_EXTRA = [
     {kind: 'perm', name: 'CrossEMA-4h', note: 'Dimatikan 03/10: tidak lolos uji ulang'},
     {kind: 'perm', name: 'Akumulasi-4h Entry A', note: 'Dimatikan 03/10: lebih buruk dari acak'},
     {kind: 'perm', name: 'Akumulasi-4h Entry B', note: 'Dimatikan 03/10: hasil tidak konsisten'},
+    {kind: 'perm', name: 'MomentumBreak-1h', note: 'Dihentikan 06/12: latihan 15 deal, PF 0,39, rata-rata -0,50% per deal'},
+    {kind: 'perm', name: 'Decouple-4h', note: 'Dihentikan 06/12: 53 deal sejak revisi, PF 0,29, rata-rata -4,79% per deal'},
+    {kind: 'perm', name: 'BBSnap-4h', note: 'Dihentikan 06/12: 20 deal, PF 0,23, rata-rata -5,79% per deal'},
+    {kind: 'perm', name: 'RVolTrend-1d', note: 'Dihentikan 06/12: 18 deal, 1 menang, PF 0,01'},
     {kind: 'perm', name: 'Hunting-4h', note: 'Dimatikan 03/10: tidak pernah lolos uji'},
     {kind: 'perm', name: 'RVOLBreak-1h', note: 'Dimatikan 12/10: diganti versi lain'},
     {kind: 'perm', name: 'QScalp-3m', note: 'Dijeda sejak 29/09'}
@@ -36995,7 +37001,7 @@ def run_web_dashboard():
                         "last_win_days": int((now - max(wins_at)).total_seconds() // 86400) if wins_at else None}
             out = {}
             for key in load_strategy_config():
-                if key in LIVE_TO_PAPER + PAPER_ONLY_OLD:
+                if key in LIVE_TO_PAPER:
                     with _paper_test_lock:
                         st_ = _paper_test_state.get(key, {"open": [], "closed": []})
                         closed_, n_open = list(st_['closed']), len(st_['open'])
@@ -37112,7 +37118,7 @@ def run_web_dashboard():
                     k0 = row["key"][:-4] if row["key"] == "brkX2_12h_closed_all" else row["key"]
                     names = ('brkX2_12h_closed', 'brkX2_closed', 'brkX2_intrabar', 'brkX2') if k0 == 'brkX2_12h_closed' else (k0,)
                     row["open"] = sum(1 for s in live_open if s in names)
-            for key in LIVE_TO_PAPER + PAPER_ONLY_OLD:
+            for key in LIVE_TO_PAPER:
                 with _paper_test_lock:
                     st_ = _paper_test_state.get(key, {"open": [], "closed": []})
                     closed_, n_open = paper_effective_closed(key, list(st_['closed'])), len(st_['open'])
