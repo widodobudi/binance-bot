@@ -2176,6 +2176,46 @@ def apply_one_time_config_migrations():
             done[hc_key] = {"applied_wib": now_wib().strftime('%Y-%m-%d %H:%M:%S'), "csv_rows_deleted": n_rows}
             changed = True
             log(f"[MIGRASI] Hammer-Kapitulasi-4h: {n_rows} baris tertutup dihapus permanen, latihan direset ke 0/15 ({hc_key})")
+        # 06/12/2026 (Mas Budi: "sebelum keempat waktu itu, destroy hapus dan hilangkan saja data nya"): hapus permanen data
+        # MomentumBreak-1h, Decouple-4h, BBSnap-4h, RVolTrend-1d yang DITUTUP sebelum tanggal perubahan aturan terakhir
+        # (data latihan di paper_test.json + shadow_fwdtest.json dan baris tertutup di trades_forwardtest.csv). Sekali jalan.
+        pr_key = "purge_paper_prerevisi_20261206"
+        if pr_key not in done:
+            wib = timezone(timedelta(hours=7))
+            since_ts = {k: datetime.strptime(v, '%Y-%m-%d %H:%M:%S').replace(tzinfo=wib).timestamp() for k, v in PAPER_COUNT_SINCE_WIB.items()}
+            n_rows = 0
+            if os.path.exists(TRADES_CSV):
+                with trades_csv_lock:
+                    with open(TRADES_CSV, 'r', newline='', encoding='utf-8') as f:
+                        rd = csv.DictReader(f); fields = rd.fieldnames; rows = list(rd)
+                    keep = [r for r in rows if not (r.get('status') == 'CLOSED' and (r.get('strategy') or '') in PAPER_COUNT_SINCE_WIB
+                                                    and (r.get('close_time_wib') or '').strip() < PAPER_COUNT_SINCE_WIB[r.get('strategy')])]
+                    n_rows = len(rows) - len(keep)
+                    if n_rows and fields:
+                        with open(TRADES_CSV, 'w', newline='', encoding='utf-8') as f:
+                            w = csv.DictWriter(f, fieldnames=fields); w.writeheader(); w.writerows(keep)
+            n_paper = {}
+            for path in (os.path.join(DATA_DIR, "paper_test.json"), SHADOW_FWDTEST_FILE):
+                try:
+                    if os.path.exists(path):
+                        with open(path, encoding='utf-8') as f:
+                            js = json.load(f)
+                        ch = False
+                        for k, t0 in since_ts.items():
+                            if isinstance(js.get(k), dict) and js[k].get('closed'):
+                                old = js[k]['closed']
+                                new = [c for c in old if float(c.get('closed_ts', 0) or 0) >= t0]
+                                if len(new) != len(old):
+                                    js[k]['closed'] = new; ch = True
+                                    n_paper[k] = n_paper.get(k, 0) + len(old) - len(new)
+                        if ch:
+                            with open(path, 'w', encoding='utf-8') as f:
+                                json.dump(js, f, indent=2, default=str)
+                except Exception as e:
+                    log(f"WARN [MIGRASI] {pr_key} {path}: {e}")
+            done[pr_key] = {"applied_wib": now_wib().strftime('%Y-%m-%d %H:%M:%S'), "csv_rows_deleted": n_rows, "paper_deleted": n_paper}
+            changed = True
+            log(f"[MIGRASI] Data sebelum revisi dihapus permanen: {n_rows} baris CSV, latihan {n_paper} ({pr_key})")
         if changed:
             with open(CONFIG_MIGRATIONS_FILE, "w") as f:
                 json.dump(done, f, indent=2)
