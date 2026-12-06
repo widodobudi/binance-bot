@@ -2176,6 +2176,27 @@ def apply_one_time_config_migrations():
             done[hc_key] = {"applied_wib": now_wib().strftime('%Y-%m-%d %H:%M:%S'), "csv_rows_deleted": n_rows}
             changed = True
             log(f"[MIGRASI] Hammer-Kapitulasi-4h: {n_rows} baris tertutup dihapus permanen, latihan direset ke 0/15 ({hc_key})")
+        # 06/12/2026 (Mas Budi: "lancang alasan apa kamu hapus, kembalikan"): purge Hammer di atas ikut menghapus deal UANG ASLI
+        # KITE/USDT (tutup 10:09 WIB, 7 menit sebelum purge). Baris itu dikembalikan ke History persis dari log. Sekali jalan.
+        kt_key = "restore_kite_hammer_20261206"
+        if kt_key not in done:
+            n_add = 0
+            if os.path.exists(TRADES_CSV):
+                with trades_csv_lock:
+                    with open(TRADES_CSV, 'r', newline='', encoding='utf-8') as f:
+                        rd = csv.DictReader(f); fields = rd.fieldnames; rows = list(rd)
+                    if fields and not any(r.get('symbol') == 'KITE/USDT' and (r.get('close_time_wib') or '').startswith('2026-12-06 10:09') for r in rows):
+                        nr = {k: '' for k in fields}
+                        nr.update({'open_time_wib': '2026-12-05 11:02:14', 'symbol': 'KITE/USDT', 'strategy': 'hammer_cap_4h',
+                                   'entry_price': '0.095400', 'base_usd': '5.99', 'close_time_wib': '2026-12-06 10:09:43',
+                                   'exit_price': '0.098600', 'exit_ticker': '0.098600', 'profit_pct': '3.15', 'status': 'CLOSED',
+                                   'exit_reason': 'QuickBear: 3 candle 3m bearish berturut-turut + candle ke-4 sedang berjalan di bawah harga bukanya (0.098800); harga 0.098600 >= avg 0.095400 +1% (untung kotor +3.35%) | profit 3.15%'})
+                        rows.append({k: nr.get(k, '') for k in fields}); n_add = 1
+                        with open(TRADES_CSV, 'w', newline='', encoding='utf-8') as f:
+                            w = csv.DictWriter(f, fieldnames=fields); w.writeheader(); w.writerows(rows)
+            done[kt_key] = {"applied_wib": now_wib().strftime('%Y-%m-%d %H:%M:%S'), "rows_restored": n_add}
+            changed = True
+            log(f"[MIGRASI] KITE/USDT (Hammer, uang asli) dikembalikan ke History: {n_add} baris ({kt_key})")
         # 06/12/2026 (Mas Budi: "sebelum keempat waktu itu, destroy hapus dan hilangkan saja data nya"): hapus permanen data
         # MomentumBreak-1h, Decouple-4h, BBSnap-4h, RVolTrend-1d yang DITUTUP sebelum tanggal perubahan aturan terakhir
         # (data latihan di paper_test.json + shadow_fwdtest.json dan baris tertutup di trades_forwardtest.csv). Sekali jalan.
