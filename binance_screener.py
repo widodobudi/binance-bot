@@ -17815,7 +17815,7 @@ def thread1d_scan_4h():
         except Exception:
             pass
 
-        if is_ai_call_open_enabled('brkX2_4h'):
+        if is_ai_call_open_enabled('brkX2_4h') and 'brkX2_4h' not in LIVE_TO_PAPER:   # 06/12/2026: PT = murni aturan, tanpa AI (hemat biaya, sampel tidak terpotong)
             _ai_ind = {'atr_pct': f"{atrp:.2f}%", 'score': score, 'signal_price': _fmt_price(signal_price)}
             if _rsi_val_bx is not None: _ai_ind['rsi'] = f"{_rsi_val_bx:.1f}"
             if not ai_decision_open(sym, 'brkX2-4h', _ai_ind, active_deal_count(), notify=False):
@@ -17831,7 +17831,9 @@ def thread1d_scan_4h():
 
     # ============ BABAK 2: AI bandingkan SEMUA yg lolos babak 1 sekaligus ============
     approved_bx = []
-    if held_bx:
+    if held_bx and 'brkX2_4h' in LIVE_TO_PAPER:
+        approved_bx = list(held_bx.keys())   # PT: semua yang lolos aturan dicatat sebagai deal latihan
+    elif held_bx:
         log(f"[T1d] Babak 1 selesai: {len(held_bx)} lolos AI individual. Lanjut babak 2 (AI batch re-analysis)...")
         log_ai_babak1('brkX2-4h', [to_display_pair(s) for s in held_bx.keys()], AI_BATCH_MAX_APPROVE)
         batch_input_bx = [{'symbol': s, 'strategy': 'brkX2_4h', 'score': v['score'], 'detail': v['detail']}
@@ -19995,7 +19997,7 @@ PAPER_ONLY_OLD = ('mombreak_1h', 'bbsnap_4h', 'decouple_4h')
 
 def live_to_paper_open(strategy: str, symbol: str, atr_pct) -> None:
     """Called instead of a real buy for LIVE_TO_PAPER strategies: same slot limit as live (max_deals), one position per coin."""
-    max_deals = int(load_strategy_config().get(strategy, {}).get('max_deals', 3) or 3)
+    max_deals = max(int(load_strategy_config().get(strategy, {}).get('max_deals', 3) or 3), 3)   # 06/12/2026: latihan minimal 3 posisi bersamaan supaya counter tidak tersendat slot
     with _paper_test_lock:
         open_list = _paper_test_state[strategy]['open']
         if len(open_list) >= max_deals or any(p['sym'] == symbol for p in open_list):
@@ -28603,7 +28605,7 @@ def thread_pb4h_scan(dry_run: bool = False) -> None:
     if dry_run:
         log(f"[T_PB4H] UJI (dry-run, TANPA order): jalankan scan asli utk candle 4h yang tutup {now_wib().strftime('%d/%m')} "
             f"{datetime.fromtimestamp(candle_open_ms / 1000, tz=timezone.utc).astimezone(timezone(timedelta(hours=7))).strftime('%H:%M')} WIB")
-    if is_daily_loss_limit_breached():
+    if is_daily_loss_limit_breached() and 'panic_bounce_4h' not in LIVE_TO_PAPER:   # 06/12/2026: strategi PT tetap membuka deal latihan
         log("[T_PB4H] Scan di-skip -- batas rugi harian tersulut")
         return
     _prev_pb4h_candle = _pb4h_last_candle[0]
@@ -29031,7 +29033,7 @@ def thread_wyckoff_scan(dry_run: bool = False) -> None:
     candle_open_ms = (now_ms // sec4h_ms) * sec4h_ms
     if not dry_run and (_wk_last_candle[0] == candle_open_ms or now_ms - candle_open_ms < 120_000):
         return
-    if is_daily_loss_limit_breached():
+    if is_daily_loss_limit_breached() and 'wyckoff_spring_4h' not in LIVE_TO_PAPER:
         log("[T_WK] Scan di-skip -- batas rugi harian tersulut")
         return
     _prev = _wk_last_candle[0]
@@ -29270,7 +29272,7 @@ def thread_hammer_scan(dry_run: bool = False) -> None:
     candle_open_ms = (now_ms // sec4h_ms) * sec4h_ms
     if not dry_run and (_hc_last_candle[0] == candle_open_ms or now_ms - candle_open_ms < 120_000):
         return
-    if is_daily_loss_limit_breached():
+    if is_daily_loss_limit_breached() and 'hammer_cap_4h' not in LIVE_TO_PAPER:
         log("[T_HC] Scan di-skip -- batas rugi harian tersulut")
         return
     if not dry_run:

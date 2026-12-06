@@ -309,6 +309,9 @@
 - Semua data MomentumBreak-1h, Decouple-4h, BBSnap-4h, RVolTrend-1d (CSV trades + deal_log, paper_test, shadow_fwdtest, setelan, penanda email) dihapus; migrasi sekali jalan destroy_four_paper_20261206. Berjalan 06/12 10:53 (f042aff): 5 baris trades CSV + 16 baris deal_log dihapus, paper/shadow/setelan/penanda email dibersihkan. Rollback kode: tag PRE-destroy-four (data tidak kembali)
 - Semua baris info XP lain juga dihapus dari CONTROL (Mas Budi: "YA", tag PRE-hide-all-xp). Hanya baris LATIHAN info (Conf3, Dip-Buy Bluechip, uji exit hard-stop) yang tersisa
 - Baris info XP keempat strategi ini juga dihapus dari CONTROL (tag PRE-hide-four-xp)
+### pt-selalu-buka (06/12, Mas Budi: "strategi PT pastikan tetap open deal supaya counter naik")
+- Strategi PT (PantulanPanik, Wyckoff, Hammer, brkX2-4h): batas rugi harian tidak lagi menghentikan pemindai latihan; brkX2-4h latihan tanpa AI individual/batch (murni aturan); slot latihan minimal 3 posisi bersamaan; cooldown 8 jam per koin dan satu posisi per koin tetap
+- Status: deploy 06/12. Rollback: tag PRE-pt-always-open
 ### closed-reason-showall-top (cd82283, 02/12, Mas Budi: "2") -- tampilan saja, tidak menyentuh trading
 - Dropdown alasan close di Closed Trades: pilihan "SEMUA + tersembunyi" (hard stop, [hold:, manual reconcile, strategi dijeda) dipindah dari paling bawah ke urutan ke-2 tepat di bawah "Semua alasan close" dan diberi nama jelas; nilai internal __show_all__ dan logikanya tidak berubah. "Semua alasan close" tetap TIDAK menampilkan baris tersembunyi
 - Belum dikerjakan (opsi 1 yg tidak dipilih): multi-pilih alasan dan kategori terpisah utk Manual close / Keputusan AI
