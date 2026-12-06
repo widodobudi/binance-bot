@@ -2216,6 +2216,49 @@ def apply_one_time_config_migrations():
             done[pr_key] = {"applied_wib": now_wib().strftime('%Y-%m-%d %H:%M:%S'), "csv_rows_deleted": n_rows, "paper_deleted": n_paper}
             changed = True
             log(f"[MIGRASI] Data sebelum revisi dihapus permanen: {n_rows} baris CSV, latihan {n_paper} ({pr_key})")
+        # 06/12/2026 (Mas Budi: "XP agar hapus permanen semua data agar destroy"): hapus SEMUA data MomentumBreak-1h, Decouple-4h,
+        # BBSnap-4h, RVolTrend-1d: baris trades CSV + deal_log.csv, data latihan (paper_test.json, shadow_fwdtest.json),
+        # setelan di strategy_config.json, penanda email latihan. Sekali jalan.
+        d4_key = "destroy_four_paper_20261206"
+        if d4_key not in done:
+            d4 = ('mombreak_1h', 'decouple_4h', 'bbsnap_4h', 'rvoltrend_1d')
+            gone = {}
+            for path in (TRADES_CSV, DEAL_LOG_CSV):
+                try:
+                    if os.path.exists(path):
+                        lock = trades_csv_lock if path == TRADES_CSV else DEAL_LOG_LOCK
+                        with lock:
+                            with open(path, 'r', newline='', encoding='utf-8') as f:
+                                rd = csv.DictReader(f); fields = rd.fieldnames; rows = list(rd)
+                            keep = [r for r in rows if (r.get('strategy') or '') not in d4]
+                            if len(keep) != len(rows) and fields:
+                                with open(path, 'w', newline='', encoding='utf-8') as f:
+                                    w = csv.DictWriter(f, fieldnames=fields); w.writeheader(); w.writerows(keep)
+                            gone[os.path.basename(path)] = len(rows) - len(keep)
+                except Exception as e:
+                    log(f"WARN [MIGRASI] {d4_key} {path}: {e}")
+            for path in (os.path.join(DATA_DIR, "paper_test.json"), SHADOW_FWDTEST_FILE, STRATEGY_CONFIG_FILE, PAPER_REVIEW_EMAIL_FILE):
+                try:
+                    if os.path.exists(path):
+                        with open(path, encoding='utf-8') as f:
+                            js = json.load(f)
+                        ch = False
+                        for k in list(js.keys()):
+                            if k in d4 or k.split(':')[0] in d4:
+                                if path.endswith("paper_test.json") or path == SHADOW_FWDTEST_FILE:
+                                    js[k] = {"open": [], "closed": []}
+                                else:
+                                    js.pop(k)
+                                ch = True
+                        if ch:
+                            with open(path, 'w', encoding='utf-8') as f:
+                                json.dump(js, f, indent=2, default=str)
+                            gone[os.path.basename(path)] = 'dibersihkan'
+                except Exception as e:
+                    log(f"WARN [MIGRASI] {d4_key} {path}: {e}")
+            done[d4_key] = {"applied_wib": now_wib().strftime('%Y-%m-%d %H:%M:%S'), "detail": gone}
+            changed = True
+            log(f"[MIGRASI] Data 4 strategi XP dihapus permanen: {gone} ({d4_key})")
         if changed:
             with open(CONFIG_MIGRATIONS_FILE, "w") as f:
                 json.dump(done, f, indent=2)
@@ -23095,10 +23138,10 @@ var SC_EXTRA = [
     {kind: 'perm', name: 'CrossEMA-4h', note: 'Dimatikan 03/10: tidak lolos uji ulang'},
     {kind: 'perm', name: 'Akumulasi-4h Entry A', note: 'Dimatikan 03/10: lebih buruk dari acak'},
     {kind: 'perm', name: 'Akumulasi-4h Entry B', note: 'Dimatikan 03/10: hasil tidak konsisten'},
-    {kind: 'perm', name: 'MomentumBreak-1h', note: 'Dihentikan 06/12: latihan 15 deal, PF 0,39, rata-rata -0,50% per deal'},
-    {kind: 'perm', name: 'Decouple-4h', note: 'Dihentikan 06/12: 53 deal sejak revisi, PF 0,29, rata-rata -4,79% per deal'},
-    {kind: 'perm', name: 'BBSnap-4h', note: 'Dihentikan 06/12: 20 deal, PF 0,23, rata-rata -5,79% per deal'},
-    {kind: 'perm', name: 'RVolTrend-1d', note: 'Dihentikan 06/12: 18 deal, 1 menang, PF 0,01'},
+    {kind: 'perm', name: 'MomentumBreak-1h', note: 'Dihentikan 06/12, semua data dihapus permanen'},
+    {kind: 'perm', name: 'Decouple-4h', note: 'Dihentikan 06/12, semua data dihapus permanen'},
+    {kind: 'perm', name: 'BBSnap-4h', note: 'Dihentikan 06/12, semua data dihapus permanen'},
+    {kind: 'perm', name: 'RVolTrend-1d', note: 'Dihentikan 06/12, semua data dihapus permanen'},
     {kind: 'perm', name: 'Hunting-4h', note: 'Dimatikan 03/10: tidak pernah lolos uji'},
     {kind: 'perm', name: 'RVOLBreak-1h', note: 'Dimatikan 12/10: diganti versi lain'},
     {kind: 'perm', name: 'QScalp-3m', note: 'Dijeda sejak 29/09'}
