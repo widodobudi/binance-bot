@@ -2401,6 +2401,33 @@ def apply_one_time_config_migrations():
             done[dq_key] = {"applied_wib": now_wib().strftime('%Y-%m-%d %H:%M:%S'), "detail": gone}
             changed = True
             log(f"[MIGRASI] qscalp_3m dihapus permanen: {gone} ({dq_key})")
+        # 06/12/2026 (Mas Budi: "MAU"): KeltnerBreak-12h dimulai dari 0 di bawah aturan 09/11 (kualitas masuk + exit): hapus SEMUA 83 baris
+        # TERTUTUP strategi ini (key lama/gabungan: brkX2, brkX2_closed, brkX2_intrabar, brkX2_12h_closed) dari trades CSV + deal_log.
+        # Baris OPEN tidak disentuh. Bukan hanya yang rugi (menghindari statistik palsu). Sekali jalan.
+        kr_key = "reset_kb12h_20261206"
+        if kr_key not in done:
+            kr = ('brkX2', 'brkX2_closed', 'brkX2_intrabar', 'brkX2_12h_closed')
+            gone = {}
+            for path in (TRADES_CSV, DEAL_LOG_CSV):
+                try:
+                    if os.path.exists(path):
+                        lock = trades_csv_lock if path == TRADES_CSV else DEAL_LOG_LOCK
+                        with lock:
+                            with open(path, 'r', newline='', encoding='utf-8') as f:
+                                rd = csv.DictReader(f); fields = rd.fieldnames; rows = list(rd)
+                            if path == TRADES_CSV:
+                                keep = [r for r in rows if not ((r.get('strategy') or 'brkX2') in kr and r.get('status') == 'CLOSED')]
+                            else:
+                                keep = [r for r in rows if (r.get('strategy') or '') not in kr]
+                            if len(keep) != len(rows) and fields:
+                                with open(path, 'w', newline='', encoding='utf-8') as f:
+                                    w = csv.DictWriter(f, fieldnames=fields); w.writeheader(); w.writerows(keep)
+                            gone[os.path.basename(path)] = len(rows) - len(keep)
+                except Exception as e:
+                    log(f"WARN [MIGRASI] {kr_key} {path}: {e}")
+            done[kr_key] = {"applied_wib": now_wib().strftime('%Y-%m-%d %H:%M:%S'), "detail": gone}
+            changed = True
+            log(f"[MIGRASI] KeltnerBreak-12h dimulai dari 0: baris tertutup dihapus {gone} ({kr_key})")
         if changed:
             with open(CONFIG_MIGRATIONS_FILE, "w") as f:
                 json.dump(done, f, indent=2)
