@@ -298,9 +298,10 @@
 - Status: deploy 06/12 (6a99808) SUCCESS 10:25, log bersih. Rollback: tag PRE-badge-short
 ### paper-since-revisi (06/12, Mas Budi: "MAU" hitungan sejak perubahan terakhir, data tidak dihapus)
 - MomentumBreak-1h sejak 26/10, Decouple-4h 31/10, BBSnap-4h 25/10, RVolTrend-1d 07/11 (PAPER_COUNT_SINCE_WIB): counter, MONITOR, CONTROL, Telegram dan email 15 deal hanya memakai deal tertutup sesudah tanggal itu; email dikirim ulang sekali (kunci ':sejak-revisi'); ringkasan SEMUA vs SEJAK di log [PAPER-SINCE] saat start
-- Status: deploy 06/12. Rollback: tag PRE-paper-since
+- Hasil 06/12 10:40 (sejak revisi): MomentumBreak 15 deal W6/L9 PF0,39; Decouple 53 deal W10/L43 PF0,29; BBSnap 20 deal W4/L16 PF0,23; RVolTrend 18 deal W1/L17 PF0,01 -> semua jelek. Email 15 deal terkirim ulang 10:40
+- Status: deploy 06/12 (8551306) SUCCESS. Rollback: tag PRE-paper-since
 ### purge-prerevisi (06/12, Mas Budi: "sebelum keempat waktu itu, destroy hapus") -- HAPUS PERMANEN
-- MomentumBreak-1h, Decouple-4h, BBSnap-4h, RVolTrend-1d: semua deal tertutup SEBELUM 26/10, 31/10, 25/10, 07/11 dihapus (latihan + baris tertutup di CSV termasuk riwayat uang asli lama). Migrasi sekali jalan purge_paper_prerevisi_20261206. Rollback kode: tag PRE-purge-prerevisi (data tidak kembali)
+- MomentumBreak-1h, Decouple-4h, BBSnap-4h, RVolTrend-1d: semua deal tertutup SEBELUM 26/10, 31/10, 25/10, 07/11 dihapus (latihan + baris tertutup di CSV termasuk riwayat uang asli lama). Migrasi sekali jalan purge_paper_prerevisi_20261206 (berjalan 10:40: 17 baris CSV + 62 latihan Decouple dihapus). Rollback kode: tag PRE-purge-prerevisi (data tidak kembali)
 ### closed-reason-showall-top (cd82283, 02/12, Mas Budi: "2") -- tampilan saja, tidak menyentuh trading
 - Dropdown alasan close di Closed Trades: pilihan "SEMUA + tersembunyi" (hard stop, [hold:, manual reconcile, strategi dijeda) dipindah dari paling bawah ke urutan ke-2 tepat di bawah "Semua alasan close" dan diberi nama jelas; nilai internal __show_all__ dan logikanya tidak berubah. "Semua alasan close" tetap TIDAK menampilkan baris tersembunyi
 - Belum dikerjakan (opsi 1 yg tidak dipilih): multi-pilih alasan dan kategori terpisah utk Manual close / Keputusan AI
