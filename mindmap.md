@@ -327,6 +327,7 @@
 ### destroy-xp-six (06/12, Mas Budi: "kalau yang XP masih listed di sini, agar musnahkan") -- HAPUS PERMANEN
 - Closed Trades masih menampilkan strategi XP (mode tersembunyi): Akumulasi Entry A/B, CrossEMA-4h, Hunting-4h, Reversal-8h, Top Gainers-4h. Migrasi sekali jalan destroy_xp_six_20261206 menghapus baris trades CSV + deal_log + data latihan/penanda email mereka. 'brkX2' (histori lama KeltnerBreak-12h) TIDAK disentuh. qscalp_3m tidak termasuk (bukan strategi XP). Rollback kode: tag PRE-destroy-xp-six (data tidak kembali)
 ### ct-sort-rating (06/12, Mas Budi: "urutkan sesuai rating terbaik ada di urutan pertama") -- tampilan saja
+- Pemetaan rating diperbaiki setelah dicek di halaman asli: kartu pakai rating baris "_asli" (riwayat uang asli) dan baris "_all" untuk KeltnerBreak-12h; qscalp_3m tidak ada di panel Performance (tanpa rating, urutan akhir). Tag PRE-ct-rating-map
 - Kartu ringkasan Closed Trades diurutkan menurut Rating (dari /api/strategy_performance); tanpa rating di urutan terakhir; rating muncul di tooltip tiap kartu. Rollback: tag PRE-ct-sort-rating
 ### closed-reason-showall-top (cd82283, 02/12, Mas Budi: "2") -- tampilan saja, tidak menyentuh trading
 - Dropdown alasan close di Closed Trades: pilihan "SEMUA + tersembunyi" (hard stop, [hold:, manual reconcile, strategi dijeda) dipindah dari paling bawah ke urutan ke-2 tepat di bawah "Semua alasan close" dan diberi nama jelas; nilai internal __show_all__ dan logikanya tidak berubah. "Semua alasan close" tetap TIDAK menampilkan baris tersembunyi

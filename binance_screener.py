@@ -24457,7 +24457,10 @@ function renderCtSummary(rows) {
         window._ctRatingsLoading = true;
         fetch('/api/strategy_performance').then(function(r) { return r.json(); }).then(function(d) {
             var m = {};
-            ((d && d.strategies) || []).forEach(function(x) { if (!x.parent && x.key && x.rating !== null && x.rating !== undefined) m[x.key] = x.rating; });
+            var _st = (d && d.strategies) || [];
+            // kartu ringkasan = riwayat UANG ASLI di CSV: pakai rating baris "<key>_asli" kalau ada; KeltnerBreak-12h = baris "_all"
+            _st.forEach(function(x) { if (!x.parent && x.key && x.rating !== null && x.rating !== undefined) m[x.key === 'brkX2_12h_closed_all' ? 'brkX2_12h_closed' : x.key] = x.rating; });
+            _st.forEach(function(x) { if (x.key && /_asli$/.test(x.key) && x.rating !== null && x.rating !== undefined) m[x.key.replace(/_asli$/, '')] = x.rating; });
             window._ctRatings = m; window._ctRatingsLoading = false;
             renderCtSummary(rows);
         }).catch(function() { window._ctRatings = {}; window._ctRatingsLoading = false; });
