@@ -21736,7 +21736,7 @@ function renderPerfChart(data) {
         var note = cut >= 0 ? nm.slice(cut + 2, -1) : '';
         var noteHtml = note ? '<div style="font-size:9px;color:var(--muted);font-weight:400">' + note + '</div>' : '';
         if (r.paper) noteHtml += '<div title="' + (r.reset_note || '') + '" style="font-size:10px;color:#4c8fe0;font-weight:600' + (r.reset_note ? ';cursor:help;text-decoration:underline dotted' : '') + '">counter #' + r.n + '/' + r.target + (r.n >= r.target ? ' &#10003; siap ditinjau' : '') + '</div>';
-        var paperHtml = isPaper ? ' <span style="font-size:8px;color:#4c8fe0;background:rgba(76,143,224,0.14);border:1px solid #4c8fe0;border-radius:3px;padding:0 3px">LATIHAN</span>' : '';
+        var paperHtml = isPaper ? ' <span style="font-size:8px;color:#4c8fe0;background:rgba(76,143,224,0.14);border:1px solid #4c8fe0;border-radius:3px;padding:0 3px" title="PT = Paper Test: latihan, tanpa uang asli">PT</span>' : '';
         var nameHtml = r.parent
           ? '<div style="padding-left:20px;font-size:10px;color:var(--muted)">&#8627; ' + note + '</div>'
           : chevHtml + '<b>' + title + '</b>' + paperHtml + '<div style="padding-left:14px">' + noteHtml + modeTag + '</div>';
@@ -23005,10 +23005,11 @@ function onScToggle(k) {
 
 // 05/12/2026 (Mas Budi: "kasih kotak warna ... enak dilihat mata"): status tiap strategi di atas namanya
 var SC_KINDS = {
-    live:  {text: 'UANG ASLI', color: '#2ea043', bg: 'rgba(46,160,67,0.14)', title: 'Dicentang: boleh membeli dengan uang asli'},
-    paper: {text: 'LATIHAN', color: '#4c8fe0', bg: 'rgba(76,143,224,0.14)', title: 'Dicentang: hanya deal latihan (paper), tidak ada order beli asli'},
-    rule:  {text: 'DARI ATURAN', color: '#9a7bd8', bg: 'rgba(154,123,216,0.14)', title: 'Bukan strategi: membeli dengan uang asli hanya kalau aturan buatan sendiri terpenuhi'},
-    off:   {text: 'MATI', color: '#8b949e', bg: 'rgba(139,148,158,0.14)', title: 'Tidak dicentang: tidak membuka deal'}
+    live:  {text: 'R', color: '#2ea043', bg: 'rgba(46,160,67,0.14)', title: 'R = Real: dicentang, boleh membeli dengan uang asli'},
+    paper: {text: 'PT', color: '#4c8fe0', bg: 'rgba(76,143,224,0.14)', title: 'PT = Paper Test: dicentang, hanya deal latihan, tidak ada order beli asli'},
+    rule:  {text: 'AT', color: '#9a7bd8', bg: 'rgba(154,123,216,0.14)', title: 'AT = Aturan: bukan strategi, membeli dengan uang asli hanya kalau aturan buatan sendiri terpenuhi'},
+    off:   {text: 'X', color: '#8b949e', bg: 'rgba(139,148,158,0.14)', title: 'X = Mati sementara: tidak dicentang, tidak membuka deal, bisa dinyalakan lagi'},
+    perm:  {text: 'XP', color: '#b0766f', bg: 'rgba(176,118,111,0.14)', title: 'XP = Mati Permanen: dihentikan, kodenya dimatikan, hanya baris info'}
 };
 function scKind(k, cfg) {
     if (cfg.strategy_enabled === false) return SC_KINDS.off;
@@ -23023,14 +23024,14 @@ var SC_EXTRA = [
     {kind: 'paper', name: 'Conf3 StochRSI+BB', shadow: 'conf3_stochrsibb', note: 'Uji latihan, bukan strategi live'},
     {kind: 'paper', name: 'Dip-Buy Bluechip', shadow: 'dipbuy_bluechip', note: 'Uji latihan, bukan strategi live'},
     {kind: 'paper', name: 'Uji exit konfirmasi hard-stop', note: 'Latihan cara jual, mengikuti deal asli KeltnerBreak-12h dan TrenKonfirmasi'},
-    {kind: 'off', name: 'RVolTrend-1d', shadow: 'rvoltrend_1d', note: 'Latihan selesai (target tercapai), tidak membuka lagi'},
-    {kind: 'off', name: 'Reversal-8h', note: 'Dimatikan 03/10: tidak lolos uji ulang'},
-    {kind: 'off', name: 'CrossEMA-4h', note: 'Dimatikan 03/10: tidak lolos uji ulang'},
-    {kind: 'off', name: 'Akumulasi-4h Entry A', note: 'Dimatikan 03/10: lebih buruk dari acak'},
-    {kind: 'off', name: 'Akumulasi-4h Entry B', note: 'Dimatikan 03/10: hasil tidak konsisten'},
-    {kind: 'off', name: 'Hunting-4h', note: 'Dimatikan 03/10: tidak pernah lolos uji'},
-    {kind: 'off', name: 'RVOLBreak-1h', note: 'Dimatikan 12/10: diganti versi lain'},
-    {kind: 'off', name: 'QScalp-3m', note: 'Dijeda sejak 29/09'}
+    {kind: 'perm', name: 'RVolTrend-1d', shadow: 'rvoltrend_1d', note: 'Latihan selesai (target tercapai), tidak membuka lagi'},
+    {kind: 'perm', name: 'Reversal-8h', note: 'Dimatikan 03/10: tidak lolos uji ulang'},
+    {kind: 'perm', name: 'CrossEMA-4h', note: 'Dimatikan 03/10: tidak lolos uji ulang'},
+    {kind: 'perm', name: 'Akumulasi-4h Entry A', note: 'Dimatikan 03/10: lebih buruk dari acak'},
+    {kind: 'perm', name: 'Akumulasi-4h Entry B', note: 'Dimatikan 03/10: hasil tidak konsisten'},
+    {kind: 'perm', name: 'Hunting-4h', note: 'Dimatikan 03/10: tidak pernah lolos uji'},
+    {kind: 'perm', name: 'RVOLBreak-1h', note: 'Dimatikan 12/10: diganti versi lain'},
+    {kind: 'perm', name: 'QScalp-3m', note: 'Dijeda sejak 29/09'}
 ];
 function scIndicators(tbody) {
     // 05/12/2026 'menu-dedup': CONTROL = mengatur, cukup satu baris ringkas; angka lengkapnya di MONITOR
@@ -23140,7 +23141,7 @@ function scSummary(d, tbody) {
         box.style.cssText = 'display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:8px 0;font-size:11px';
         table.parentNode.insertBefore(box, table);
     }
-    var n = {live: 0, paper: 0, rule: 0, off: 0};
+    var n = {live: 0, paper: 0, rule: 0, off: 0, perm: 0};
     tbody.querySelectorAll('tr[data-extra]').forEach(function(tr) { n[tr.getAttribute('data-extra')]++; });
     Object.keys(d).forEach(function(k) {
         var s = scKind(k, d[k]);
