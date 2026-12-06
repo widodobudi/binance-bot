@@ -2428,6 +2428,44 @@ def apply_one_time_config_migrations():
             done[kr_key] = {"applied_wib": now_wib().strftime('%Y-%m-%d %H:%M:%S'), "detail": gone}
             changed = True
             log(f"[MIGRASI] KeltnerBreak-12h dimulai dari 0: baris tertutup dihapus {gone} ({kr_key})")
+        # 06/12/2026 (Mas Budi: "BBSnap-8h dan Dip-Buy Universe dijadikan XP dan datanya dimusnahkan permanen"): hapus SEMUA data kedua
+        # strategi (trades CSV + deal_log + data latihan/shadow + setelan + penanda email). Sekali jalan. Dip-Buy Bluechip (uji lain) tidak disentuh.
+        d2_key = "destroy_bbsnap8_dipbuy_20261206"
+        if d2_key not in done:
+            d2 = ('bbsnap_8h', 'dipbuy_universe')
+            gone = {}
+            for path in (TRADES_CSV, DEAL_LOG_CSV):
+                try:
+                    if os.path.exists(path):
+                        lock = trades_csv_lock if path == TRADES_CSV else DEAL_LOG_LOCK
+                        with lock:
+                            with open(path, 'r', newline='', encoding='utf-8') as f:
+                                rd = csv.DictReader(f); fields = rd.fieldnames; rows = list(rd)
+                            keep = [r for r in rows if (r.get('strategy') or '') not in d2]
+                            if len(keep) != len(rows) and fields:
+                                with open(path, 'w', newline='', encoding='utf-8') as f:
+                                    w = csv.DictWriter(f, fieldnames=fields); w.writeheader(); w.writerows(keep)
+                            gone[os.path.basename(path)] = len(rows) - len(keep)
+                except Exception as e:
+                    log(f"WARN [MIGRASI] {d2_key} {path}: {e}")
+            for path in (os.path.join(DATA_DIR, "paper_test.json"), SHADOW_FWDTEST_FILE, STRATEGY_CONFIG_FILE, PAPER_REVIEW_EMAIL_FILE):
+                try:
+                    if os.path.exists(path):
+                        with open(path, encoding='utf-8') as f:
+                            js = json.load(f)
+                        ch = False
+                        for k in list(js.keys()):
+                            if k in d2 or k.split(':')[0] in d2:
+                                js.pop(k); ch = True
+                        if ch:
+                            with open(path, 'w', encoding='utf-8') as f:
+                                json.dump(js, f, indent=2, default=str)
+                            gone[os.path.basename(path)] = 'dibersihkan'
+                except Exception as e:
+                    log(f"WARN [MIGRASI] {d2_key} {path}: {e}")
+            done[d2_key] = {"applied_wib": now_wib().strftime('%Y-%m-%d %H:%M:%S'), "detail": gone}
+            changed = True
+            log(f"[MIGRASI] BBSnap-8h dan Dip-Buy Universe dimusnahkan: {gone} ({d2_key})")
         if changed:
             with open(CONFIG_MIGRATIONS_FILE, "w") as f:
                 json.dump(done, f, indent=2)
@@ -2548,7 +2586,7 @@ def total_max_deals_all_strategies() -> int:
 # 28-29/09/2026 (permintaan Mas Budi): strategi yang di-PAUSE dan SEMUA deal-nya disembunyikan dari tampilan dashboard default
 # (Closed Trades + kartu Performance per Strategi). Data tetap ada di CSV / counter fase / batas rugi harian; tampil lagi kalau
 # strategi dipilih eksplisit di filter Closed Trades atau ?show_paused=1. Satu sumber kebenaran utk kedua endpoint.
-PAUSED_HIDDEN_STRATEGIES = ('brkX2_crossema', 'reversal', 'akum_entry_a', 'akum_entry_b', 'hunting_4h', 'rvolbreak_1h', 'mombreak_1h', 'bbsnap_4h', 'decouple_4h', 'topgainers_4h', 'tg_bear_4h')
+PAUSED_HIDDEN_STRATEGIES = ('bbsnap_8h', 'dipbuy_universe', 'brkX2_crossema', 'reversal', 'akum_entry_a', 'akum_entry_b', 'hunting_4h', 'rvolbreak_1h', 'mombreak_1h', 'bbsnap_4h', 'decouple_4h', 'topgainers_4h', 'tg_bear_4h')
 # 03/12/2026 (Mas Budi: "MATIKAN DAN PERMANEN DESTROY DATA JUGA"): tg_bear_4h TERMINATED -- see TG_BEAR_TERMINATED REMARK near thread_tg_scan.
 # 27/10/2026 (permintaan Mas Budi, "setuju dan hilangkan semua closed deals dan strateginya
 # pada semua menu"): topgainers_4h TERMINATE -- lihat REMARK lengkap di TOPGAINERS_ENABLED.
@@ -2632,6 +2670,7 @@ def get_terminated_strategies() -> set:
             "topgainers_4h": TOPGAINERS_ENABLED,
             # 06/12/2026 (Mas Budi: "Hentikan keempatnya, XP"): latihan MomentumBreak-1h/Decouple-4h/BBSnap-4h/RVolTrend-1d dihentikan permanen
             "mombreak_1h": False, "decouple_4h": False, "bbsnap_4h": False, "rvoltrend_1d": False,
+            "bbsnap_8h": False, "dipbuy_universe": False,   # 06/12/2026 (Mas Budi: "dijadikan XP dan datanya dimusnahkan permanen")
         }.items() if not enabled
     }
 
@@ -26539,7 +26578,7 @@ SHADOW_DIPBUY_UNIVERSE_MIN_VOL_USD  = 500_000  # lebih longgar dari strategi lai
 # candle/24j, didesain utk TP/SL tetap yg lama). Entry sinyal TIDAK berubah (chg_4h 1 candle <=
 # SHADOW_DIPBUY_UNIVERSE_CHG4H_MIN). ATR% (dibutuhkan trailing, shadow lama tidak pernah hitung
 # ini krn TP/SL tetap tidak perlu) dihitung baru di thread_dipbuy_universe_scan().
-DIPBUY_UNIVERSE_ENABLED       = True
+DIPBUY_UNIVERSE_ENABLED       = False   # 06/12/2026 (Mas Budi: XP, musnahkan): diterminate permanen
 DIPBUY_UNIVERSE_SCAN_INTERVAL = 600     # detik, sama seperti strategi 4h lain
 DIPBUY_UNIVERSE_MAX_DEALS     = 2
 DIPBUY_UNIVERSE_MAX_HOLD_CANDLES = 15   # 60 jam -- sama persis yg dibacktest BARENG trailing, beda dari shadow (6)
@@ -27258,7 +27297,7 @@ BBSNAP_4H_SECONDS          = STRAT4H_SECONDS
 BBSNAP_4H_MAX_DEALS        = 2
 BBSNAP_4H_MAX_HOLD_CANDLES = 30     # 30 candle 4h = 5 hari, sama persis dibacktest
 BBSNAP_4H_BBWIDTH_MIN      = 12.83  # kuartil-3 lebar BB saat breakdown, dari backtest 2022-2026
-BBSNAP_8H_ENABLED          = True
+BBSNAP_8H_ENABLED          = False   # 06/12/2026 (Mas Budi: XP, musnahkan): diterminate permanen
 BBSNAP_8H_SECONDS          = 28800   # 8 jam
 BBSNAP_8H_MAX_DEALS        = 2
 BBSNAP_8H_MAX_HOLD_CANDLES = 15     # 15 candle 8h = 5 hari, sama persis dibacktest
