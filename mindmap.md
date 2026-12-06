@@ -320,6 +320,8 @@
 - X% QuickBear default per strategi dari backtest 1 menit: Hammer 2, Wyckoff 3, PantulanPanik 3, brkX2-4h 1 (QuickBear hampir tidak menyala di sana); lainnya 1. Tiap baris kolom X% di Control punya tooltip berisi alasan + angka uji. Migrasi sekali jalan quickbear_x_per_strategy_20261206 menimpa angka tersimpan keempat strategi. Rollback: tag PRE-qb-x-per-strategy
 ### qb-x-tg (06/12, Mas Budi: "Mau") -- X% TG-Calm 3, TG-Surge 4
 - Dari uji 1 menit TG-Calm (439 deal) dan TG-Surge (347 deal); tooltip per baris. Migrasi sekali jalan quickbear_x_per_strategy_20261206b menimpa angka tersimpan keenam strategi (Hammer 2, Wyckoff 3, PantulanPanik 3, brkX2-4h 1, TG-Calm 3, TG-Surge 4). Rollback: tag PRE-qb-x-tg
+### arm5-combo (06/12, Mas Budi: "SETUJU INI" atas tabel kombinasi terbaik)
+- Arm x dan X QuickBear: Hammer arm 2->5, X 4; PantulanPanik arm 4->5, X 5; TG-Calm arm 4->5, X 3; TG-Surge arm 4->5, X 3. Wyckoff TIDAK berubah (arm live sudah 5,5x, X 3; uji memakai arm 4x sebagai pembanding). Hitungan latihan Hammer dan PantulanPanik mulai 0 sejak 06/12 16:45. Rollback: tag PRE-arm5-combo
 ### closed-reason-showall-top (cd82283, 02/12, Mas Budi: "2") -- tampilan saja, tidak menyentuh trading
 - Dropdown alasan close di Closed Trades: pilihan "SEMUA + tersembunyi" (hard stop, [hold:, manual reconcile, strategi dijeda) dipindah dari paling bawah ke urutan ke-2 tepat di bawah "Semua alasan close" dan diberi nama jelas; nilai internal __show_all__ dan logikanya tidak berubah. "Semua alasan close" tetap TIDAK menampilkan baris tersembunyi
 - Belum dikerjakan (opsi 1 yg tidak dipilih): multi-pilih alasan dan kategori terpisah utk Manual close / Keputusan AI
