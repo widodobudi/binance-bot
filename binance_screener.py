@@ -12109,9 +12109,26 @@ def quickbear_ltf_minutes(strat):
     return QB_LTF_MIN_BY_TF.get(tf)
 
 
+# 06/12/2026 (Mas Budi: "boleh matikan, tapi kasih tooltip"): default OFF untuk dua strategi yang uji lamanya lebih buruk dengan QuickBear
+QB_DEFAULT_OFF_NOTE = {
+    'brkX2_12h_closed': 'Pada uji lama, KeltnerBreak-12h justru lebih buruk dengan QuickBear (rata-rata per deal +2,26% menjadi -0,70%).',
+    'kb1d': 'Pada uji lama, KeltnerBreak-1D turun dari +1,36% ke +0,32% dengan QuickBear.',
+}
+
+
+def quickbear_effective(strat) -> bool:
+    try:
+        v = load_strategy_config().get(strat, {}).get("quickbear")
+    except Exception:
+        v = None
+    if v is None:
+        return strat not in QB_DEFAULT_OFF_NOTE
+    return v is True
+
+
 def is_quickbear_enabled(strat) -> bool:
     try:
-        return load_strategy_config().get(strat, {}).get("quickbear", True) is not False   # 06/12/2026: default ON
+        return quickbear_effective(strat)
     except Exception:
         return False
 
@@ -22885,7 +22902,7 @@ function loadStrategyConfig() {
                         : '<td style="text-align:center;padding:5px 8px"><input type="number" id="sc-sellpct-' + k + '" value="' + (cfg.close_sell_pct || 100) + '" min="1" max="100" step="1" style="width:55px;background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:4px;padding:3px 6px;font-size:11px" title="Persentase koin yang DIJUAL saat close yang UNTUNG. Sisanya disimpan di Simple Earn Flexible (kalau koin tidak punya produk Earn atau sisa terlalu kecil, dijual 100%). Close rugi / hard-stop selalu 100%. 100 = jual semua (perilaku lama)."></td>')
                     + '<td style="text-align:center;padding:5px 8px"><input type="checkbox" id="sc-cooldown-' + k + '" ' + (cooldownEnabled ? 'checked' : '') + ' style="width:16px;height:16px;cursor:pointer" title="Skip re-entry pair yang sama selama masih cooldown"></td>'
                     + (cfg.quickbear_ltf_min
-                        ? '<td style="text-align:center;padding:5px 8px;white-space:nowrap"><label style="display:flex;align-items:center;gap:4px;justify-content:center;cursor:pointer" title="4 candle x ' + cfg.quickbear_ltf_min + ' menit. Default menyala."><input type="checkbox" id="sc-quickbear-' + k + '" ' + (cfg.quickbear !== false ? 'checked' : '') + ' style="width:16px;height:16px;cursor:pointer"><span style="font-size:9px;color:var(--muted)">' + cfg.quickbear_ltf_min + 'm</span></label></td>'
+                        ? '<td style="text-align:center;padding:5px 8px;white-space:nowrap"><label style="display:flex;align-items:center;gap:4px;justify-content:center;cursor:pointer" title="' + (cfg.quickbear_note ? cfg.quickbear_note + ' ' : '') + '4 candle x ' + cfg.quickbear_ltf_min + ' menit."><input type="checkbox" id="sc-quickbear-' + k + '" ' + (cfg.quickbear_on ? 'checked' : '') + ' style="width:16px;height:16px;cursor:pointer"><span style="font-size:9px;color:var(--muted)">' + cfg.quickbear_ltf_min + 'm</span></label></td>'
                         : '<td style="text-align:center;padding:5px 8px"><span style="color:var(--muted);font-size:10px;font-style:italic" title="QuickBear belum didefinisikan untuk timeframe strategi ini">N/A</span></td>')
                     + (cfg.quickbear_ltf_min
                         ? '<td style="text-align:center;padding:5px 8px;white-space:nowrap"><input type="number" id="sc-quickbear-x-' + k + '" value="' + (cfg.quickbear_x_pct || 1) + '" min="0.5" max="20" step="0.5" style="width:56px;background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:4px;padding:3px 6px;font-size:11px" title="QuickBear baru boleh menutup bila harga >= avg + X%. Default 1, step 0,5, minimal 0,5."><span style="font-size:10px;color:var(--muted);margin-left:2px">%</span></td>'
@@ -34413,7 +34430,7 @@ def run_web_dashboard():
                 cfg = load_strategy_config()
                 terminated = get_terminated_strategies()
                 # 03/12/2026 QuickBear: read-only field telling the dashboard the LTF size (None = not defined for that strategy's timeframe)
-                return jsonify({k: {**v, "quickbear_ltf_min": quickbear_ltf_minutes(k), "quickbear_x_pct": quickbear_x_pct_for(k),
+                return jsonify({k: {**v, "quickbear_ltf_min": quickbear_ltf_minutes(k), "quickbear_x_pct": quickbear_x_pct_for(k), "quickbear_on": quickbear_effective(k), "quickbear_note": QB_DEFAULT_OFF_NOTE.get(k, ""),
                                     "paper": k in LIVE_TO_PAPER + PAPER_ONLY_OLD} for k, v in cfg.items() if k not in terminated})
             save_strategy_config(request.get_json(force=True, silent=True) or {})
             sync_max_deals_globals()  # biar perubahan max_deals langsung kepakai tanpa restart
