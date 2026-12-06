@@ -29670,7 +29670,7 @@ TG_MIN_BARS = 121
 TG_CALM_RSI_MIN = 78.0
 TG_CALM_RVOL_MAX = 2.2
 TG_CALM_UW_MIN = 21.0
-TG_SURGE_B7_MIN = 10.0
+TG_SURGE_B7_MIN = 5.0   # 06/12/2026 (Mas Budi: "ini saja +5%") 10 -> 5. Backtest 2022-2026 (1h): >=10% 347 sinyal +1,99%/deal; >=7% 673 +1,19%; >=5% 916 sinyal (80 minggu) +0,92%, TRAIN +1,11 / TEST +0,68; 2 tahun negatif
 TG_SURGE_ATR_MAX = 3.2
 TG_BEAR_EXT20_MIN = 15.0
 TG_BEAR_RVOL_MAX = 1.66
