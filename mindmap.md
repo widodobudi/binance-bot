@@ -290,6 +290,7 @@
 ### hammer-reset + catat-badan-hijau (06/12, Mas Budi: "hapus destroy, mulai dari 0W/0L target 15")
 - Semua baris TERTUTUP Hammer-Kapitulasi-4h dihapus permanen dari CSV + latihan direset 0/15 (migrasi sekali jalan); deal yg masih terbuka tidak disentuh
 - Pencatatan saja: badan hijau candle sinyal Hammer dicatat di log [T_HC-GREEN] dan di deal (hc_green); tidak mengubah beli/jual. Uji 06/12: ambang usulan 1,2% (lihat riwayat uji), baru dipakai saat Hammer kembali live bila latihan 15 deal sejalan
+- Tooltip pada counter (CONTROL dan MONITOR) menampilkan waktu reset (dari penanda migrasi)
 - Status: deploy 06/12. Rollback kode: tag PRE-hammer-purge
 ### closed-reason-showall-top (cd82283, 02/12, Mas Budi: "2") -- tampilan saja, tidak menyentuh trading
 - Dropdown alasan close di Closed Trades: pilihan "SEMUA + tersembunyi" (hard stop, [hold:, manual reconcile, strategi dijeda) dipindah dari paling bawah ke urutan ke-2 tepat di bawah "Semua alasan close" dan diberi nama jelas; nilai internal __show_all__ dan logikanya tidak berubah. "Semua alasan close" tetap TIDAK menampilkan baris tersembunyi

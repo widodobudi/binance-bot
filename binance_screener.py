@@ -4002,6 +4002,24 @@ def _row_indicators(df_row, vol_ma=None) -> dict:
         'atr_pct':        _f(df_row.get('atr_pct'), '.2f'),
     }
 
+PAPER_RESET_MIGRATION_KEY = {"hammer_cap_4h": "purge_hammer_cap_4h_20261206"}
+
+def paper_reset_text(key: str):
+    """Teks 'direset pada ...' utk strategi latihan yang datanya pernah dihapus/direset (dibaca dari penanda migrasi)."""
+    mk = PAPER_RESET_MIGRATION_KEY.get(key)
+    if not mk:
+        return ""
+    try:
+        with open(CONFIG_MIGRATIONS_FILE) as f:
+            ts = (json.load(f).get(mk) or {}).get("applied_wib", "")
+        if ts:
+            d = datetime.strptime(ts, '%Y-%m-%d %H:%M:%S')
+            return f"Dihitung dari awal (0W/0L) sejak reset {d.strftime('%d/%m/%Y %H:%M')} WIB. Data deal sebelumnya sudah dihapus permanen."
+    except Exception:
+        pass
+    return ""
+
+
 def _perf_row(key: str, label: str, p: dict, r: dict, phases: list) -> dict:
     """One row of /api/strategy_performance: p = counts/totals, r = closing-speed fields."""
     return {"key": key, "label": label, "n": p["n"], "win": p["win"], "loss": p["loss"],
@@ -21717,7 +21735,7 @@ function renderPerfChart(data) {
         var title = cut >= 0 ? nm.slice(0, cut) : nm;
         var note = cut >= 0 ? nm.slice(cut + 2, -1) : '';
         var noteHtml = note ? '<div style="font-size:9px;color:var(--muted);font-weight:400">' + note + '</div>' : '';
-        if (r.paper) noteHtml += '<div style="font-size:10px;color:#4c8fe0;font-weight:600">counter #' + r.n + '/' + r.target + (r.n >= r.target ? ' &#10003; siap ditinjau' : '') + '</div>';
+        if (r.paper) noteHtml += '<div title="' + (r.reset_note || '') + '" style="font-size:10px;color:#4c8fe0;font-weight:600' + (r.reset_note ? ';cursor:help;text-decoration:underline dotted' : '') + '">counter #' + r.n + '/' + r.target + (r.n >= r.target ? ' &#10003; siap ditinjau' : '') + '</div>';
         var paperHtml = isPaper ? ' <span style="font-size:8px;color:#4c8fe0;background:rgba(76,143,224,0.14);border:1px solid #4c8fe0;border-radius:3px;padding:0 3px">LATIHAN</span>' : '';
         var nameHtml = r.parent
           ? '<div style="padding-left:20px;font-size:10px;color:var(--muted)">&#8627; ' + note + '</div>'
@@ -23025,7 +23043,7 @@ function scIndicators(tbody) {
             if (!v || tr.querySelector('.sc-ind')) return;
             var el = document.createElement('div');
             el.className = 'sc-ind';
-            el.title = 'Klik untuk rincian di MONITOR';
+            el.title = (v.reset_note ? v.reset_note + ' ' : '') + 'Klik untuk rincian di MONITOR';
             el.style.cssText = 'font-size:9px;font-weight:400;color:var(--muted);margin-top:3px;cursor:pointer;text-decoration:underline dotted';
             var money = v.paper ? ((v.total_pct >= 0 ? '+' : '') + v.total_pct + '%') : ((v.total_usd >= 0 ? '+$' : '-$') + Math.abs(v.total_usd || 0).toFixed(2));
             var counter = v.paper ? ('counter #' + v.n + '/' + v.target + (v.n >= v.target ? ' ✓' : '') + ' · ') : '';
@@ -37038,7 +37056,7 @@ def run_web_dashboard():
                 speed = _hb_speed_stats_from_wins(_hb_closed_wins(closed_)) or {}
                 pr = _perf_row(key, PAPER_TEST_LABELS[key], {"n": len(pcts), "win": wins, "loss": len(pcts) - wins,
                                "total_pct": sum(pcts), "total_usd": sum(pcts) * 6 / 100, "usd_list": pcts}, speed, [])
-                pr["open"] = n_open; pr["paper"] = True; pr["target"] = PAPER_TEST_TARGET   # 05/12/2026 counter latihan
+                pr["open"] = n_open; pr["paper"] = True; pr["target"] = PAPER_TEST_TARGET; pr["reset_note"] = paper_reset_text(key)   # 05/12/2026 counter latihan
                 for row in rows:
                     if row["key"] == key:
                         row["key"] = f"{key}_asli"; row["parent"] = key
