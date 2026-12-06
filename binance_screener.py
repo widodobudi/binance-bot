@@ -24451,13 +24451,26 @@ function renderCtSummary(rows) {
         g.pnlPct += pct;
         g.pnlUsd += usd;
     });
-    el.innerHTML = Object.keys(groups).sort().map(function(key) {
+    // 06/12/2026 (Mas Budi: "urutkan sesuai rating terbaik ada di urutan pertama"): kartu ringkasan diurutkan menurut Rating
+    // (sama dengan panel Performance, /api/strategy_performance); yang belum punya rating di urutan terakhir (lalu A-Z).
+    if (!window._ctRatings && !window._ctRatingsLoading) {
+        window._ctRatingsLoading = true;
+        fetch('/api/strategy_performance').then(function(r) { return r.json(); }).then(function(d) {
+            var m = {};
+            ((d && d.strategies) || []).forEach(function(x) { if (!x.parent && x.key && x.rating !== null && x.rating !== undefined) m[x.key] = x.rating; });
+            window._ctRatings = m; window._ctRatingsLoading = false;
+            renderCtSummary(rows);
+        }).catch(function() { window._ctRatings = {}; window._ctRatingsLoading = false; });
+    }
+    var _rt = window._ctRatings || {};
+    var _rk = function(k) { return (_rt[k] === undefined || _rt[k] === null) ? -1 : _rt[k]; };
+    el.innerHTML = Object.keys(groups).sort(function(x, y) { return (_rk(y) - _rk(x)) || x.localeCompare(y); }).map(function(key) {
         var g = groups[key];
         var loss = g.n - g.wins;
         var wr = (g.wins / g.n * 100).toFixed(0);
         var clr = g.pnlUsd >= 0 ? 'var(--green)' : 'var(--red)';
         var label = strat_map[key] || key;
-        return '<span style="background:var(--bg);border:1px solid var(--border);border-radius:4px;padding:3px 8px">' +
+        return '<span title="' + (_rt[key] !== undefined ? 'Rating ' + _rt[key] : 'Belum ada rating') + '" style="background:var(--bg);border:1px solid var(--border);border-radius:4px;padding:3px 8px">' +
             '<b>' + label + '</b>: ' + g.n + ' trade, WR ' + wr + '% (' + g.wins + 'W/' + loss + 'L), ' +
             '<span style="color:' + clr + '">' + (g.pnlUsd>=0?'+':'') + g.pnlUsd.toFixed(2) + ' USD (' + (g.pnlPct>=0?'+':'') + g.pnlPct.toFixed(1) + '%)</span></span>';
     }).join('');

@@ -326,6 +326,8 @@
 - Hitungan Wyckoff-Spring-4h dimulai dari 0 sejak 2026-12-06 16:37:00 WIB (X QuickBear diubah 1->3, hitungan lama #2/15 tidak dihitung). KeltnerBreak-1D QuickBear ON dengan X=5% + tooltip alasan (uji 1.694 deal: untung-lalu-rugi 41%->34%, rata-rata -0,52 poin); migrasi quickbear_x_per_strategy_20261206d. Rollback: tag PRE-wk-reset-kb1d-qb
 ### destroy-xp-six (06/12, Mas Budi: "kalau yang XP masih listed di sini, agar musnahkan") -- HAPUS PERMANEN
 - Closed Trades masih menampilkan strategi XP (mode tersembunyi): Akumulasi Entry A/B, CrossEMA-4h, Hunting-4h, Reversal-8h, Top Gainers-4h. Migrasi sekali jalan destroy_xp_six_20261206 menghapus baris trades CSV + deal_log + data latihan/penanda email mereka. 'brkX2' (histori lama KeltnerBreak-12h) TIDAK disentuh. qscalp_3m tidak termasuk (bukan strategi XP). Rollback kode: tag PRE-destroy-xp-six (data tidak kembali)
+### ct-sort-rating (06/12, Mas Budi: "urutkan sesuai rating terbaik ada di urutan pertama") -- tampilan saja
+- Kartu ringkasan Closed Trades diurutkan menurut Rating (dari /api/strategy_performance); tanpa rating di urutan terakhir; rating muncul di tooltip tiap kartu. Rollback: tag PRE-ct-sort-rating
 ### closed-reason-showall-top (cd82283, 02/12, Mas Budi: "2") -- tampilan saja, tidak menyentuh trading
 - Dropdown alasan close di Closed Trades: pilihan "SEMUA + tersembunyi" (hard stop, [hold:, manual reconcile, strategi dijeda) dipindah dari paling bawah ke urutan ke-2 tepat di bawah "Semua alasan close" dan diberi nama jelas; nilai internal __show_all__ dan logikanya tidak berubah. "Semua alasan close" tetap TIDAK menampilkan baris tersembunyi
 - Belum dikerjakan (opsi 1 yg tidak dipilih): multi-pilih alasan dan kategori terpisah utk Manual close / Keputusan AI
