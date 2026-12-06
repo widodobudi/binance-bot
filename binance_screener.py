@@ -12339,13 +12339,25 @@ def is_quickbear_enabled(strat) -> bool:
         return False
 
 
+# 06/12/2026 (Mas Budi: "MAU" + "kasih tool tip masing-masing"): default X% per strategy from the 1-minute back-tests (scratchpad newstrat/
+# qb_perset.py, qb_wy.py, qb_pp2.py, qb_brk.py); a value saved by hand in Control wins over this default. Others keep QB_X_PCT.
+QB_X_DEFAULT_BY_STRAT = {'hammer_cap_4h': 2.0, 'wyckoff_spring_4h': 3.0, 'panic_bounce_4h': 3.0, 'brkX2_4h': 1.0}
+QB_X_NOTE = {
+    'hammer_cap_4h': 'X=2% dipilih dari uji 394 deal Hammer (candle 1 menit): deal yang sempat untung lalu rugi turun dari 23% menjadi 13%, rata-rata per deal +2,41% menjadi +1,77%. X=1% memberi +1,41%, X=3% +1,92%.',
+    'wyckoff_spring_4h': 'X=3% dipilih dari uji 325 deal Wyckoff (candle 1 menit): untung lalu rugi turun dari 30% menjadi 17%, rata-rata per deal +1,12% menjadi +0,77%. X=1% hanya menyisakan +0,16%.',
+    'panic_bounce_4h': 'X=3% dipilih dari uji 553 deal PantulanPanik (candle 1 menit): untung lalu rugi turun dari 32% menjadi 17%, rata-rata per deal justru naik +1,80% menjadi +1,95%. X=5% memberi +2,48%.',
+    'brkX2_4h': 'X=1% (default): uji 2.051 sinyal Keltner 4h menunjukkan QuickBear hampir tidak pernah menyala di brkX2-4h (3% deal), karena hard stop K0,30 dan impas +1% menutup deal lebih dulu. Berapa pun X, hasilnya nyaris sama.',
+}
+QB_X_NOTE_DEFAULT = 'Default 1%. Belum ada uji khusus untuk strategi ini; angka 1% dari uji gabungan 1.364 deal 4h (untung lalu rugi 23% menjadi 9%, rata-rata per deal +1,82% menjadi +0,97%).'
+
+
 def quickbear_x_pct_for(strat) -> float:
     """Per-strategy X% (Strategy Control column "QuickBear X%"): default QB_X_PCT, steps of 0.5, clamped to 0.5..20.
     The floor 0.5 keeps the profit gate above the round-trip fee + safety margin used by the final live-price check."""
     try:
-        v = float(load_strategy_config().get(strat, {}).get("quickbear_x_pct", QB_X_PCT))
+        v = float(load_strategy_config().get(strat, {}).get("quickbear_x_pct", QB_X_DEFAULT_BY_STRAT.get(strat, QB_X_PCT)))
     except Exception:
-        v = QB_X_PCT
+        v = QB_X_DEFAULT_BY_STRAT.get(strat, QB_X_PCT)
     v = round(v * 2) / 2.0
     return min(20.0, max(0.5, v))
 
@@ -23122,7 +23134,7 @@ function loadStrategyConfig() {
                         ? '<td style="text-align:center;padding:5px 8px;white-space:nowrap"><label style="display:flex;align-items:center;gap:4px;justify-content:center;cursor:pointer" title="' + (cfg.quickbear_note ? cfg.quickbear_note + ' ' : '') + '4 candle x ' + cfg.quickbear_ltf_min + ' menit."><input type="checkbox" id="sc-quickbear-' + k + '" ' + (cfg.quickbear_on ? 'checked' : '') + ' style="width:16px;height:16px;cursor:pointer"><span style="font-size:9px;color:var(--muted)">' + cfg.quickbear_ltf_min + 'm</span></label></td>'
                         : '<td style="text-align:center;padding:5px 8px"><span style="color:var(--muted);font-size:10px;font-style:italic" title="QuickBear belum didefinisikan untuk timeframe strategi ini">N/A</span></td>')
                     + (cfg.quickbear_ltf_min
-                        ? '<td style="text-align:center;padding:5px 8px;white-space:nowrap"><input type="number" id="sc-quickbear-x-' + k + '" value="' + (cfg.quickbear_x_pct || 1) + '" min="0.5" max="20" step="0.5" style="width:56px;background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:4px;padding:3px 6px;font-size:11px" title="QuickBear baru boleh menutup bila harga >= avg + X%. Default 1, step 0,5, minimal 0,5."><span style="font-size:10px;color:var(--muted);margin-left:2px">%</span></td>'
+                        ? '<td style="text-align:center;padding:5px 8px;white-space:nowrap"><input type="number" id="sc-quickbear-x-' + k + '" value="' + (cfg.quickbear_x_pct || 1) + '" min="0.5" max="20" step="0.5" style="width:56px;background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:4px;padding:3px 6px;font-size:11px" title="QuickBear baru boleh menutup bila harga >= avg + X%. Step 0,5, minimal 0,5. ' + String(cfg.quickbear_x_note || '').replace(/"/g, '&quot;') + '"><span style="font-size:10px;color:var(--muted);margin-left:2px">%</span></td>'
                         : '<td style="text-align:center;padding:5px 8px"><span style="color:var(--muted);font-size:10px;font-style:italic">N/A</span></td>')
                     + '<td style="text-align:center;padding:5px 8px">' + saveButton + '</td>'
                     + '</tr>';
@@ -26567,6 +26579,30 @@ def quickbear_default_on_once():
         log(f"[MIGRASI] QuickBear default ON: {n} setelan 'mati' dibersihkan")
     except Exception as e:
         log(f"WARN quickbear_default_on_once: {e}")
+
+def quickbear_x_per_strategy_once():
+    """06/12/2026 (Mas Budi: "MAU"): sekali jalan, set X% empat strategi ke angka hasil backtest (menimpa angka tersimpan, termasuk
+    angka 2 sementara dari versi yang dibatalkan). Setelah ini angka yang Mas ubah sendiri di Control dihormati."""
+    key = "quickbear_x_per_strategy_20261206"
+    try:
+        done = {}
+        if os.path.exists(CONFIG_MIGRATIONS_FILE):
+            with open(CONFIG_MIGRATIONS_FILE) as f:
+                done = json.load(f)
+        if key in done:
+            return
+        cfg = load_strategy_config()
+        n = 0
+        for k, x in QB_X_DEFAULT_BY_STRAT.items():
+            if isinstance(cfg.get(k), dict):
+                cfg[k]["quickbear_x_pct"] = x; n += 1
+        save_strategy_config(cfg)
+        done[key] = {"ts": now_wib().strftime('%Y-%m-%d %H:%M:%S'), "n_set": n}
+        with open(CONFIG_MIGRATIONS_FILE, "w") as f:
+            json.dump(done, f, indent=2)
+        log(f"[MIGRASI] QuickBear X% per strategi dipasang: {n} strategi ({QB_X_DEFAULT_BY_STRAT})")
+    except Exception as e:
+        log(f"WARN quickbear_x_per_strategy_once: {e}")
 
 def purge_akuma_all3_once():
     """05/12/2026 (Mas Budi: "delete semua data dari strategi ini dan hilangkan dari pacific grace" + "ya, hapus permanen"):
@@ -34643,7 +34679,7 @@ def run_web_dashboard():
                 cfg = load_strategy_config()
                 terminated = get_terminated_strategies()
                 # 03/12/2026 QuickBear: read-only field telling the dashboard the LTF size (None = not defined for that strategy's timeframe)
-                return jsonify({k: {**v, "quickbear_ltf_min": quickbear_ltf_minutes(k), "quickbear_x_pct": quickbear_x_pct_for(k), "quickbear_on": quickbear_effective(k), "quickbear_note": QB_DEFAULT_OFF_NOTE.get(k, ""),
+                return jsonify({k: {**v, "quickbear_ltf_min": quickbear_ltf_minutes(k), "quickbear_x_pct": quickbear_x_pct_for(k), "quickbear_on": quickbear_effective(k), "quickbear_note": QB_DEFAULT_OFF_NOTE.get(k, ""), "quickbear_x_note": QB_X_NOTE.get(k, QB_X_NOTE_DEFAULT),
                                     "paper": k in LIVE_TO_PAPER + PAPER_ONLY_OLD} for k, v in cfg.items() if k not in terminated})
             save_strategy_config(request.get_json(force=True, silent=True) or {})
             sync_max_deals_globals()  # biar perubahan max_deals langsung kepakai tanpa restart
@@ -40582,6 +40618,7 @@ if __name__ == '__main__':
     threading.Thread(target=backfill_mombreak_rsi_once, daemon=True).start()   # 21/09/2026: isi RSI@Open MomentumBreak lama
     threading.Thread(target=recompute_shadow_levels_once, daemon=True).start()   # 21/09/2026: hitung ulang paper test ber-level tetap
     quickbear_default_on_once()
+    quickbear_x_per_strategy_once()
     purge_akuma_all3_once()   # 05/12/2026: hapus permanen data akuma_all3
     threading.Thread(target=reset_shadow_keltnerbreak_closed_once, daemon=True).start()   # 03/10/2026: arsip 3 closed lama shadow keltnerbreak_12h, reset ke 0/20
     mcap_refresh_async(force=True)   # 20/09/2026: siapkan cache peringkat CoinGecko sebelum OPEN pertama
