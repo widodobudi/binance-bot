@@ -2363,6 +2363,44 @@ def apply_one_time_config_migrations():
             done[d6_key] = {"applied_wib": now_wib().strftime('%Y-%m-%d %H:%M:%S'), "detail": gone}
             changed = True
             log(f"[MIGRASI] Data strategi XP (6) dihapus permanen: {gone} ({d6_key})")
+        # 06/12/2026 (Mas Budi: "qscalp sudah tidak ada di Control tapi masih tampil di menu lain, musnahkan, deals juga"): hapus SEMUA data
+        # qscalp_3m (82 baris trades CSV + deal_log + sisa data latihan/setelan). Kodenya sudah dicabut lebih dulu. Sekali jalan.
+        dq_key = "destroy_qscalp_20261206"
+        if dq_key not in done:
+            dq = ('qscalp_3m', 'qscalp', 'qscalp_3min')
+            gone = {}
+            for path in (TRADES_CSV, DEAL_LOG_CSV):
+                try:
+                    if os.path.exists(path):
+                        lock = trades_csv_lock if path == TRADES_CSV else DEAL_LOG_LOCK
+                        with lock:
+                            with open(path, 'r', newline='', encoding='utf-8') as f:
+                                rd = csv.DictReader(f); fields = rd.fieldnames; rows = list(rd)
+                            keep = [r for r in rows if (r.get('strategy') or '') not in dq]
+                            if len(keep) != len(rows) and fields:
+                                with open(path, 'w', newline='', encoding='utf-8') as f:
+                                    w = csv.DictWriter(f, fieldnames=fields); w.writeheader(); w.writerows(keep)
+                            gone[os.path.basename(path)] = len(rows) - len(keep)
+                except Exception as e:
+                    log(f"WARN [MIGRASI] {dq_key} {path}: {e}")
+            for path in (os.path.join(DATA_DIR, "paper_test.json"), SHADOW_FWDTEST_FILE, STRATEGY_CONFIG_FILE, PAPER_REVIEW_EMAIL_FILE):
+                try:
+                    if os.path.exists(path):
+                        with open(path, encoding='utf-8') as f:
+                            js = json.load(f)
+                        ch = False
+                        for k in list(js.keys()):
+                            if k in dq or k.split(':')[0] in dq:
+                                js.pop(k); ch = True
+                        if ch:
+                            with open(path, 'w', encoding='utf-8') as f:
+                                json.dump(js, f, indent=2, default=str)
+                            gone[os.path.basename(path)] = 'dibersihkan'
+                except Exception as e:
+                    log(f"WARN [MIGRASI] {dq_key} {path}: {e}")
+            done[dq_key] = {"applied_wib": now_wib().strftime('%Y-%m-%d %H:%M:%S'), "detail": gone}
+            changed = True
+            log(f"[MIGRASI] qscalp_3m dihapus permanen: {gone} ({dq_key})")
         if changed:
             with open(CONFIG_MIGRATIONS_FILE, "w") as f:
                 json.dump(done, f, indent=2)

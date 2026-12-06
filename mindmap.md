@@ -329,6 +329,8 @@
 ### ct-sort-rating (06/12, Mas Budi: "urutkan sesuai rating terbaik ada di urutan pertama") -- tampilan saja
 - Pemetaan rating diperbaiki setelah dicek di halaman asli: kartu pakai rating baris "_asli" (riwayat uang asli) dan baris "_all" untuk KeltnerBreak-12h; qscalp_3m tidak ada di panel Performance (tanpa rating, urutan akhir). Tag PRE-ct-rating-map
 - Kartu ringkasan Closed Trades diurutkan menurut Rating (dari /api/strategy_performance); tanpa rating di urutan terakhir; rating muncul di tooltip tiap kartu. Rollback: tag PRE-ct-sort-rating
+### destroy-qscalp (06/12, Mas Budi: "qscalp ... musnahkan, deals juga") -- HAPUS PERMANEN
+- qscalp_3m sudah tidak ada di Control (kode dicabut lebih dulu) tapi 82 baris deal-nya masih tampil di Closed Trades/History/Performance. Migrasi sekali jalan destroy_qscalp_20261206 menghapus baris trades CSV + deal_log + sisa setelan/data latihan. Rollback kode: tag PRE-destroy-qscalp (data tidak kembali)
 ### closed-reason-showall-top (cd82283, 02/12, Mas Budi: "2") -- tampilan saja, tidak menyentuh trading
 - Dropdown alasan close di Closed Trades: pilihan "SEMUA + tersembunyi" (hard stop, [hold:, manual reconcile, strategi dijeda) dipindah dari paling bawah ke urutan ke-2 tepat di bawah "Semua alasan close" dan diberi nama jelas; nilai internal __show_all__ dan logikanya tidak berubah. "Semua alasan close" tetap TIDAK menampilkan baris tersembunyi
 - Belum dikerjakan (opsi 1 yg tidak dipilih): multi-pilih alasan dan kategori terpisah utk Manual close / Keputusan AI
