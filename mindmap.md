@@ -310,7 +310,7 @@
 - Semua baris info XP lain juga dihapus dari CONTROL (Mas Budi: "YA", tag PRE-hide-all-xp). Hanya baris LATIHAN info (Conf3, Dip-Buy Bluechip, uji exit hard-stop) yang tersisa
 - Baris info XP keempat strategi ini juga dihapus dari CONTROL (tag PRE-hide-four-xp)
 ### pt-selalu-buka (06/12, Mas Budi: "strategi PT pastikan tetap open deal supaya counter naik")
-- Strategi PT (PantulanPanik, Wyckoff, Hammer, brkX2-4h): batas rugi harian tidak lagi menghentikan pemindai latihan; brkX2-4h latihan tanpa AI individual/batch (murni aturan); slot latihan minimal 3 posisi bersamaan; cooldown 8 jam per koin dan satu posisi per koin tetap
+- Strategi PT (PantulanPanik, Wyckoff, Hammer, brkX2-4h): batas rugi harian tidak lagi menghentikan pemindai latihan; brkX2-4h latihan tanpa AI individual/batch (murni aturan); slot latihan 5 posisi bersamaan per strategi (diubah dari 'minimal 3' atas permintaan Mas Budi, tag PRE-paper-slot5); cooldown 8 jam per koin dan satu posisi per koin tetap
 - Status: deploy 06/12. Rollback: tag PRE-pt-always-open
 ### closed-reason-showall-top (cd82283, 02/12, Mas Budi: "2") -- tampilan saja, tidak menyentuh trading
 - Dropdown alasan close di Closed Trades: pilihan "SEMUA + tersembunyi" (hard stop, [hold:, manual reconcile, strategi dijeda) dipindah dari paling bawah ke urutan ke-2 tepat di bawah "Semua alasan close" dan diberi nama jelas; nilai internal __show_all__ dan logikanya tidak berubah. "Semua alasan close" tetap TIDAK menampilkan baris tersembunyi

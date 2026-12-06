@@ -19997,7 +19997,7 @@ PAPER_ONLY_OLD = ('mombreak_1h', 'bbsnap_4h', 'decouple_4h')
 
 def live_to_paper_open(strategy: str, symbol: str, atr_pct) -> None:
     """Called instead of a real buy for LIVE_TO_PAPER strategies: same slot limit as live (max_deals), one position per coin."""
-    max_deals = max(int(load_strategy_config().get(strategy, {}).get('max_deals', 3) or 3), 3)   # 06/12/2026: latihan minimal 3 posisi bersamaan supaya counter tidak tersendat slot
+    max_deals = 5   # 06/12/2026 (Mas Budi: "batas 5"): latihan maksimal 5 posisi bersamaan per strategi, supaya satu kejadian pasar tidak menggelembungkan counter
     with _paper_test_lock:
         open_list = _paper_test_state[strategy]['open']
         if len(open_list) >= max_deals or any(p['sym'] == symbol for p in open_list):
