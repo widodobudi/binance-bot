@@ -23133,13 +23133,6 @@ var SC_EXTRA = [
     {kind: 'paper', name: 'Conf3 StochRSI+BB', shadow: 'conf3_stochrsibb', note: 'Uji latihan, bukan strategi live'},
     {kind: 'paper', name: 'Dip-Buy Bluechip', shadow: 'dipbuy_bluechip', note: 'Uji latihan, bukan strategi live'},
     {kind: 'paper', name: 'Uji exit konfirmasi hard-stop', note: 'Latihan cara jual, mengikuti deal asli KeltnerBreak-12h dan TrenKonfirmasi'},
-    {kind: 'perm', name: 'Reversal-8h', note: 'Dimatikan 03/10: tidak lolos uji ulang'},
-    {kind: 'perm', name: 'CrossEMA-4h', note: 'Dimatikan 03/10: tidak lolos uji ulang'},
-    {kind: 'perm', name: 'Akumulasi-4h Entry A', note: 'Dimatikan 03/10: lebih buruk dari acak'},
-    {kind: 'perm', name: 'Akumulasi-4h Entry B', note: 'Dimatikan 03/10: hasil tidak konsisten'},
-    {kind: 'perm', name: 'Hunting-4h', note: 'Dimatikan 03/10: tidak pernah lolos uji'},
-    {kind: 'perm', name: 'RVOLBreak-1h', note: 'Dimatikan 12/10: diganti versi lain'},
-    {kind: 'perm', name: 'QScalp-3m', note: 'Dijeda sejak 29/09'}
 ];
 function scIndicators(tbody) {
     // 05/12/2026 'menu-dedup': CONTROL = mengatur, cukup satu baris ringkas; angka lengkapnya di MONITOR
