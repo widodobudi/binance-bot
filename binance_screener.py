@@ -4154,7 +4154,8 @@ def _row_indicators(df_row, vol_ma=None) -> dict:
 # (data lama tidak dihapus). Tanggal = hari perubahan (00:00 WIB) dari riwayat commit/REMARK.
 PAPER_COUNT_SINCE_WIB = {"mombreak_1h": "2026-10-26 00:00:00", "decouple_4h": "2026-10-31 00:00:00",
                          "bbsnap_4h": "2026-10-25 00:00:00", "rvoltrend_1d": "2026-11-07 00:00:00",
-                         "hammer_cap_4h": "2026-12-06 16:45:00", "panic_bounce_4h": "2026-12-06 16:45:00"}   # 06/12/2026 exit diubah (arm 5x + QuickBear): hitungan latihan mulai dari 0
+                         "hammer_cap_4h": "2026-12-06 16:45:00", "panic_bounce_4h": "2026-12-06 16:45:00",
+                         "wyckoff_spring_4h": "2026-12-06 16:37:00"}   # 06/12/2026 exit diubah (arm 5x + QuickBear): hitungan latihan mulai dari 0
 
 def paper_effective_closed(key: str, closed: list) -> list:
     since = PAPER_COUNT_SINCE_WIB.get(key)
@@ -4167,8 +4168,8 @@ PAPER_RESET_MIGRATION_KEY = {"hammer_cap_4h": "purge_hammer_cap_4h_20261206"}
 
 def paper_reset_text(key: str):
     """Teks 'direset pada ...' utk strategi latihan yang datanya pernah dihapus/direset (dibaca dari penanda migrasi)."""
-    if key in ("hammer_cap_4h", "panic_bounce_4h") and key in PAPER_COUNT_SINCE_WIB:
-        return "Dihitung dari awal (0W/0L) sejak " + PAPER_COUNT_SINCE_WIB[key][8:10] + "/" + PAPER_COUNT_SINCE_WIB[key][5:7] + "/2026 " + PAPER_COUNT_SINCE_WIB[key][11:16] + " WIB (aturan keluar diubah: arm dan QuickBear). Data sebelumnya tidak dihitung."
+    if key in ("hammer_cap_4h", "panic_bounce_4h", "wyckoff_spring_4h") and key in PAPER_COUNT_SINCE_WIB:
+        return "Dihitung dari awal (0W/0L) sejak " + PAPER_COUNT_SINCE_WIB[key][8:10] + "/" + PAPER_COUNT_SINCE_WIB[key][5:7] + "/2026 " + PAPER_COUNT_SINCE_WIB[key][11:16] + " WIB (aturan keluar/QuickBear diubah). Data sebelumnya tidak dihitung."
     mk = PAPER_RESET_MIGRATION_KEY.get(key)
     if not mk:
         return ""
@@ -12321,7 +12322,6 @@ def quickbear_ltf_minutes(strat):
 # 06/12/2026 (Mas Budi: "boleh matikan, tapi kasih tooltip"): default OFF untuk dua strategi yang uji lamanya lebih buruk dengan QuickBear
 QB_DEFAULT_OFF_NOTE = {
     'brkX2_12h_closed': 'Pada uji lama, KeltnerBreak-12h justru lebih buruk dengan QuickBear (rata-rata per deal +2,26% menjadi -0,70%).',
-    'kb1d': 'Pada uji lama, KeltnerBreak-1D turun dari +1,36% ke +0,32% dengan QuickBear.',
 }
 
 
@@ -12344,13 +12344,14 @@ def is_quickbear_enabled(strat) -> bool:
 
 # 06/12/2026 (Mas Budi: "MAU" + "kasih tool tip masing-masing"): default X% per strategy from the 1-minute back-tests (scratchpad newstrat/
 # qb_perset.py, qb_wy.py, qb_pp2.py, qb_brk.py); a value saved by hand in Control wins over this default. Others keep QB_X_PCT.
-QB_X_DEFAULT_BY_STRAT = {'hammer_cap_4h': 4.0, 'wyckoff_spring_4h': 3.0, 'panic_bounce_4h': 5.0, 'brkX2_4h': 1.0, 'tg_calm_4h': 3.0, 'tg_surge_4h': 3.0}
+QB_X_DEFAULT_BY_STRAT = {'kb1d': 5.0, 'hammer_cap_4h': 4.0, 'wyckoff_spring_4h': 3.0, 'panic_bounce_4h': 5.0, 'brkX2_4h': 1.0, 'tg_calm_4h': 3.0, 'tg_surge_4h': 3.0}
 QB_X_NOTE = {
     'hammer_cap_4h': 'Arm 5x dan X=4% dipilih dari uji 394 deal Hammer (candle 1 menit): QuickBear menutup 55% deal, rata-rata per deal +2,70% (setelan lama arm 2x + X=2%: 38% deal, +1,77%); deal yang sempat untung lalu rugi naik dari 7% ke 11%.',
     'wyckoff_spring_4h': 'X=3% dipilih dari uji 325 deal Wyckoff (candle 1 menit): untung lalu rugi turun dari 30% menjadi 17%, rata-rata per deal +1,12% menjadi +0,77%. X=1% hanya menyisakan +0,16%.',
     'panic_bounce_4h': 'Arm 5x dan X=5% dipilih dari uji 553 deal PantulanPanik (candle 1 menit): QuickBear menutup 50% deal, rata-rata per deal +2,42% (setelan lama arm 4x + X=3%: 56%, +1,95%); untung lalu rugi 22%.',
     'tg_calm_4h': 'Arm 5x dan X=3% dipilih dari uji 439 deal TG-Calm (candle 1 menit): QuickBear menutup 48% deal, rata-rata per deal +1,25% (setelan lama arm 4x + X=3%: 41%, +1,26%); untung lalu rugi 21%.',
     'tg_surge_4h': 'Arm 5x dan X=3% dipilih dari uji 347 deal TG-Surge (candle 1 menit): QuickBear menutup 52% deal, rata-rata per deal +1,53% (setelan lama arm 4x + X=4%: 30%, +1,70%); untung lalu rugi 20%.',
+    'kb1d': 'QuickBear ON dengan X=5% atas permintaan Mas Budi (perlindungan lebih utama). Uji 1.694 deal KeltnerBreak-1D (candle 10 menit): deal yang sempat untung lalu rugi turun dari 41% menjadi 34%, QuickBear menutup 40% deal, harganya rata-rata per deal turun sekitar 0,52 poin. X=8% hampir tanpa biaya (-0,19 poin) tapi perlindungan kecil (41% jadi 38%); X=3% lebih kuat (27%) dengan biaya -0,83 poin.',
     'brkX2_4h': 'X=1% (default): uji 2.051 sinyal Keltner 4h menunjukkan QuickBear hampir tidak pernah menyala di brkX2-4h (3% deal), karena hard stop K0,30 dan impas +1% menutup deal lebih dulu. Berapa pun X, hasilnya nyaris sama.',
 }
 QB_X_NOTE_DEFAULT = 'Default 1%. Belum ada uji khusus untuk strategi ini; angka 1% dari uji gabungan 1.364 deal 4h (untung lalu rugi 23% menjadi 9%, rata-rata per deal +1,82% menjadi +0,97%).'
@@ -26588,7 +26589,7 @@ def quickbear_default_on_once():
 def quickbear_x_per_strategy_once():
     """06/12/2026 (Mas Budi: "MAU"): sekali jalan, set X% empat strategi ke angka hasil backtest (menimpa angka tersimpan, termasuk
     angka 2 sementara dari versi yang dibatalkan). Setelah ini angka yang Mas ubah sendiri di Control dihormati."""
-    key = "quickbear_x_per_strategy_20261206c"
+    key = "quickbear_x_per_strategy_20261206d"
     try:
         done = {}
         if os.path.exists(CONFIG_MIGRATIONS_FILE):
@@ -26601,6 +26602,8 @@ def quickbear_x_per_strategy_once():
         for k, x in QB_X_DEFAULT_BY_STRAT.items():
             if isinstance(cfg.get(k), dict):
                 cfg[k]["quickbear_x_pct"] = x; n += 1
+                if k == 'kb1d':
+                    cfg[k]["quickbear"] = True   # 06/12/2026 Mas Budi: KeltnerBreak-1D QuickBear ON
         save_strategy_config(cfg)
         done[key] = {"ts": now_wib().strftime('%Y-%m-%d %H:%M:%S'), "n_set": n}
         with open(CONFIG_MIGRATIONS_FILE, "w") as f:
