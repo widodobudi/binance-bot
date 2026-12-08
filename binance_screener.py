@@ -16630,6 +16630,19 @@ def thread2_monitor():
             if _ema_reason:
                 do_close = True; _ema20_forced_close = True
                 reason = _ema_reason
+        # 08/12/2026 reclaim-addfund (lihat RECLAIM_AF_STRATS): deal live Hammer/Wyckoff yang sempat turun >= 3% lalu kembali ke harga beli -> +1x base
+        if not do_close and strat in RECLAIM_AF_STRATS and price > 0:
+            _af_go = False
+            with active_deals_lock:
+                if sym in active_deals:
+                    _af_go = reclaim_af_step(active_deals[sym], price)
+            if _af_go:
+                try:
+                    _af_usd = float(load_strategy_config().get(strat, {}).get('base_usd', 6) or 6)
+                except Exception:
+                    _af_usd = 6.0
+                log(f"[RECLAIM-AF] {sym} ({strat}) kembali ke harga beli {price:.8g} setelah turun >= {RECLAIM_AF_DIP_PCT:g}% -> add fund ${_af_usd:g}")
+                threading.Thread(target=execute_add_fund, args=(sym, _af_usd), daemon=True).start()
         # 03/12/2026 QuickBear (lihat REMARK di quickbear_check): overlay exit, hanya untuk strategi yg kotak "Apply QuickBear"-nya dicentang
         if not do_close and not _is_akum and entry > 0 and is_quickbear_enabled(strat):
             _qb_reason = quickbear_check(sym, d, strat, entry, price)
@@ -20221,6 +20234,33 @@ _paper_test_state = {"mombreak_1h": {"open": [], "closed": []},
 # ketiganya = deal latihan, TIDAK PERNAH order asli. Aturan keluar paper lamanya tidak berubah.
 PAPER_ONLY_OLD = ('mombreak_1h', 'bbsnap_4h', 'decouple_4h')
 
+# 08/12/2026 'reclaim-addfund' (Mas Budi: "hammer dan wyckoff itu keputusan saya"): pemantau add-fund "kembali ke harga beli".
+# Untuk setiap deal Hammer-Kapitulasi-4h / Wyckoff-Spring-4h (live maupun latihan): kalau harga sempat turun >= RECLAIM_AF_DIP_PCT di bawah
+# harga beli awal lalu naik lagi ke >= harga beli awal -> tambah 1x base, sekali per deal, tanpa konfirmasi indikator (konfirmasi TF/HTF
+# terbukti memperburuk). Setelah tambah: harga rata-rata baru, puncak direset, trailing dilepas (sama seperti add-fund biasa).
+# Backtest 1 menit (scratchpad reclaim/bt.py): Hammer 394 deal, ditambah di 41%, +4,11 -> +6,59 % per deal (dari 1x base), uang tambahan
+# +6,07%/unit, TRAIN +2,37 / TEST +2,61, semua tahun positif; Wyckoff 325 deal, ditambah 26%, +1,46 -> +1,84, tambahan +1,50%/unit.
+RECLAIM_AF_STRATS = ('hammer_cap_4h', 'wyckoff_spring_4h')
+RECLAIM_AF_DIP_PCT = 3.0
+
+
+def reclaim_af_step(pos: dict, price: float) -> bool:
+    """Update the reclaim state of one deal/position dict. Returns True exactly once, when the add-fund must happen now."""
+    if pos.get('af_done') or price <= 0:
+        return False
+    eo = float(pos.get('entry_orig') or pos.get('entry_price') or 0)
+    if eo <= 0:
+        return False
+    pos['entry_orig'] = eo
+    if price <= eo * (1 - RECLAIM_AF_DIP_PCT / 100.0):
+        pos['af_below'] = True
+        return False
+    if pos.get('af_below') and price >= eo:
+        pos['af_done'] = True
+        return True
+    return False
+
+
 def live_to_paper_open(strategy: str, symbol: str, atr_pct) -> None:
     """Called instead of a real buy for LIVE_TO_PAPER strategies: same slot limit as live (max_deals), one position per coin."""
     max_deals = 5   # 06/12/2026 (Mas Budi: "batas 5"): latihan maksimal 5 posisi bersamaan per strategi, supaya satu kejadian pasar tidak menggelembungkan counter
@@ -20451,6 +20491,13 @@ def paper_test_check_exits(strategy: str):
         if price_now <= 0:
             still_open.append(pos)
             continue
+        if strategy in RECLAIM_AF_STRATS and reclaim_af_step(pos, price_now):
+            eo = pos['entry_orig']
+            pos['af_price'] = price_now
+            pos['entry_price'] = 2.0 / (1.0 / eo + 1.0 / price_now)   # 2 unit dolar sama besar -> rata-rata tertimbang qty
+            pos['peak'] = price_now; pos['armed'] = False
+            log(f"[PAPER-{label}] ADD FUND (paper, kembali ke harga beli) {sym} @ {price_now:.8g} | awal {eo:.8g} -> rata-rata {pos['entry_price']:.8g}")
+            send_telegram(f"{label} (PAPER) | ADD FUND -- bukan order asli" + chr(10) + f"{now_wib().strftime('%d/%m/%Y %H:%M')} WIB" + chr(10) + f"Pair  : {to_display_pair(sym)}" + chr(10) + f"Harga : {_fmt_price(price_now)} (sempat turun >= {RECLAIM_AF_DIP_PCT:g}% lalu kembali ke harga beli)", parse_mode=None)
         entry = pos['entry_price']
         pct = (price_now / entry - 1) * 100
         elapsed_h = (now_ms - pos['opened_ts']) / 3_600_000
@@ -20493,6 +20540,8 @@ def paper_test_check_exits(strategy: str):
         if reason is None:
             still_open.append(pos)
             continue
+        if pos.get('af_done') and pos.get('af_price'):
+            pct = pct * 2.0   # 08/12/2026 reclaim-addfund: dihitung terhadap 1x base (modal jadi 2x), supaya dolar latihan ($6/base) tetap benar
         with _paper_test_lock:
             _paper_test_state[strategy]['closed'].append({**pos, "exit_price": price_now, "pct": pct,
                 "reason": reason, "closed_at": now_wib().strftime('%Y-%m-%d %H:%M:%S'),
