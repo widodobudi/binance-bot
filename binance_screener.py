@@ -14882,9 +14882,22 @@ def thread1_scan():
         for sym, signal_price, atrp, score in candidates:
             prev_ind = get_open_indicators(sym)
             if not prev_ind:
-                # Tidak ada data indikator sebelumnya → tolak (safe default)
-                reentry_skip.append(sym)
-                log(f"[T1] {sym} candle basi, tidak ada data indikator sebelumnya → skip")
+                # 09/12/2026 (Mas Budi, preventif coin baru listing macet permanen):
+                # prev_ind kosong berarti pair ini BELUM PERNAH di-entry sama sekali --
+                # bukan skenario "re-entry" (yg butuh baseline utk menilai apakah kondisi
+                # SEKARANG lebih baik dari saat open terakhir). Dulu di-skip di sini dgn
+                # alasan "safe default", tapi itu salah sasaran utk first-time entry: kalau
+                # coin baru kalah rank AI / kehabisan slot di SATU-SATUNYA siklus candle
+                # fresh miliknya, dia macet selamanya di cabang re-entry ini (karena tidak
+                # pernah punya baseline), dan last_processed_candle_ts ter-update terus tiap
+                # candle baru TANPA PEDULI ada deal yg kebuka atau tidak -- jadi kalau kalah
+                # lagi di candle fresh berikutnya, macet lagi, bisa berbulan2 (ditemukan dari
+                # SOMIUSDT/NMRUSDT/EDENUSDT/INITUSDT macet >15 jam berturut-turut). Izinkan
+                # first-time entry lewat ke evaluasi normal (AI babak-1/2, sizing, slot) --
+                # SAMA SEPERTI kandidat fresh biasa, tidak melonggarkan AI/sizing/slot sama
+                # sekali, cuma tidak lagi diblokir otomatis hanya krn belum ada histori.
+                reentry_ok.append((sym, signal_price, atrp, score, "first-time entry, belum pernah open (bukan re-entry)"))
+                log(f"[T1] {sym} belum pernah entry sebelumnya -> diizinkan evaluasi normal (bukan re-entry)")
                 continue
             # Ambil indikator current dari df
             try:
