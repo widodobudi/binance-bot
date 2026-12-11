@@ -341,6 +341,8 @@
 - Deal Hammer-Kapitulasi-4h / Wyckoff-Spring-4h yang sempat turun >= 3% di bawah harga beli awal lalu naik lagi ke >= harga beli awal: add fund 1x base, sekali per deal, tanpa konfirmasi indikator. Latihan: rata-rata dihitung ulang, hasil % dicatat terhadap 1x base (x2). Live: execute_add_fund base_usd strategi. Backtest scratchpad reclaim/bt.py. Rollback: tag PRE-reclaim-addfund
 ### active-atr (11/12, Mas Budi: "Mau") -- tampilan saja
 - Tabel Active Deals: di kolom Strategi, bawah tanggal buka, tampil "ATR x% (Tier)" berwarna (Ekstrem merah, Volatil kuning), tier sama dengan Closed Deals. Rollback: tag PRE-active-atr
+### block-terminated-buy (11/12) -- INSIDEN UANG ASLI
+- Hunting-4h (diterminate 03/10, data dimusnahkan 06/12) membeli AAPLB ($19,96, 10/12 21:34) dan DRAMB (10/12 23:42). Sebab: blok Hunting di dalam thread1d_scan_4h tidak memeriksa HUNTING_ENABLED, dan send_open_long hanya memeriksa checkbox. Fix: send_open_long + is_strategy_enabled menolak semua strategi di get_terminated_strategies(); blok Hunting dilewati. Dua posisi terbuka tidak disentuh (tetap dikelola T2). Rollback: tag PRE-block-terminated-buy
 ### closed-reason-showall-top (cd82283, 02/12, Mas Budi: "2") -- tampilan saja, tidak menyentuh trading
 - Dropdown alasan close di Closed Trades: pilihan "SEMUA + tersembunyi" (hard stop, [hold:, manual reconcile, strategi dijeda) dipindah dari paling bawah ke urutan ke-2 tepat di bawah "Semua alasan close" dan diberi nama jelas; nilai internal __show_all__ dan logikanya tidak berubah. "Semua alasan close" tetap TIDAK menampilkan baris tersembunyi
 - Belum dikerjakan (opsi 1 yg tidak dipilih): multi-pilih alasan dan kategori terpisah utk Manual close / Keputusan AI

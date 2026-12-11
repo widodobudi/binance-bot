@@ -2631,6 +2631,8 @@ PAUSED_HIDDEN_STRATEGIES = ('bbsnap_8h', 'dipbuy_universe', 'brkX2_crossema', 'r
 def is_strategy_enabled(strategy: str) -> bool:
     if strategy in ('mombreak_1h', 'decouple_4h', 'bbsnap_4h', 'rvoltrend_1d'):   # 06/12/2026 dihentikan permanen (XP)
         return False
+    if strategy in get_terminated_strategies():   # 11/12/2026: yang diterminate selalu dianggap mati, apa pun isi config
+        return False
     cfg = load_strategy_config()
     item = cfg.get(strategy, {})
     return item.get("strategy_enabled", item.get("enabled", True))
@@ -8822,6 +8824,11 @@ def send_open_long(symbol: str, strategy: str = 'brkX2', usd_override: float | N
         return False
     if strategy in PAPER_ONLY_OLD + LIVE_TO_PAPER:   # pengaman terakhir: strategi paper tidak pernah order asli
         log(f"[OPEN] {symbol} DITOLAK -- {strategy} sedang paper test, tidak ada order asli")
+        return False
+    # 11/12/2026 'block-terminated-buy' (insiden Hunting-4h beli AAPLB & DRAMB 10/12 padahal HUNTING_ENABLED=False): gerbang TERAKHIR
+    # utk SEMUA jalur beli -- strategi yang sudah diterminate tidak pernah boleh order, apa pun jalur scan yang memanggilnya.
+    if strategy in get_terminated_strategies():
+        log(f"[OPEN] {symbol} DITOLAK -- strategi {strategy} sudah diterminate permanen")
         return False
     if not is_strategy_enabled(strategy):
         log(f"[OPEN] {symbol} skip — strategi {strategy} di-disable via Strategy Control")
@@ -18254,7 +18261,8 @@ def thread1d_scan_4h():
     held_hunt = {}   # 03/09/2026 pola 2-babak: symbol -> data kandidat yg lolos babak 1
     with _hunting_lock:
         _cfg_hunt = dict(_hunting_config)
-    for sym_info2 in (ticker or []):
+    # 11/12/2026: blok ini dulu tidak memeriksa HUNTING_ENABLED (hanya scan_hunting_signals_only yang memeriksa)
+    for sym_info2 in ((ticker or []) if HUNTING_ENABLED else []):
         sym2 = sym_info2.get("symbol", "")
         if not sym2.endswith("USDT"): continue
         try:
