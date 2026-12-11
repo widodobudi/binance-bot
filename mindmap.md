@@ -339,6 +339,8 @@
 - TG-BTCSurge-4h: ambang BTC naik 7 hari diturunkan dari >=10% ke >=5% (belum pernah ada deal; BTC 7 hari tertinggi sejak 29/11 hanya +2,5%, sekarang -24%). Backtest 2022-2026 (data 1 jam): >=5% = 916 sinyal / 80 minggu / +0,92% per deal (TRAIN +1,11, TEST +0,68), versus >=10% 347 / 41 / +1,99%. Strategi live, tidak ada hitungan latihan yang direset. Rollback: tag PRE-surge-b7-5
 ### reclaim-addfund (08/12, Mas Budi: "hammer dan wyckoff itu keputusan saya") -- UANG (sekarang hanya jalur latihan, kedua strategi PT)
 - Deal Hammer-Kapitulasi-4h / Wyckoff-Spring-4h yang sempat turun >= 3% di bawah harga beli awal lalu naik lagi ke >= harga beli awal: add fund 1x base, sekali per deal, tanpa konfirmasi indikator. Latihan: rata-rata dihitung ulang, hasil % dicatat terhadap 1x base (x2). Live: execute_add_fund base_usd strategi. Backtest scratchpad reclaim/bt.py. Rollback: tag PRE-reclaim-addfund
+### active-atr (11/12, Mas Budi: "Mau") -- tampilan saja
+- Tabel Active Deals: di kolom Strategi, bawah tanggal buka, tampil "ATR x% (Tier)" berwarna (Ekstrem merah, Volatil kuning), tier sama dengan Closed Deals. Rollback: tag PRE-active-atr
 ### closed-reason-showall-top (cd82283, 02/12, Mas Budi: "2") -- tampilan saja, tidak menyentuh trading
 - Dropdown alasan close di Closed Trades: pilihan "SEMUA + tersembunyi" (hard stop, [hold:, manual reconcile, strategi dijeda) dipindah dari paling bawah ke urutan ke-2 tepat di bawah "Semua alasan close" dan diberi nama jelas; nilai internal __show_all__ dan logikanya tidak berubah. "Semua alasan close" tetap TIDAK menampilkan baris tersembunyi
 - Belum dikerjakan (opsi 1 yg tidak dipilih): multi-pilih alasan dan kategori terpisah utk Manual close / Keputusan AI

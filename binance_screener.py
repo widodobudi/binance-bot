@@ -22290,6 +22290,12 @@ refreshRuleWatchAi();
           {% set _sm = {"brkX2":"brkx2-12h","brkX2_closed":"KeltnerBreak-12h CC (arsip)","brkX2_intrabar":"KeltnerBreak-12h Intrabar (arsip)","brkX2_12h_closed":"KeltnerBreak-12h","brkX2_4h":"brkX2-4h","brkX2_crossema":"CrossEMA-4h","reversal":"Reversal-8h","trend_confirm_4h":"TrenKonfirmasi-4h","decouple_4h":"Decouple-4h","dipbuy_universe":"Dip-Buy Universe","mombreak_1h":"MomentumBreak-1h","kb1d":"KeltnerBreak-1D","panic_bounce_4h":"PantulanPanik-4h","wyckoff_spring_4h":"Wyckoff-Spring-4h","hammer_cap_4h":"Hammer-Kapitulasi-4h","tg_calm_4h":"TG-CalmOverbought-4h","tg_bear_4h":"TG-BearQuiet-4h","tg_surge_4h":"TG-BTCSurge-4h","rvolbreak_1h":"RVOLBreak-1h","hunting_4h":"Hunting-4h","akum_entry_a":"Akumulasi Entry A","akum_entry_b":"Akumulasi Entry B","bbsnap_4h":"BBSnap-4h","bbsnap_8h":"BBSnap-8h"} %}
           <div>{{ _sm.get(d.get("strategy",""),d.get("strategy","-")) }}</div>
           <div style="font-size:9px;color:var(--muted)">{{ d.get("opened_at","")[:16] if d.get("opened_at") else "-" }}</div>
+          {# 11/12/2026 (Mas Budi: "Mau"): ATR% + tier saat open, sama seperti kolom ATR%@Open di Closed Deals #}
+          {% set _atr = d.get("atr_pct") | float(0) %}
+          {% if _atr > 0 %}
+          {% set _tier = "Tenang" if _atr < 1 else "Normal" if _atr < 2 else "Aktif" if _atr < 4 else "Volatil" if _atr < 7 else "Ekstrem" %}
+          <div style="font-size:10px;color:{{ 'var(--red)' if _tier == 'Ekstrem' else 'var(--yellow)' if _tier == 'Volatil' else 'var(--text)' if _tier == 'Aktif' else 'var(--muted)' }}" title="ATR% saat open long + tier (menentukan jarak hard stop)">ATR {{ "%.2f"|format(_atr) }}% ({{ _tier }})</div>
+          {% endif %}
         </td>
         <td><button type="button" onclick="openTradingViewChart('{{ sym }}','{{ _sm.get(d.get('strategy',''),d.get('strategy','-')) }}')" style="background:#2962ff;color:#fff;border:none;border-radius:4px;padding:4px 8px;font-size:10px;cursor:pointer;font-family:var(--font);white-space:nowrap">Open Chart</button>
           <!-- 01/11/2026 (permintaan Mas Budi): "Chart Deal" (candlestick custom + marker, sama
