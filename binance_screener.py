@@ -2492,6 +2492,27 @@ def apply_one_time_config_migrations():
             done[bx_key] = {"applied_wib": now_wib().strftime('%Y-%m-%d %H:%M:%S'), "detail": gone}
             changed = True
             log(f"[MIGRASI] brkX2-4h latihan: posisi sebelum revisi terakhir dihapus {gone}; hitungan mulai dari 0 ({bx_key})")
+        # 12/12/2026 (Mas Budi: "patch dan reset counter nya jadi 0 dan hilangkan semua deals"): Hammer-Kapitulasi-4h latihan -- hapus SEMUA posisi
+        # latihan (terbuka dan tertutup) dan hitung dari 0. Riwayat deal UANG ASLI Hammer di Closed Trades tidak disentuh. Sekali jalan.
+        hq_key = "reset_hammer_paper_quickbull_20261212"
+        if hq_key not in done:
+            gone = {}
+            try:
+                pt = os.path.join(DATA_DIR, "paper_test.json")
+                if os.path.exists(pt):
+                    with open(pt, encoding='utf-8') as f:
+                        js = json.load(f)
+                    if isinstance(js, dict) and 'hammer_cap_4h' in js:
+                        st = js.get('hammer_cap_4h') or {}
+                        gone = {"closed": len(st.get('closed') or []), "open": len(st.get('open') or [])}
+                        js['hammer_cap_4h'] = {"open": [], "closed": []}
+                        with open(pt, 'w', encoding='utf-8') as f:
+                            json.dump(js, f, indent=2, default=str)
+            except Exception as e:
+                log(f"WARN [MIGRASI] {hq_key}: {e}")
+            done[hq_key] = {"applied_wib": now_wib().strftime('%Y-%m-%d %H:%M:%S'), "detail": gone}
+            changed = True
+            log(f"[MIGRASI] Hammer latihan dikosongkan {gone}; hitungan mulai dari 0 ({hq_key})")
         if changed:
             with open(CONFIG_MIGRATIONS_FILE, "w") as f:
                 json.dump(done, f, indent=2)
@@ -4329,7 +4350,7 @@ def _row_indicators(df_row, vol_ma=None) -> dict:
 # (data lama tidak dihapus). Tanggal = hari perubahan (00:00 WIB) dari riwayat commit/REMARK.
 PAPER_COUNT_SINCE_WIB = {"mombreak_1h": "2026-10-26 00:00:00", "decouple_4h": "2026-10-31 00:00:00",
                          "bbsnap_4h": "2026-10-25 00:00:00", "rvoltrend_1d": "2026-11-07 00:00:00",
-                         "hammer_cap_4h": "2026-12-06 16:45:00", "panic_bounce_4h": "2026-12-06 16:45:00",
+                         "hammer_cap_4h": "2026-12-12 18:29:00", "panic_bounce_4h": "2026-12-06 16:45:00",
                          "wyckoff_spring_4h": "2026-12-06 16:37:00",
                          "brkX2_4h": "2026-12-12 17:02:00"}   # 06/12/2026 exit diubah (arm 5x + QuickBear): hitungan latihan mulai dari 0
 
@@ -16680,15 +16701,18 @@ def thread2_monitor():
         # 08/12/2026 reclaim-addfund (lihat RECLAIM_AF_STRATS): deal live Hammer/Wyckoff yang sempat turun >= 3% lalu kembali ke harga beli -> +1x base
         if not do_close and strat in RECLAIM_AF_STRATS and price > 0:
             _af_go = False
+            _bull_kn = RECLAIM_AF_BULL.get(strat)
             with active_deals_lock:
-                if sym in active_deals:
-                    _af_go = reclaim_af_step(active_deals[sym], price)
+                _d_af = active_deals.get(sym)
+                if _d_af is not None:
+                    _bf = (lambda _d=dict(_d_af), _kn=_bull_kn: quickbull_af_ok(sym, _d, price, _kn[0], _kn[1])) if _bull_kn else None
+                    _af_go = reclaim_af_step(_d_af, price, _bf)
             if _af_go:
                 try:
                     _af_usd = float(load_strategy_config().get(strat, {}).get('base_usd', 6) or 6)
                 except Exception:
                     _af_usd = 6.0
-                log(f"[RECLAIM-AF] {sym} ({strat}) kembali ke harga beli {price:.8g} setelah turun >= {RECLAIM_AF_DIP_PCT:g}% -> add fund ${_af_usd:g}")
+                log(f"[RECLAIM-AF] {sym} ({strat}) {'QuickBull menyala' if RECLAIM_AF_BULL.get(strat) else 'kembali ke harga beli'} {price:.8g} setelah turun >= {RECLAIM_AF_DIP_PCT:g}% -> add fund ${_af_usd:g}")
                 threading.Thread(target=execute_add_fund, args=(sym, _af_usd), daemon=True).start()
         # 03/12/2026 QuickBear (lihat REMARK di quickbear_check): overlay exit, hanya untuk strategi yg kotak "Apply QuickBear"-nya dicentang
         if not do_close and not _is_akum and entry > 0 and is_quickbear_enabled(strat):
@@ -20290,10 +20314,54 @@ PAPER_ONLY_OLD = ('mombreak_1h', 'bbsnap_4h', 'decouple_4h')
 # +6,07%/unit, TRAIN +2,37 / TEST +2,61, semua tahun positif; Wyckoff 325 deal, ditambah 26%, +1,46 -> +1,84, tambahan +1,50%/unit.
 RECLAIM_AF_STRATS = ('hammer_cap_4h', 'wyckoff_spring_4h')
 RECLAIM_AF_DIP_PCT = 3.0
+# 12/12/2026 'hammer-quickbull-af' (Mas Budi: "MAU ... patch dan reset counter nya jadi 0"): untuk Hammer pemicu add-fund diganti QuickBull:
+# setelah harga sempat turun >= 3% di bawah harga beli awal, begitu QuickBull menyala (k=3 menit, n=3 candle tutup hijau berturut-turut +
+# candle ke-4 sedang berjalan di atas bukanya, semuanya terbentuk setelah deal dibuka) -> tambah 1x base, sekali per deal.
+# Backtest 1 menit (scratchpad quickbull/af_bull.py), Hammer 394 deal: tanpa add-fund +4,11; kembali ke harga beli +6,59 (disini +4,11 -> +6,59);
+# QuickBull 3m n=3 +7,40 (TRAIN +2,82 / TEST +3,83 selisih), ditambah di 52% deal; deal <= -15% naik dari 1,3% ke 4,8%. Wyckoff tetap aturan lama.
+RECLAIM_AF_BULL = {'hammer_cap_4h': (3, 3)}
 
 
-def reclaim_af_step(pos: dict, price: float) -> bool:
-    """Update the reclaim state of one deal/position dict. Returns True exactly once, when the add-fund must happen now."""
+def quickbull_evaluate(rows, now_ms, ent_min, price, k, nb):
+    """Pure decision logic. rows = 1-minute klines [(open_ms, open, close)], k = LTF minutes, nb = closed bullish bars needed before the running one.
+    True when the running LTF bar (started at/after the entry minute) is above its open and the nb bars before it are each fully after the entry minute
+    and bullish (close of the last minute > open of the first minute)."""
+    kms = k * 60000
+    cur_start = (now_ms // kms) * kms
+    if cur_start < ent_min:
+        return False
+    byts = {ot: (o, c) for ot, o, c in rows}
+    cur_first = byts.get(cur_start)
+    if cur_first is None or not price > cur_first[0]:
+        return False
+    for j in range(1, nb + 1):
+        bs = cur_start - j * kms
+        if bs < ent_min:
+            return False
+        first, last = byts.get(bs), byts.get(bs + kms - 60000)
+        if first is None or last is None or not last[1] > first[0]:
+            return False
+    return True
+
+
+def quickbull_af_ok(sym: str, d: dict, price: float, k: int, nb: int) -> bool:
+    try:
+        opened = _qb_opened_epoch(d)
+        if opened <= 0 or price <= 0:
+            return False
+        now = time.time()
+        rows = _qb_get_1m(sym, now)
+        if not rows:
+            return False
+        return quickbull_evaluate(rows, int(now * 1000), int(opened * 1000) // 60000 * 60000, price, k, nb)
+    except Exception as e:
+        log(f"WARN [QUICKBULL-AF] {sym}: {e}")
+        return False
+
+
+def reclaim_af_step(pos: dict, price: float, bull_fn=None) -> bool:
+    """Update the reclaim state of one deal/position dict. Returns True exactly once, when the add-fund must happen now.
+    bull_fn (Hammer): QuickBull trigger, evaluated only after the deal has dipped >= RECLAIM_AF_DIP_PCT below its entry."""
     if pos.get('af_done') or price <= 0:
         return False
     eo = float(pos.get('entry_orig') or pos.get('entry_price') or 0)
@@ -20302,6 +20370,12 @@ def reclaim_af_step(pos: dict, price: float) -> bool:
     pos['entry_orig'] = eo
     if price <= eo * (1 - RECLAIM_AF_DIP_PCT / 100.0):
         pos['af_below'] = True
+        if bull_fn is None:
+            return False
+    if pos.get('af_below') and bull_fn is not None:
+        if bull_fn():
+            pos['af_done'] = True
+            return True
         return False
     if pos.get('af_below') and price >= eo:
         pos['af_done'] = True
@@ -20539,7 +20613,8 @@ def paper_test_check_exits(strategy: str):
         if price_now <= 0:
             still_open.append(pos)
             continue
-        if strategy in RECLAIM_AF_STRATS and reclaim_af_step(pos, price_now):
+        _bkn = RECLAIM_AF_BULL.get(strategy)
+        if strategy in RECLAIM_AF_STRATS and reclaim_af_step(pos, price_now, ((lambda _p=pos, _k=_bkn: quickbull_af_ok(_p['sym'], {'opened_ts': float(_p.get('opened_ts', 0) or 0) / 1000.0}, price_now, _k[0], _k[1])) if _bkn else None)):
             eo = pos['entry_orig']
             pos['af_price'] = price_now
             pos['entry_price'] = 2.0 / (1.0 / eo + 1.0 / price_now)   # 2 unit dolar sama besar -> rata-rata tertimbang qty
