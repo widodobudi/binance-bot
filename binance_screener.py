@@ -2466,6 +2466,32 @@ def apply_one_time_config_migrations():
             done[d2_key] = {"applied_wib": now_wib().strftime('%Y-%m-%d %H:%M:%S'), "detail": gone}
             changed = True
             log(f"[MIGRASI] BBSnap-8h dan Dip-Buy Universe dimusnahkan: {gone} ({d2_key})")
+        # 12/12/2026 (Mas Budi: "delete permanen deals pada strategi ini yang bukan pakai revisi script terakhir dan counter mulaikan dari 0"):
+        # brkX2-4h latihan: hapus permanen semua posisi latihan yang DIBUKA sebelum revisi terakhir (deploy 06/12/2026 04:11 UTC = 11:11 WIB:
+        # latihan tanpa AI + slot 5). Posisi yang dibuka sesudahnya tidak dihapus tetapi tidak dihitung; hitungan mulai dari 0 (PAPER_COUNT_SINCE_WIB). Sekali jalan.
+        bx_key = "reset_brkx2_4h_paper_20261212"
+        if bx_key not in done:
+            gone = {}
+            try:
+                pt = os.path.join(DATA_DIR, "paper_test.json")
+                if os.path.exists(pt):
+                    with open(pt, encoding='utf-8') as f:
+                        js = json.load(f)
+                    cut_ms = int(datetime(2026, 12, 6, 4, 11, tzinfo=timezone.utc).timestamp() * 1000)
+                    st = js.get('brkX2_4h')
+                    if isinstance(st, dict):
+                        for part in ('closed', 'open'):
+                            old = st.get(part) or []
+                            keep = [x for x in old if float(x.get('opened_ts', 0) or 0) >= cut_ms]
+                            gone[part] = len(old) - len(keep)
+                            st[part] = keep
+                        with open(pt, 'w', encoding='utf-8') as f:
+                            json.dump(js, f, indent=2, default=str)
+            except Exception as e:
+                log(f"WARN [MIGRASI] {bx_key}: {e}")
+            done[bx_key] = {"applied_wib": now_wib().strftime('%Y-%m-%d %H:%M:%S'), "detail": gone}
+            changed = True
+            log(f"[MIGRASI] brkX2-4h latihan: posisi sebelum revisi terakhir dihapus {gone}; hitungan mulai dari 0 ({bx_key})")
         if changed:
             with open(CONFIG_MIGRATIONS_FILE, "w") as f:
                 json.dump(done, f, indent=2)
@@ -4304,7 +4330,8 @@ def _row_indicators(df_row, vol_ma=None) -> dict:
 PAPER_COUNT_SINCE_WIB = {"mombreak_1h": "2026-10-26 00:00:00", "decouple_4h": "2026-10-31 00:00:00",
                          "bbsnap_4h": "2026-10-25 00:00:00", "rvoltrend_1d": "2026-11-07 00:00:00",
                          "hammer_cap_4h": "2026-12-06 16:45:00", "panic_bounce_4h": "2026-12-06 16:45:00",
-                         "wyckoff_spring_4h": "2026-12-06 16:37:00"}   # 06/12/2026 exit diubah (arm 5x + QuickBear): hitungan latihan mulai dari 0
+                         "wyckoff_spring_4h": "2026-12-06 16:37:00",
+                         "brkX2_4h": "2026-12-12 17:02:00"}   # 06/12/2026 exit diubah (arm 5x + QuickBear): hitungan latihan mulai dari 0
 
 def paper_effective_closed(key: str, closed: list) -> list:
     since = PAPER_COUNT_SINCE_WIB.get(key)
@@ -4317,7 +4344,7 @@ PAPER_RESET_MIGRATION_KEY = {"hammer_cap_4h": "purge_hammer_cap_4h_20261206"}
 
 def paper_reset_text(key: str):
     """Teks 'direset pada ...' utk strategi latihan yang datanya pernah dihapus/direset (dibaca dari penanda migrasi)."""
-    if key in ("hammer_cap_4h", "panic_bounce_4h", "wyckoff_spring_4h") and key in PAPER_COUNT_SINCE_WIB:
+    if key in ("hammer_cap_4h", "panic_bounce_4h", "wyckoff_spring_4h", "brkX2_4h") and key in PAPER_COUNT_SINCE_WIB:
         return "Dihitung dari awal (0W/0L) sejak " + PAPER_COUNT_SINCE_WIB[key][8:10] + "/" + PAPER_COUNT_SINCE_WIB[key][5:7] + "/2026 " + PAPER_COUNT_SINCE_WIB[key][11:16] + " WIB (aturan keluar/QuickBear diubah). Data sebelumnya tidak dihitung."
     mk = PAPER_RESET_MIGRATION_KEY.get(key)
     if not mk:

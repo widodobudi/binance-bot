@@ -343,6 +343,8 @@
 - Tabel Active Deals: di kolom Strategi, bawah tanggal buka, tampil "ATR x% (Tier)" berwarna (Ekstrem merah, Volatil kuning), tier sama dengan Closed Deals. Rollback: tag PRE-active-atr
 ### block-terminated-buy (11/12) -- INSIDEN UANG ASLI
 - Hunting-4h (diterminate 03/10, data dimusnahkan 06/12) membeli AAPLB ($19,96, 10/12 21:34) dan DRAMB (10/12 23:42). Sebab: blok Hunting di dalam thread1d_scan_4h tidak memeriksa HUNTING_ENABLED, dan send_open_long hanya memeriksa checkbox. Fix: send_open_long + is_strategy_enabled menolak semua strategi di get_terminated_strategies(); blok Hunting dilewati. Dua posisi terbuka tidak disentuh (tetap dikelola T2). Rollback: tag PRE-block-terminated-buy
+### reset-brkx2-4h-paper (12/12, Mas Budi) -- HAPUS PERMANEN
+- brkX2-4h latihan (#166/15, 51W/115L, -40,72%): posisi latihan yang dibuka sebelum revisi terakhir (06/12 11:11 WIB, latihan tanpa AI + slot 5) dihapus permanen lewat migrasi reset_brkx2_4h_paper_20261212; hitungan mulai dari 0 sejak 2026-12-12 17:02:00 WIB. Rollback kode: tag PRE-brkx2-4h-reset (data tidak kembali)
 ### closed-reason-showall-top (cd82283, 02/12, Mas Budi: "2") -- tampilan saja, tidak menyentuh trading
 - Dropdown alasan close di Closed Trades: pilihan "SEMUA + tersembunyi" (hard stop, [hold:, manual reconcile, strategi dijeda) dipindah dari paling bawah ke urutan ke-2 tepat di bawah "Semua alasan close" dan diberi nama jelas; nilai internal __show_all__ dan logikanya tidak berubah. "Semua alasan close" tetap TIDAK menampilkan baris tersembunyi
 - Belum dikerjakan (opsi 1 yg tidak dipilih): multi-pilih alasan dan kategori terpisah utk Manual close / Keputusan AI
