@@ -10824,7 +10824,13 @@ def ekstrem_supertrend_size_mult(symbol: str, strategy: str, atr_pct: float | No
     # Ekstrem entries, plus three more entry filters -- see kb12h_quality_block().
     if strategy in KB12H_STRATS and KB12H_EKSTREM_ST1D_BLOCK:
         if atr_pct is not None and atr_pct >= EKSTREM_ATR_PCT:
-            return 0.0, (f"ATR%={atr_pct:.2f} tier Ekstrem -- BLOKIR (patch 'kb12h-quality-filters' 09/11/2026)")
+            # 12/12/2026 'kb12h-ekstrem-max1' (Mas Budi: "OK INI SAJA", skenario A): Ekstrem BOLEH, tetapi maksimal 1 deal Ekstrem KeltnerBreak-12h terbuka
+            # bersamaan. Simulasi 954 vs 784 deal (backtest lama): rata-rata per deal -0,03% vs -0,10%. Saringan kualitas lain (RSI, jarak Keltner, BTC) tetap berlaku.
+            with active_deals_lock:
+                _n_ext = sum(1 for _s, _d in active_deals.items()
+                             if _s != symbol and _d.get('strategy') in KB12H_STRATS and float(_d.get('atr_pct', 0) or 0) >= EKSTREM_ATR_PCT)
+            if _n_ext >= KB12H_EKSTREM_MAX_CONCURRENT:
+                return 0.0, (f"ATR%={atr_pct:.2f} tier Ekstrem -- BLOKIR: sudah ada {_n_ext} deal Ekstrem KeltnerBreak-12h terbuka (maks {KB12H_EKSTREM_MAX_CONCURRENT}, patch 'kb12h-ekstrem-max1' 12/12/2026)")
         _qb = kb12h_quality_block(symbol)
         if _qb:
             return 0.0, f"{_qb} -- BLOKIR (patch 'kb12h-quality-filters' 09/11/2026)"
@@ -12293,6 +12299,7 @@ def get_btc_chg_pct(window_hours: int):
 KB12H_STRATS = ('brkX2', 'brkX2_closed', 'brkX2_intrabar', 'brkX2_12h_closed')
 KB12H_ARM_MULT = 6.0   # 09/11/2026 kb12h-quality-filters: 4 -> 6
 KB12H_EKSTREM_ST1D_BLOCK = True
+KB12H_EKSTREM_MAX_CONCURRENT = 1   # 12/12/2026: Ekstrem boleh, maks 1 deal Ekstrem KeltnerBreak-12h terbuka bersamaan (sebelumnya diblokir total)
 KB12H_EARLY_WATCH_ENABLED = True
 KB12H_EARLY_WATCH_CHECK_MIN = (5, 10)
 KB12H_EARLY_WATCH_DROP_PCT = 2.0
