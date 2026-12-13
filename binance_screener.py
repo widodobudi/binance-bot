@@ -10821,6 +10821,17 @@ def ekstrem_supertrend_size_mult(symbol: str, strategy: str, atr_pct: float | No
     AI yang menilai case-by-case drpd blokir keras, dengan syarat info ke AI harus lengkap.
     Fail-safe AI gagal/tidak tersedia: TETAP CUT (ekstrem_mult normal, bukan FULL) -- sisi
     konservatif yang sama dgn mekanisme BTC lain di fungsi ini."""
+    # 13/12/2026 'ekstrem-cap-live4' (Mas Budi: "MAU TAMBAHKAN INI"): KeltnerBreak-1D, TG-CalmOverbought-4h, TG-BTCSurge-4h dan TrenKonfirmasi-4h:
+    # maksimal EKSTREM_MAX_CONCURRENT_BY_STRAT deal tier Ekstrem (ATR >= 7%) terbuka bersamaan PER STRATEGI. Uji 1 menit 2022-2026 (tahap 2, $410): hanya
+    # TG-Calm yang punya deal Ekstrem (71 dari 439; rata-rata +0,58%, hard stop 55%, vs +1,45% tier lain); batas maks 1 menolak 4 deal (rata-rata -5,2%),
+    # untung +13,9% -> +14,0%/thn, turun terdalam sama. Batas untuk tier Volatile DITOLAK (memotong untung +13,9% -> +8..11%). KeltnerBreak-12h punya aturan sendiri di bawah.
+    _mx_ext = EKSTREM_MAX_CONCURRENT_BY_STRAT.get(strategy)
+    if _mx_ext is not None and atr_pct is not None and atr_pct >= EKSTREM_ATR_PCT:
+        with active_deals_lock:
+            _n_ext2 = sum(1 for _s, _d in active_deals.items()
+                          if _s != symbol and _d.get('strategy') == strategy and float(_d.get('atr_pct', 0) or 0) >= EKSTREM_ATR_PCT)
+        if _n_ext2 >= _mx_ext:
+            return 0.0, (f"ATR%={atr_pct:.2f} tier Ekstrem -- BLOKIR: sudah ada {_n_ext2} deal Ekstrem {strategy} terbuka (maks {_mx_ext}, patch 'ekstrem-cap-live4' 13/12/2026)")
     # 08/11/2026 patch 'kb12h-exit-fix' (2): KB12h Ekstrem + Supertrend 1D down -> BLOCK.
     # Fail-open (data error = allow), same direction as the other KB12h entry gates.
     # 09/11/2026 patch 'kb12h-quality-filters' (Mas Budi: "BOLEH"): the Ekstrem rule now blocks ALL
@@ -12302,6 +12313,7 @@ def get_btc_chg_pct(window_hours: int):
 KB12H_STRATS = ('brkX2', 'brkX2_closed', 'brkX2_intrabar', 'brkX2_12h_closed')
 KB12H_ARM_MULT = 6.0   # 09/11/2026 kb12h-quality-filters: 4 -> 6
 KB12H_EKSTREM_ST1D_BLOCK = True
+EKSTREM_MAX_CONCURRENT_BY_STRAT = {'kb1d': 1, 'tg_calm_4h': 1, 'tg_surge_4h': 1, 'trend_confirm_4h': 1}   # 13/12/2026 'ekstrem-cap-live4'
 KB12H_EKSTREM_MAX_CONCURRENT = 1   # 12/12/2026: Ekstrem boleh, maks 1 deal Ekstrem KeltnerBreak-12h terbuka bersamaan (sebelumnya diblokir total)
 KB12H_EARLY_WATCH_ENABLED = True
 KB12H_EARLY_WATCH_CHECK_MIN = (5, 10)
