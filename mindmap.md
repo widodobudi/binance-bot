@@ -354,7 +354,7 @@
 - QuickBear TrenKonfirmasi-4h dimatikan (uji 1 menit: menutup 1-5% deal, -0,08 poin per deal); QuickBear KeltnerBreak-12h tetap mati (menyalakannya -1,0..-3,0 poin per deal)
 - AI open KeltnerBreak-12h dimatikan (sejak 30/11: disetujui AI n=32 rata-rata -5,20%, ditolak n=15 -0,97%); AI close tetap. Catatan: AI TrenKonfirmasi-4h memang sudah dipaksa mati di kode (v2 aturan murni) walau centang dashboard terlihat ON
 - brkX2-4h latihan: semua posisi latihan (2W/15L) dihapus permanen, hitungan mulai dari 0 (migrasi reset_brkx2_4h_paper_all_20261213); riwayat uang asli 39W/11L tidak disentuh
-- Rollback kode: git tag PRE-kb12h-add24-qb-ai-bx4h
+- Commit cfe629b. Rollback kode: git tag PRE-kb12h-add24-qb-ai-bx4h
 ### pb4h-realmoney-purge (13/12, Mas Budi: "yang di-KEEP hanya 21.46% dari 100% 4W/0L, data lainnya hilangkan dari text atau file apapun") -- PantulanPanik-4h
 - Hapus permanen 9 baris deal uang asli PantulanPanik-4h dari trades_forwardtest.csv (sekali jalan lewat migrasi purge_pb4h_realmoney_20261213; Drive ikut tersinkron di siklus berikutnya): UNI, WIF, HOME, SKY, APT, BONK, ASTER, LUNC, DASH (6W/3L). Sub-baris Performance "riwayat uang asli dulu", "sebelum ada cek HTF", "lolos cek HTF 1D, modal x2", "tidak lolos HTF, modal biasa" otomatis hilang (baris kosong disembunyikan)
 - Data latihan (paper_test.json, counter #4/15, 4W/0L, +21,46%) TIDAK disentuh
