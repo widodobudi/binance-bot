@@ -22236,7 +22236,7 @@ function perfResetSort() {
   if (perfLastData) renderPerfChart(perfLastData);
 }
 function perfSortValue(r, key) {
-  if (key === 'rating') return r.rating;
+  if (key === 'rating') return (r._rs !== undefined && r._rs !== null) ? r._rs : r.rating;   // 13/12/2026: baris latihan tanpa rating diurutkan dgn rating riwayat uang aslinya
   if (key === 'pf') return r.pf === null || r.pf === undefined ? null : (typeof r.pf === 'number' ? r.pf : 9999);
   if (key === 'open') return r.open;
   if (key === 'label') return String(r.label || '').toLowerCase();
@@ -22254,6 +22254,14 @@ function perfSortValue(r, key) {
 }
 function perfSortedRows(all) {
   var out = [];
+  // 13/12/2026 (Mas Budi: "uabh"): baris utama yang belum punya rating (counter latihan masih 0) diurutkan memakai rating sub-baris riwayat uang aslinya
+  all.forEach(function(r) {
+    if (r.parent) return;
+    r._rs = null;
+    if (r.rating === null || r.rating === undefined) {
+      all.forEach(function(c) { if (c.parent === r.key && c.rating !== null && c.rating !== undefined && (r._rs === null || c.rating > r._rs)) r._rs = c.rating; });
+    }
+  });
   perfSortList(all.filter(function(r) { return !r.parent; })).forEach(function(t) {
     out.push(t);
     all.forEach(function(c) { if (c.parent === t.key) out.push(c); });

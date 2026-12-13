@@ -349,6 +349,9 @@
 - Hammer: pemicu add-fund diganti QuickBull (3m, 3 candle tutup hijau + candle ke-4 berjalan hijau) setelah harga sempat turun >= 3% di bawah harga beli; tambah 1x base sekali per deal. Wyckoff tetap aturan lama (kembali ke harga beli). Semua posisi latihan Hammer dihapus dan hitungan 0/15 sejak 12/12 18:29 WIB (migrasi reset_hammer_paper_quickbull_20261212). Riwayat uang asli Hammer tidak disentuh. Rollback: tag PRE-hammer-quickbull-af
 ### kb12h-ekstrem-max1 (12/12, Mas Budi: "OK INI SAJA") -- UANG, KeltnerBreak-12h
 - Tier Ekstrem (ATR >= 7%) tidak lagi diblokir total sejak 09/11: boleh, tetapi maksimal 1 deal Ekstrem KeltnerBreak-12h terbuka bersamaan (KB12H_EKSTREM_MAX_CONCURRENT=1). Saringan RSI/Keltner/BTC tetap. Backtest lama (954 vs 784 deal): -0,03% vs -0,10% per deal; selisih kecil. Rollback: tag PRE-kb12h-extreme-max1
+### perf-rank-by-history (13/12, Mas Budi: "uabh" = ubah) -- tampilan saja, panel Performance
+- Baris utama yang belum punya rating (counter latihan 0/15) kini diurutkan memakai rating sub-baris "riwayat uang asli dulu"-nya (brkX2-4h 65, Wyckoff 25, Hammer 22). Angka rating yang tampil tidak berubah, hanya posisi urutan. Tidak ada data diubah
+- Rollback: git tag PRE-perf-rank-by-history
 ### perf-htf-dup-hide (13/12, Mas Budi: "kalau emang rangkap agar hilangkan salah satunya") -- tampilan saja
 - Wyckoff-Spring-4h: baris "riwayat uang asli dulu" dan "lolos cek HTF 1D, modal x2" menampilkan 3 deal yang sama (+0,57%, -$1,41). Sekarang sub-baris HTF disembunyikan kalau semua deal uang asli jatuh di satu mode HTF (angkanya persis sama dengan baris riwayat). Tidak ada data dihapus
 - Commit db18a57. Rollback: git tag PRE-perf-htf-dup-hide
