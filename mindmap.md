@@ -352,7 +352,7 @@
 ### pb4h-realmoney-purge (13/12, Mas Budi: "yang di-KEEP hanya 21.46% dari 100% 4W/0L, data lainnya hilangkan dari text atau file apapun") -- PantulanPanik-4h
 - Hapus permanen 9 baris deal uang asli PantulanPanik-4h dari trades_forwardtest.csv (sekali jalan lewat migrasi purge_pb4h_realmoney_20261213; Drive ikut tersinkron di siklus berikutnya): UNI, WIF, HOME, SKY, APT, BONK, ASTER, LUNC, DASH (6W/3L). Sub-baris Performance "riwayat uang asli dulu", "sebelum ada cek HTF", "lolos cek HTF 1D, modal x2", "tidak lolos HTF, modal biasa" otomatis hilang (baris kosong disembunyikan)
 - Data latihan (paper_test.json, counter #4/15, 4W/0L, +21,46%) TIDAK disentuh
-- Rollback kode: git tag PRE-pb4h-realmoney-purge (data CSV yang sudah dihapus tidak kembali)
+- Commit 2c976be. Rollback kode: git tag PRE-pb4h-realmoney-purge (data CSV yang sudah dihapus tidak kembali)
 ### tg-quickbull-af-stage2 (13/12, Mas Budi: "SETUJU" + "masukkan TG-CalmOverbought-4h dan TG-BTCSurge-4h ke daftar tahap 2") -- UANG, TG-CalmOverbought-4h dan TG-BTCSurge-4h
 - Pemicu add-fund ($5,25, sekali, setelah turun >= 1%) diganti dari "kembali ke harga beli" ke QuickBull (RECLAIM_AF_BULL): TG-Calm 10 menit x 3 candle hijau + candle berjalan, TG-Surge 3 menit x 3 candle. KeltnerBreak-1D tetap "kembali ke harga beli"; KeltnerBreak-12h dan TrenKonfirmasi-4h tidak berubah
 - Variasi diuji 1 menit 2022-2026 (LTF 1/3/5/10/15 menit x 2/3/4 candle x turun 1/2/3%): kembali ke harga beli +0,77 (Calm) / +1,04 (Surge) per deal; QuickBull turun 1% hampir semua variasi lebih baik (Calm +0,58..+1,54, Surge +1,07..+1,49). Pilihan Calm 10m x 3 (+1,54, Latih +1,88 / Uji +1,10, semua tahun positif); Surge 3m x 3 (+1,48, Latih +1,67 / Uji +1,21)
