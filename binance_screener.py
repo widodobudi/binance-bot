@@ -2151,6 +2151,25 @@ def apply_one_time_config_migrations():
             done[tgb_key] = {"applied_wib": now_wib().strftime('%Y-%m-%d %H:%M:%S'), "csv_rows_deleted": n_rows}
             changed = True
             log(f"[MIGRASI] TG-BearQuiet-4h dihapus permanen: {n_rows} baris trade dihapus dari CSV + config/paper-test ({tgb_key})")
+        # 13/12/2026 (Mas Budi: "yang di-KEEP hanya 21.46% dari 100% 4W/0L, data lainnya hilangkan dari text atau file apapun"): PantulanPanik-4h --
+# hapus permanen SEMUA baris tertutup PantulanPanik-4h (deal uang asli sebelum jalur latihan: sub-baris "riwayat uang asli dulu", "sebelum ada cek HTF", "lolos
+        # cek HTF 1D, modal x2", "tidak lolos HTF, modal biasa") dari trades_forwardtest.csv (sync ke Drive di siklus berikutnya). Data latihan (paper_test.json,
+        # counter 4/15, 4W/0L) TIDAK disentuh. Sekali jalan.
+        pbr_key = "purge_pb4h_realmoney_20261213"
+        if pbr_key not in done:
+            n_rows = 0
+            if os.path.exists(TRADES_CSV):
+                with trades_csv_lock:
+                    with open(TRADES_CSV, 'r', newline='', encoding='utf-8') as f:
+                        rd = csv.DictReader(f); fields = rd.fieldnames; rows = list(rd)
+                    keep = [r for r in rows if not ((r.get('strategy') or '') == 'panic_bounce_4h' and r.get('status') == 'CLOSED')]
+                    n_rows = len(rows) - len(keep)
+                    if n_rows and fields:
+                        with open(TRADES_CSV, 'w', newline='', encoding='utf-8') as f:
+                            w = csv.DictWriter(f, fieldnames=fields); w.writeheader(); w.writerows(keep)
+            done[pbr_key] = {"applied_wib": now_wib().strftime('%Y-%m-%d %H:%M:%S'), "csv_rows_deleted": n_rows}
+            changed = True
+            log(f"[MIGRASI] PantulanPanik-4h: {n_rows} baris uang asli dihapus permanen dari CSV; data latihan tidak disentuh ({pbr_key})")
         # 06/12/2026 (Mas Budi: "hapus destroy ... mulai dari awal 0W/0L dengan 15 target"): hapus SEMUA baris tertutup Hammer-Kapitulasi-4h
         # dari trades_forwardtest.csv + reset data latihannya. Deal yang masih terbuka tidak disentuh. Sekali jalan.
         hc_key = "purge_hammer_cap_4h_20261206"
