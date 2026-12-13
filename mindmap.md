@@ -359,7 +359,7 @@
 - Add-fund: QuickBull sekali per deal (turun >= 1% lalu 3 candle 3 menit hijau + candle ke-4 hijau), lewat RECLAIM_AF_STRATS/RECLAIM_AF_BULL (3,3) dan RECLAIM_AF_PAPER_DIP (1%). Exit: QuickBear X=3% (default QuickBear menyala untuk strategi baru) di samping hard stop tier standar, trailing standar, tahan maks 15 candle 4h. Maks 20 posisi latihan bersamaan (LIVE_TO_PAPER_MAX_DEALS, strategi latihan lain tetap 5).
 - Uji lama (scratchpad osc4/osc_strat.py, simulasi 4h 244 koin 2017-2026, exit tier standar, fee 0,2%, tanpa QuickBull/QuickBear): 11.095 deal, +0,42%/deal, PF 1,22, menang 72,4%, latih +0,47 / uji +0,36, positif tiap tahun; masuk di candle acak dengan exit sama +0,63%, jadi syarat masuknya BELUM terbukti lebih baik dari acak. Uji ketepatan masuk (naik 1xATR dulu dalam 48 jam) 48,2% vs acak 48,8%.
 - Semua peta label/panel (Control, Performance, Monitor, Closed Trades, heartbeat, kandidat terdekat, menu TAHAP 2 bagian Latihan) diperbarui mengikuti pola QuickBull-4h. Thread T-TP.
-- Commit HASH_TP. Rollback: git tag PRE-turnpoint-4h
+- Commit 904eeee. Rollback: git tag PRE-turnpoint-4h
 ### tahap2-menu (13/12, Mas Budi: "jadikan sebuah menu deh di web") -- tampilan saja
 - Menu baru "TAHAP 2" di baris tab dashboard (data-tab="tahap2"): ringkasan peserta tahap 2, tabel open deal, add-fund, armed trailing/hard stop/batas tahan, early exit, QuickBear, QuickBull, performa (deal, W, L, PF, profit), daftar latihan, ditambah tabel "Status konfigurasi sekarang" yang diambil langsung dari /api/strategy_config. Isi tabel statis per 13/12/2026 (perlu diperbarui manual bila aturan berubah); tidak ada data atau perilaku trading yang diubah
 - Commit e0ff549. Rollback: git tag PRE-tahap2-menu
