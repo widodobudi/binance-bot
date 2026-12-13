@@ -37990,7 +37990,9 @@ def run_web_dashboard():
                                               ("htf_tidak", "tidak lolos HTF, modal biasa", "htf_tidak"),
                                               ("", "sebelum ada cek HTF", "htf_lama")):
                         q = pb4h_perf_htf(mode, key)
-                        if q["n"] > 0:
+                        # 13/12/2026 (Mas Budi: "kalau emang rangkap agar hilangkan salah satunya"): kalau semua deal uang asli jatuh di SATU mode HTF, baris itu
+                        # persis sama dengan baris "riwayat uang asli dulu" (deal yang sama tampil dua kali) -> sub-baris HTF disembunyikan
+                        if q["n"] > 0 and q["n"] != int((p or {}).get("n", -1)):
                             rows.append(_perf_row(f"{key}_{suffix}", f"{label} ({sub}){paper_tag}", q, q, []))
                             rows[-1]["parent"] = key
             # 05/12/2026 'menu-dedup' (Mas Budi: "MAU"): posisi berjalan; strategi latihan = baris utama angka LATIHAN sekarang,
