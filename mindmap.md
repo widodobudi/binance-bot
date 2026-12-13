@@ -354,6 +354,11 @@
 - Dasar: deal sungguhan sebelum v2 (dibuka sebelum 10/11 14:15): 216 deal, 164W/52L, +108,7%, +$31,43, PF 1,34 (PF 3,25 sebelum 20/09 dan 1,24 20/09-09/11 digabung). v2 sejak deploy 10/11 14:15 tidak menghasilkan satu deal pun. KOREKSI: baris "Sejak v2 (10/11) 2 deal 0W/2L" yang saya tampilkan sebelumnya salah (2 deal itu dibuka 10/11 pagi, sebelum v2)
 - Catatan risiko: November (48 deal) -36,5%, PF 0,75, 8 hard stop
 - Commit e375e22. Rollback: git tag PRE-tc4h-v1-restore
+### tc4h-v4-live-and-v2-paper (13/12, Mas Budi: "Mulai dua-duanya") -- UANG (V4 live) + strategi latihan baru (v2 PT)
+- TrenKonfirmasi-4h live = versi V4 (20-26/09; TC4H_V4_MODE = True, TC4H_V2_ENABLED tetap False): gerbang BTC 12H+1D hijau dipakai lagi, gerbang ATR>2,4 tidak dipakai, arm tier Ekstrem 3,5% (bukan 1,75%), modal flat = base (tahap 2: 1,5% saldo, tanpa tambahan $2), tanpa add-fund/impas/QuickBear; AI open/close menyala; hard stop K1,5 batas 10,8%; tahan 15 candle 4h. Live V4 dulu: 37 deal, 29W/8L, PF 2,14, +37,5%, +$13,66; uji ulang 1 menit aturan saja -0,25%/$ PF 0,80 (keyakinan sedang-rendah)
+- Strategi baru latihan 'tc4h_v2' "TrenKonfirmasi-4h v2" (PT, counter 0/15, tanpa uang): aturan v2 (BTC Supertrend 1D naik, tembus Keltner 4h dari candle tertutup, ATR<7%, RSI<65, RVol<3, Supertrend 1D koin naik; satu scan tiap candle 4h tertutup), exit latihan: hard stop tier x1,1, trailing arm 6x tier, tahan 20 candle 4h, tanpa AI/add-fund/QuickBear; maks 5 posisi latihan; thread T-TC4HV2P. Backtest 1 menit v2: 842 deal, +1,35%/deal, 5/5 tahun positif, belum pernah ada deal live
+- Semua peta label/panel (Control, Performance, Monitor, Closed Trades, heartbeat, gerbang BTC, kandidat terdekat) diperbarui mengikuti pola QuickBull-4h
+- Rollback: git tag PRE-tc4h-v4-and-v2-paper
 ### tgcalm-out-stage2 (13/12, Mas Budi: "IYA DEH, KELUARKAN") -- UANG (hanya ukuran/slot), TG-CalmOverbought-4h
 - TG-CalmOverbought-4h dikeluarkan lagi dari daftar tahap 2 (PCT_SIZING_STRATS): tetap $6 flat dan maks 3 deal (config) saat tahap 2 dinyalakan; alasan: hasil live 6W/4L -22,4% PF 0,55. Tahap 2 awal = KeltnerBreak-12h, KeltnerBreak-1D, TrenKonfirmasi-4h, TG-BTCSurge-4h (+ PantulanPanik-4h dan Wyckoff-Spring-4h bila kelak live)
 - Commit 82579b9. Rollback: git tag PRE-tgcalm-out-stage2
