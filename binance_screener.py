@@ -2645,7 +2645,7 @@ PCT_SIZING_FRACTION  = 0.015
 PCT_SIZING_MIN_USD   = 6.0
 PCT_SIZING_MAX_DEALS = 20
 # 18/11/2026 'wyckoff-stage2' (Mas Budi: "MAU"): Wyckoff-Spring-4h joins stage 2 too -> combined cap 20 x 5 + 10 = 110.
-PCT_SIZING_STRATS    = ('brkX2_12h_closed', 'kb1d', 'trend_confirm_4h', 'panic_bounce_4h', 'wyckoff_spring_4h', 'tg_calm_4h', 'tg_surge_4h')   # 13/12/2026: + TG-Calm & TG-Surge (Mas Budi: "masukkan ... ke daftar tahap 2"; sim $410: +13,6% -> +14,8%/thn)
+PCT_SIZING_STRATS    = ('brkX2_12h_closed', 'kb1d', 'trend_confirm_4h', 'panic_bounce_4h', 'wyckoff_spring_4h', 'tg_surge_4h')   # 13/12/2026: + TG-Surge (Mas Budi: "masukkan ... ke daftar tahap 2"); TG-Calm DIKELUARKAN lagi (Mas Budi: "IYA DEH, KELUARKAN": hasil live 6W/4L -22,4% PF 0,55)
 BASE6_STRATS         = ('brkX2_12h_closed', 'kb1d', 'trend_confirm_4h')
 _wallet_equity_cache = {"ts": 0.0, "value": 0.0}
 
