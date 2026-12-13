@@ -353,7 +353,7 @@
 - TC4H_V2_ENABLED = False (script TrenKonfirmasi-4h sebelum v2 kembali: scan lama, exit lama dengan arm tier biasa dan HTF grace, batas tahan 15 candle 4h, AI open/close sesuai config, modal tier $8) dan hard stop K 1.1 -> 1.5 (cap 10,8% tetap). Reclaim add-fund tetap mati (09/11, TRENDCONFIRM_RECLAIM_ADDFUND_MAX_ADDS = 0). QuickBear TrenKonfirmasi-4h tetap mati (13/12)
 - Dasar: deal sungguhan sebelum v2 (dibuka sebelum 10/11 14:15): 216 deal, 164W/52L, +108,7%, +$31,43, PF 1,34 (PF 3,25 sebelum 20/09 dan 1,24 20/09-09/11 digabung). v2 sejak deploy 10/11 14:15 tidak menghasilkan satu deal pun. KOREKSI: baris "Sejak v2 (10/11) 2 deal 0W/2L" yang saya tampilkan sebelumnya salah (2 deal itu dibuka 10/11 pagi, sebelum v2)
 - Catatan risiko: November (48 deal) -36,5%, PF 0,75, 8 hard stop
-- Rollback: git tag PRE-tc4h-v1-restore
+- Commit e375e22. Rollback: git tag PRE-tc4h-v1-restore
 ### tgcalm-out-stage2 (13/12, Mas Budi: "IYA DEH, KELUARKAN") -- UANG (hanya ukuran/slot), TG-CalmOverbought-4h
 - TG-CalmOverbought-4h dikeluarkan lagi dari daftar tahap 2 (PCT_SIZING_STRATS): tetap $6 flat dan maks 3 deal (config) saat tahap 2 dinyalakan; alasan: hasil live 6W/4L -22,4% PF 0,55. Tahap 2 awal = KeltnerBreak-12h, KeltnerBreak-1D, TrenKonfirmasi-4h, TG-BTCSurge-4h (+ PantulanPanik-4h dan Wyckoff-Spring-4h bila kelak live)
 - Commit 82579b9. Rollback: git tag PRE-tgcalm-out-stage2
