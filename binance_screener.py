@@ -2570,7 +2570,7 @@ PCT_SIZING_FRACTION  = 0.015
 PCT_SIZING_MIN_USD   = 6.0
 PCT_SIZING_MAX_DEALS = 20
 # 18/11/2026 'wyckoff-stage2' (Mas Budi: "MAU"): Wyckoff-Spring-4h joins stage 2 too -> combined cap 20 x 5 + 10 = 110.
-PCT_SIZING_STRATS    = ('brkX2_12h_closed', 'kb1d', 'trend_confirm_4h', 'panic_bounce_4h', 'wyckoff_spring_4h')
+PCT_SIZING_STRATS    = ('brkX2_12h_closed', 'kb1d', 'trend_confirm_4h', 'panic_bounce_4h', 'wyckoff_spring_4h', 'tg_calm_4h', 'tg_surge_4h')   # 13/12/2026: + TG-Calm & TG-Surge (Mas Budi: "masukkan ... ke daftar tahap 2"; sim $410: +13,6% -> +14,8%/thn)
 BASE6_STRATS         = ('brkX2_12h_closed', 'kb1d', 'trend_confirm_4h')
 _wallet_equity_cache = {"ts": 0.0, "value": 0.0}
 
@@ -20351,7 +20351,12 @@ RECLAIM_AF_DIP_PCT = 3.0
 # candle ke-4 sedang berjalan di atas bukanya, semuanya terbentuk setelah deal dibuka) -> tambah 1x base, sekali per deal.
 # Backtest 1 menit (scratchpad quickbull/af_bull.py), Hammer 394 deal: tanpa add-fund +4,11; kembali ke harga beli +6,59 (disini +4,11 -> +6,59);
 # QuickBull 3m n=3 +7,40 (TRAIN +2,82 / TEST +3,83 selisih), ditambah di 52% deal; deal <= -15% naik dari 1,3% ke 4,8%. Wyckoff tetap aturan lama.
-RECLAIM_AF_BULL = {'hammer_cap_4h': (3, 3)}
+# 13/12/2026 'tg-quickbull-af' (Mas Budi: "SETUJU" + "COBA DONG VARIASI LAIN DULU"): TG-CalmOverbought-4h dan TG-BTCSurge-4h juga memakai QuickBull sebagai pemicu add-fund
+# (setelah turun >= 1% [RECLAIM_AF_LIVE_EXTRA], tambah $5,25 sekali) menggantikan 'kembali ke harga beli'. Variasi diuji (scratchpad reclaim3/qb_grid.py, 1 menit, 2022-2026,
+# LTF 1/3/5/10/15 menit x 2/3/4 candle x turun 1/2/3%): kembali ke harga beli +0,77 (Calm) / +1,04 (Surge) per deal; QuickBull turun 1% hampir semua variasi lebih baik
+# (Calm +0,58..+1,54, Surge +1,07..+1,49). Dipilih: Calm 10 menit x 3 candle (+1,54, Latih +1,88 / Uji +1,10, semua tahun positif, deal <= -15% 16,9% vs 20,0%),
+# Surge 3 menit x 3 candle (+1,48, Latih +1,67 / Uji +1,21; dataran k=1..5 stabil +1,4..+1,5). KeltnerBreak-1D tetap 'kembali ke harga beli' (QuickBull +0,60 < +0,71).
+RECLAIM_AF_BULL = {'hammer_cap_4h': (3, 3), 'tg_calm_4h': (10, 3), 'tg_surge_4h': (3, 3)}
 # 13/12/2026 'reclaim-af-3live' (Mas Budi: "OK TAMBAHKAN" + ukuran $5,25): KeltnerBreak-1D, TG-CalmOverbought-4h dan TG-BTCSurge-4h (LIVE, uang asli)
 # memakai pemicu yang sama: harga sempat turun >= 1% di bawah harga beli awal lalu naik lagi ke >= harga beli awal -> tambah satu kali per deal.
 # (dip %, USD tambahan). Hasil uji 0,5x base ($3) tidak bisa dipakai apa adanya karena Binance menolak order < $5 (minNotional), jadi tambahan
@@ -20524,6 +20529,8 @@ def manual_open_own_strategy(sym: str, name: str) -> dict:
         return {"ok": False, "error": f"{name} (paper) tidak dibuka: slot penuh, koin sudah terbuka, atau masih cooldown"}
 
     max_deals = int(load_strategy_config().get(key, {}).get('max_deals', 3) or 3)
+    if PCT_SIZING_ENABLED and key in PCT_SIZING_STRATS:   # 13/12/2026 stage 2
+        max_deals = max(max_deals, PCT_SIZING_MAX_DEALS)
     if deal_count_by_strategy(key) >= max_deals:
         return {"ok": False, "error": f"Slot {name} penuh ({max_deals}). Tidak ada yang dibeli."}
     ok, target_usd, add_usd = open_deal_with_sizing(sym, 1, strategy=key, atr_pct=atrp)
@@ -30242,6 +30249,8 @@ def thread_tg_scan(dry_run: bool = False) -> None:
         return
     cfg = load_strategy_config()
     max_deals = {k: int(cfg.get(k, {}).get('max_deals', 3) or 3) for k in keys}
+    if PCT_SIZING_ENABLED:   # 13/12/2026 stage 2: TG-Calm & TG-Surge ikut maks 20 deal
+        max_deals = {k: (max(v, PCT_SIZING_MAX_DEALS) if k in PCT_SIZING_STRATS else v) for k, v in max_deals.items()}
     ticker = get_ticker_24h()
     if not ticker:
         return
