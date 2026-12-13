@@ -16715,20 +16715,23 @@ def thread2_monitor():
                 do_close = True; _ema20_forced_close = True
                 reason = _ema_reason
         # 08/12/2026 reclaim-addfund (lihat RECLAIM_AF_STRATS): deal live Hammer/Wyckoff yang sempat turun >= 3% lalu kembali ke harga beli -> +1x base
-        if not do_close and strat in RECLAIM_AF_STRATS and price > 0:
+        if not do_close and (strat in RECLAIM_AF_STRATS or strat in RECLAIM_AF_LIVE_EXTRA) and price > 0:
             _af_go = False
+            _af_dip, _af_fixed = RECLAIM_AF_LIVE_EXTRA.get(strat, (None, None))
             _bull_kn = RECLAIM_AF_BULL.get(strat)
             with active_deals_lock:
                 _d_af = active_deals.get(sym)
                 if _d_af is not None:
                     _bf = (lambda _d=dict(_d_af), _kn=_bull_kn: quickbull_af_ok(sym, _d, price, _kn[0], _kn[1])) if _bull_kn else None
-                    _af_go = reclaim_af_step(_d_af, price, _bf)
+                    _af_go = reclaim_af_step(_d_af, price, _bf, _af_dip)
             if _af_go:
                 try:
                     _af_usd = float(load_strategy_config().get(strat, {}).get('base_usd', 6) or 6)
                 except Exception:
                     _af_usd = 6.0
-                log(f"[RECLAIM-AF] {sym} ({strat}) {'QuickBull menyala' if RECLAIM_AF_BULL.get(strat) else 'kembali ke harga beli'} {price:.8g} setelah turun >= {RECLAIM_AF_DIP_PCT:g}% -> add fund ${_af_usd:g}")
+                if _af_fixed:
+                    _af_usd = float(_af_fixed)
+                log(f"[RECLAIM-AF] {sym} ({strat}) {'QuickBull menyala' if RECLAIM_AF_BULL.get(strat) else 'kembali ke harga beli'} {price:.8g} setelah turun >= {(RECLAIM_AF_DIP_PCT if _af_dip is None else _af_dip):g}% -> add fund ${_af_usd:g}")
                 threading.Thread(target=execute_add_fund, args=(sym, _af_usd), daemon=True).start()
         # 03/12/2026 QuickBear (lihat REMARK di quickbear_check): overlay exit, hanya untuk strategi yg kotak "Apply QuickBear"-nya dicentang
         if not do_close and not _is_akum and entry > 0 and is_quickbear_enabled(strat):
@@ -20337,6 +20340,15 @@ RECLAIM_AF_DIP_PCT = 3.0
 # Backtest 1 menit (scratchpad quickbull/af_bull.py), Hammer 394 deal: tanpa add-fund +4,11; kembali ke harga beli +6,59 (disini +4,11 -> +6,59);
 # QuickBull 3m n=3 +7,40 (TRAIN +2,82 / TEST +3,83 selisih), ditambah di 52% deal; deal <= -15% naik dari 1,3% ke 4,8%. Wyckoff tetap aturan lama.
 RECLAIM_AF_BULL = {'hammer_cap_4h': (3, 3)}
+# 13/12/2026 'reclaim-af-3live' (Mas Budi: "OK TAMBAHKAN" + ukuran $5,25): KeltnerBreak-1D, TG-CalmOverbought-4h dan TG-BTCSurge-4h (LIVE, uang asli)
+# memakai pemicu yang sama: harga sempat turun >= 1% di bawah harga beli awal lalu naik lagi ke >= harga beli awal -> tambah satu kali per deal.
+# (dip %, USD tambahan). Hasil uji 0,5x base ($3) tidak bisa dipakai apa adanya karena Binance menolak order < $5 (minNotional), jadi tambahan
+# dinaikkan ke $5,25 (sekitar 0,9x base $6), lebih dekat ke uji 1x base. Backtest 1 menit (scratchpad reclaim3/af3.py, 2.480 deal, per koin TRAIN/TEST):
+# tambah 1x base: KeltnerBreak-1D 1.694 deal +1,36 -> +2,16 per deal (TRAIN +0,85 / TEST +0,75), rugi terburuk -10,4 -> -20,4;
+# TG-Calm 439 deal +1,35 -> +2,25 (+1,19 / +0,54), -12,3 -> -24,6; TG-Surge 347 deal +2,33 -> +3,52 (+1,20 / +1,17), -7,9 -> -15,8.
+# Laba per modal terpakai tidak naik (1D +1,22 vs +1,36), jadi ini menambah ukuran posisi, bukan menambah efisiensi. KeltnerBreak-12h dan
+# TrenKonfirmasi-4h TIDAK ikut (12h sudah punya add-fund sendiri, TC4h pernah dicoba dan dimatikan).
+RECLAIM_AF_LIVE_EXTRA = {'kb1d': (1.0, 5.25), 'tg_calm_4h': (1.0, 5.25), 'tg_surge_4h': (1.0, 5.25)}
 
 
 def quickbull_evaluate(rows, now_ms, ent_min, price, k, nb):
@@ -20376,7 +20388,7 @@ def quickbull_af_ok(sym: str, d: dict, price: float, k: int, nb: int) -> bool:
         return False
 
 
-def reclaim_af_step(pos: dict, price: float, bull_fn=None) -> bool:
+def reclaim_af_step(pos: dict, price: float, bull_fn=None, dip_pct=None) -> bool:
     """Update the reclaim state of one deal/position dict. Returns True exactly once, when the add-fund must happen now.
     bull_fn (Hammer): QuickBull trigger, evaluated only after the deal has dipped >= RECLAIM_AF_DIP_PCT below its entry."""
     if pos.get('af_done') or price <= 0:
@@ -20385,7 +20397,7 @@ def reclaim_af_step(pos: dict, price: float, bull_fn=None) -> bool:
     if eo <= 0:
         return False
     pos['entry_orig'] = eo
-    if price <= eo * (1 - RECLAIM_AF_DIP_PCT / 100.0):
+    if price <= eo * (1 - (RECLAIM_AF_DIP_PCT if dip_pct is None else float(dip_pct)) / 100.0):
         pos['af_below'] = True
         if bull_fn is None:
             return False
