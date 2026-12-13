@@ -2514,6 +2514,44 @@ def apply_one_time_config_migrations():
             done[bx_key] = {"applied_wib": now_wib().strftime('%Y-%m-%d %H:%M:%S'), "detail": gone}
             changed = True
             log(f"[MIGRASI] brkX2-4h latihan: posisi sebelum revisi terakhir dihapus {gone}; hitungan mulai dari 0 ({bx_key})")
+        # 13/12/2026 (Mas Budi: "yang 2W/15L kamu hapus hilangkan destroy"): brkX2-4h latihan -- hapus permanen SEMUA posisi latihan (terbuka dan tertutup). Riwayat
+        # uang asli (39W/11L) di CSV tidak disentuh. Sekali jalan.
+        bx2_key = "reset_brkx2_4h_paper_all_20261213"
+        if bx2_key not in done:
+            gone = {}
+            try:
+                pt = os.path.join(DATA_DIR, "paper_test.json")
+                if os.path.exists(pt):
+                    with open(pt, encoding='utf-8') as f:
+                        js = json.load(f)
+                    st = js.get('brkX2_4h')
+                    if isinstance(st, dict):
+                        for part in ('closed', 'open'):
+                            gone[part] = len(st.get(part) or [])
+                            st[part] = []
+                        with open(pt, 'w', encoding='utf-8') as f:
+                            json.dump(js, f, indent=2, default=str)
+            except Exception as e:
+                log(f"WARN [MIGRASI] {bx2_key}: {e}")
+            done[bx2_key] = {"applied_wib": now_wib().strftime('%Y-%m-%d %H:%M:%S'), "detail": gone}
+            changed = True
+            log(f"[MIGRASI] brkX2-4h latihan: semua posisi dihapus {gone}; hitungan mulai dari 0 ({bx2_key})")
+        # 13/12/2026 (Mas Budi: "OK BAIK" / "OK"): QuickBear TrenKonfirmasi-4h dimatikan (uji 1 menit: menutup 1-5% deal, -0,08 poin per deal);
+        # AI open KeltnerBreak-12h dimatikan (sejak 30/11: disetujui AI n=32 rata-rata -5,20%, ditolak AI n=15 -0,97%). Sekali jalan; ubahan Mas sesudahnya dihormati.
+        cfg2_key = "cfg_qb_tc4h_off_ai_open_kb12h_off_20261213"
+        if cfg2_key not in done:
+            try:
+                cfg = load_strategy_config()
+                if isinstance(cfg.get('trend_confirm_4h'), dict):
+                    cfg['trend_confirm_4h']['quickbear'] = False
+                if isinstance(cfg.get('brkX2_12h_closed'), dict):
+                    cfg['brkX2_12h_closed']['ai_call_open'] = False
+                save_strategy_config(cfg)
+            except Exception as e:
+                log(f"WARN [MIGRASI] {cfg2_key}: {e}")
+            done[cfg2_key] = {"applied_wib": now_wib().strftime('%Y-%m-%d %H:%M:%S')}
+            changed = True
+            log(f"[MIGRASI] QuickBear TrenKonfirmasi-4h OFF, AI open KeltnerBreak-12h OFF ({cfg2_key})")
         # 12/12/2026 (Mas Budi: "patch dan reset counter nya jadi 0 dan hilangkan semua deals"): Hammer-Kapitulasi-4h latihan -- hapus SEMUA posisi
         # latihan (terbuka dan tertutup) dan hitung dari 0. Riwayat deal UANG ASLI Hammer di Closed Trades tidak disentuh. Sekali jalan.
         hq_key = "reset_hammer_paper_quickbull_20261212"
@@ -10644,7 +10682,7 @@ def reclaim_addfund_trend_gate_ok(symbol: str) -> tuple:
 # thread2_monitor() (REUSE get_live_ema20_reclaim_signal() yg SUDAH LIVE sejak 17/10/2026,
 # cuma JUMLAH tambahannya diubah dari "dobel modal awal" jadi "sampai modal normal penuh").
 SMALLSTART_FULL_TARGET_USD = {
-    'brkX2_12h_closed': 60.0,   # modal normal lama (base_usd sebelum patch ini)
+    'brkX2_12h_closed': 24.0,   # 13/12/2026 (Mas Budi: "ke usdt 24"): 60 -> 24 (modal normal lama $60 / maks 3 kali tambah). Uji dompet $410 tahap 2: target $60 turun terdalam -21,1% & rugi satu deal -$12,81, target $24 -17,3% & -$5,25, tanpa add-fund -13,1%; untung/thn sama (+14,4..15,2%)
     # 01/11/2026 (patch "addfund-target-increase", permintaan eksplisit Mas Budi -- "nambah
     # add fund pada TrenKonfirmasi-4h dan Decouple-4h agar diperbesar, gak nendang itu",
     # dipilih lewat AskUserQuestion dari opsi "rekomendasi"): trend_confirm_4h 30->40 (target
@@ -10685,7 +10723,7 @@ SMALLSTART_FULL_TARGET_USD = {
 # 3,81%->6,95%. Trade yang jadi lebih jelek krn sinyal palsu ADA (24% trade, avg -3,16%)
 # tapi kalah jumlah & besaran dari yang diuntungkan (36% trade, avg +4,33%) -- net positif.
 KB12H_RECLAIM_ADDFUND_TOLERANCE_PCT = 10.0  # 0 (full reclaim) -> 10 (longgar, puncak genuine)
-KB12H_RECLAIM_ADDFUND_MAX_ADDS      = 3     # 1 -> 3
+KB12H_RECLAIM_ADDFUND_MAX_ADDS      = 1     # 1 -> 3; 13/12/2026 kembali ke 1 (Mas Budi: total target $24, maks 1 kali tambah)
 KB12H_RECLAIM_ADDFUND_STEP_USD      = SMALLSTART_FULL_TARGET_USD['brkX2_12h_closed'] - 8.0
 # step = $52 ($60-$8), SAMA PERSIS besarnya dgn add pertama -- konsisten dgn pola TC4h.
 # TIER_TARGETS efektif: $8 (base) -> $60 (add ke-1) -> $112 (ke-2) -> $164 (ke-3).
