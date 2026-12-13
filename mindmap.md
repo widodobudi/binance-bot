@@ -349,6 +349,11 @@
 - Hammer: pemicu add-fund diganti QuickBull (3m, 3 candle tutup hijau + candle ke-4 berjalan hijau) setelah harga sempat turun >= 3% di bawah harga beli; tambah 1x base sekali per deal. Wyckoff tetap aturan lama (kembali ke harga beli). Semua posisi latihan Hammer dihapus dan hitungan 0/15 sejak 12/12 18:29 WIB (migrasi reset_hammer_paper_quickbull_20261212). Riwayat uang asli Hammer tidak disentuh. Rollback: tag PRE-hammer-quickbull-af
 ### kb12h-ekstrem-max1 (12/12, Mas Budi: "OK INI SAJA") -- UANG, KeltnerBreak-12h
 - Tier Ekstrem (ATR >= 7%) tidak lagi diblokir total sejak 09/11: boleh, tetapi maksimal 1 deal Ekstrem KeltnerBreak-12h terbuka bersamaan (KB12H_EKSTREM_MAX_CONCURRENT=1). Saringan RSI/Keltner/BTC tetap. Backtest lama (954 vs 784 deal): -0,03% vs -0,10% per deal; selisih kecil. Rollback: tag PRE-kb12h-extreme-max1
+### tc4h-v1-restore (13/12, Mas Budi: "SAYA INGIN PAKAI SCRIPT YANG HASILKAN PF DI ATAS 0; JADI YANG 3.25 DAN YANG 1.24 DIGABUNG") -- UANG, TrenKonfirmasi-4h
+- TC4H_V2_ENABLED = False (script TrenKonfirmasi-4h sebelum v2 kembali: scan lama, exit lama dengan arm tier biasa dan HTF grace, batas tahan 15 candle 4h, AI open/close sesuai config, modal tier $8) dan hard stop K 1.1 -> 1.5 (cap 10,8% tetap). Reclaim add-fund tetap mati (09/11, TRENDCONFIRM_RECLAIM_ADDFUND_MAX_ADDS = 0). QuickBear TrenKonfirmasi-4h tetap mati (13/12)
+- Dasar: deal sungguhan sebelum v2 (dibuka sebelum 10/11 14:15): 216 deal, 164W/52L, +108,7%, +$31,43, PF 1,34 (PF 3,25 sebelum 20/09 dan 1,24 20/09-09/11 digabung). v2 sejak deploy 10/11 14:15 tidak menghasilkan satu deal pun. KOREKSI: baris "Sejak v2 (10/11) 2 deal 0W/2L" yang saya tampilkan sebelumnya salah (2 deal itu dibuka 10/11 pagi, sebelum v2)
+- Catatan risiko: November (48 deal) -36,5%, PF 0,75, 8 hard stop
+- Rollback: git tag PRE-tc4h-v1-restore
 ### tgcalm-out-stage2 (13/12, Mas Budi: "IYA DEH, KELUARKAN") -- UANG (hanya ukuran/slot), TG-CalmOverbought-4h
 - TG-CalmOverbought-4h dikeluarkan lagi dari daftar tahap 2 (PCT_SIZING_STRATS): tetap $6 flat dan maks 3 deal (config) saat tahap 2 dinyalakan; alasan: hasil live 6W/4L -22,4% PF 0,55. Tahap 2 awal = KeltnerBreak-12h, KeltnerBreak-1D, TrenKonfirmasi-4h, TG-BTCSurge-4h (+ PantulanPanik-4h dan Wyckoff-Spring-4h bila kelak live)
 - Commit 82579b9. Rollback: git tag PRE-tgcalm-out-stage2

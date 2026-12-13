@@ -260,7 +260,7 @@ HARD_STOP_MULT_BY_STRATEGY = {
     # (lebih sering kena hard-stop, tiap kejadian lebih dangkal). Gerbang BTC HTF (12H/1D, semua
     # varian) juga diuji sama persis (3x cross-check) -- TIDAK membantu, konsisten dgn catatan lama
     # 10/10/2026, jadi TIDAK dipasang.
-    'trend_confirm_4h': 1.1,   # 10/11/2026 tc4h-v2: 1.5 -> 1.1 (v2 backtest uses tier base x1.1); was 20/09/2026: 1.1 -> 1.5 + cap 10.8%
+    'trend_confirm_4h': 1.5,   # 13/12/2026 kembali ke 1.5 (script sebelum v2); 10/11/2026 tc4h-v2 sempat 1.1; 20/09/2026: 1.1 -> 1.5 + cap 10.8%
     # 10/10/2026 (permintaan Mas Budi, backtest cache_1h 175 pair 2022-2026): ketiganya pola sama
     # -- K makin tinggi makin untung (avg per-trade naik, hard-stop rate turun), K=1.3 titik
     # seimbang sebelum worst-case per-trade mulai memberat cepat. Decouple-4h avg +0.347%->+0.368%,
@@ -733,7 +733,7 @@ TRENDCONFIRM_MAX_DEALS       = 3        # mulai konservatif -- frekuensi sinyal 
 # the tier threshold, progressive trailing, no BB-Upper arm-early, no HTF trailing grace, timeout 20 x 4h.
 # $8 per deal, no add-fund. The old scan (thread_trendconfirm_scan) is kept; TC4H_V2_ENABLED=False reverts.
 # Scripts: scratchpad newstrat/ (k4h_feat.py, k4h_search.py, k4h2_1m.py).
-TC4H_V2_ENABLED   = True
+TC4H_V2_ENABLED   = False   # 13/12/2026 (Mas Budi: "tidak mau pakai script sejak v2; saya ingin script yang hasilkan PF di atas 1, yang 3.25 dan 1.24 digabung"): kembali ke script TrenKonfirmasi-4h sebelum v2 (216 deal, 164W/52L, +108,7%, PF 1,34). v2 sejak 10/11 14:15 tidak menghasilkan satu deal pun. Reclaim add-fund tetap mati (09/11)
 TC4H_V2_ARM_MULT  = 6.0
 TC4H_V2_RSI_MAX   = 65.0
 TC4H_V2_RVOL_MAX  = 3.0
