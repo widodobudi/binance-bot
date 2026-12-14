@@ -20604,6 +20604,22 @@ RECLAIM_AF_PAPER_DIP = {'turnpoint_4h': 1.0}
 RECLAIM_AF_LIVE_EXTRA = {'kb1d': (1.0, 5.25), 'tg_calm_4h': (1.0, 5.25), 'tg_surge_4h': (1.0, 5.25)}
 
 
+_paper_px_cache = {}
+
+
+def _paper_last_price(sym) -> float:
+    """Live price for the paper-deal chart button, cached 20 s per symbol so the 60-second dashboard refresh does not hammer Binance."""
+    now = time.time(); c = _paper_px_cache.get(sym)
+    if c and now - c[0] < 20:
+        return c[1]
+    try:
+        px = float(get_price_now(sym) or 0.0)
+    except Exception:
+        px = 0.0
+    _paper_px_cache[sym] = (now, px)
+    return px
+
+
 def quickbull_evaluate(rows, now_ms, ent_min, price, k, nb):
     """Pure decision logic. rows = 1-minute klines [(open_ms, open, close)], k = LTF minutes, nb = closed bullish bars needed before the running one.
     True when the running LTF bar (started at/after the entry minute) is above its open and the nb bars before it are each fully after the entry minute
@@ -22620,14 +22636,89 @@ function refreshShadowChart() {
         var tag = (s.n_closed >= s.target && k !== 'dipbuy_universe') ? ' <span style="color:var(--green);font-weight:600">TERCAPAI!</span>' : '';
         var pfTxt = (s.pf === null || s.pf === undefined) ? '-' : s.pf;
         var openTxt = s.n_open ? (' | ' + s.n_open + ' open') : '';
+        // 14/12/2026 'paper-chart-buttons': a paper strategy with deals gets a toggle that lists its open + closed deals with TradingView / Chart Deal buttons.
+        var tog = '', detail = '';
+        window._paperDeals = window._paperDeals || {};
+        window._paperExpanded = window._paperExpanded || {};
+        if (s.paper && ((s.open && s.open.length) || (s.closed && s.closed.length))) {
+          window._paperDeals[k] = {open: s.open || [], closed: s.closed || []};
+          var isExp = !!window._paperExpanded[k];
+          tog = ' <a href="javascript:void(0)" class="paper-toggle" data-pk="' + k + '" style="color:#58a6ff;text-decoration:none;margin-left:6px">' + (isExp ? '&#9662; sembunyikan deal' : '&#9656; lihat deal') + '</a>';
+          if (isExp) { detail = paperDealsHtml(k, window._paperDeals[k]); }
+        }
         return '<div style="display:flex;align-items:center;gap:8px;margin-bottom:6px;font-size:11px">'
           + '<div style="width:150px;flex-shrink:0;text-align:right;color:var(--text)">' + SHADOW_LABELS[k] + '</div>'
-          + '<div style="flex:1;color:var(--muted)">#' + s.n_closed + '/' + s.target + ' (WR ' + s.wr + '%, PF ' + pfTxt + ')' + openTxt + tag + '</div>'
-          + '</div>';
+          + '<div style="flex:1;color:var(--muted)">#' + s.n_closed + '/' + s.target + ' (WR ' + s.wr + '%, PF ' + pfTxt + ')' + openTxt + tag + tog + '</div>'
+          + '</div>' + detail;
       }).join('');
     })
     .catch(function(){});
 }
+// 14/12/2026 'paper-chart-buttons' (Mas Budi: "Mau"): list of a paper strategy's open + closed deals with the same two chart buttons as live deals.
+// TradingView = plain chart; Chart Deal = candle chart with Base / Average / Close markers (reuses /api/deal_chart + renderDealCandleSVG).
+function paperDealsHtml(k, P) {
+  var th = 'style="text-align:left;padding:3px 6px;border-bottom:1px solid var(--border);color:var(--muted);font-weight:600;white-space:nowrap"';
+  var td = 'style="padding:3px 6px;border-bottom:1px solid var(--border);white-space:nowrap"';
+  var btn = 'border:none;border-radius:4px;padding:2px 6px;font-size:9px;cursor:pointer;font-family:var(--font);white-space:nowrap';
+  function btns(r, kind, i) {
+    return '<button type="button" class="paper-chart-btn" data-act="tv" data-sym="' + r.sym + '" data-pk="' + k + '" style="background:#2962ff;color:#fff;' + btn + '">TradingView</button> '
+         + '<button type="button" class="paper-chart-btn" data-act="deal" data-kind="' + kind + '" data-i="' + i + '" data-pk="' + k + '" style="background:var(--yellow);color:#1a1300;' + btn + '">Chart Deal</button>';
+  }
+  var h = '<div style="margin:0 0 10px 158px;font-size:10px;overflow-x:auto"><table style="border-collapse:collapse;width:100%"><thead><tr>'
+        + '<th ' + th + '>Pair</th><th ' + th + '>Buka (WIB)</th><th ' + th + '>Status</th><th ' + th + '>Chart</th></tr></thead><tbody>';
+  (P.open || []).forEach(function(r, i) {
+    var lp = parseFloat(r.last_price) || 0, en = parseFloat(r.entry_price) || 0;
+    var pc = (lp > 0 && en > 0) ? ((lp / en - 1) * 100) : null;
+    h += '<tr><td ' + td + '>' + r.sym + '</td><td ' + td + '>' + (r.opened_at || '-') + '</td><td ' + td + ' style="color:var(--yellow)">berjalan'
+       + (pc === null ? '' : ' (' + (pc >= 0 ? '+' : '') + pc.toFixed(2) + '%)') + '</td><td ' + td + '>' + btns(r, 'open', i) + '</td></tr>';
+  });
+  for (var i = (P.closed || []).length - 1; i >= 0; i--) {
+    var r = P.closed[i], pc = parseFloat(r.pct) || 0;
+    h += '<tr><td ' + td + '>' + r.sym + '</td><td ' + td + '>' + (r.opened_at || '-') + '</td><td ' + td + '>tutup ' + (r.closed_at || '') + ' <span style="color:'
+       + (pc >= 0 ? '#3fb950' : '#f85149') + '">' + (pc >= 0 ? '+' : '') + pc.toFixed(2) + '%</span> <span style="color:var(--muted)">' + (r.reason || '') + '</span></td><td ' + td + '>' + btns(r, 'closed', i) + '</td></tr>';
+  }
+  return h + '</tbody></table></div>';
+}
+function openPaperDealChart(k, kind, i) {
+  var P = (window._paperDeals || {})[k]; if (!P) return;
+  var r = (P[kind] || [])[i]; if (!r) return;
+  var label = SHADOW_LABELS[k] || k;
+  if (kind === 'open') {
+    openActiveDealChartModal(r.sym, label, r.opened_at, r.entry_price, r.last_price || r.entry_price, k);
+    return;
+  }
+  var modal = document.getElementById('deal-chart-modal'), titleEl = document.getElementById('deal-chart-title');
+  var legendEl = document.getElementById('deal-chart-legend'), bodyEl = document.getElementById('deal-chart-body');
+  titleEl.textContent = r.sym.replace('USDT', '/USDT') + ' \u2014 ' + label;
+  legendEl.innerHTML = '';
+  bodyEl.innerHTML = '<div style="color:var(--muted);padding:30px;text-align:center">Memuat candle dari Binance...</div>';
+  modal.style.display = 'flex';
+  var qs = 'symbol=' + encodeURIComponent(r.sym) + '&open_time=' + encodeURIComponent(r.opened_at || '') + '&close_time=' + encodeURIComponent(r.closed_at || '') + '&strategy=' + encodeURIComponent(k);
+  fetch('/api/deal_chart?' + qs).then(function(resp) { return resp.json(); }).then(function(d) {
+    if (!d.ok) { bodyEl.innerHTML = '<div style="color:var(--red);padding:20px;text-align:center">Gagal memuat chart: ' + (d.error || '?') + '</div>'; return; }
+    var avg = parseFloat(r.entry_price) || 0;
+    var base = parseFloat(r.entry_orig) || avg;
+    var exit = parseFloat(r.exit_price) || 0, pct = parseFloat(r.pct) || 0;
+    var hasAdd = base > 0 && Math.abs(avg - base) / base > 0.0005;
+    bodyEl.innerHTML = renderDealCandleSVG(d.candles || [], d.open_ms, d.close_ms, base, avg, exit);
+    legendEl.innerHTML = '<span style="color:#58a6ff">&#9679; Base Order</span> ' + fmtPriceJs(base) + ' &nbsp; '
+      + (hasAdd ? '<span style="color:var(--yellow)">&#9679; Average Order</span> ' + fmtPriceJs(avg) + ' (setelah add-fund) &nbsp; ' : '<span style="color:var(--muted)">(tidak ada add-fund)</span> &nbsp; ')
+      + '<span style="color:' + (pct >= 0 ? '#3fb950' : '#f85149') + '">&#9679; Close</span> ' + fmtPriceJs(exit) + ' (' + (pct >= 0 ? '+' : '') + pct.toFixed(2) + '%, deal latihan)'
+      + '<br>Deal LATIHAN (tanpa uang asli). Interval candle: ' + (d.interval || '-') + ' \u2014 jam ditampilkan WIB.';
+  }).catch(function(e) {
+    bodyEl.innerHTML = '<div style="color:var(--red);padding:20px;text-align:center">Gagal memuat chart: ' + e + '</div>';
+  });
+}
+document.addEventListener('click', function(e) {
+  var t = e.target; if (!t || !t.closest) return;
+  var tg = t.closest('.paper-toggle');
+  if (tg) { var pk = tg.getAttribute('data-pk'); window._paperExpanded = window._paperExpanded || {}; window._paperExpanded[pk] = !window._paperExpanded[pk]; refreshShadowChart(); return; }
+  var b = t.closest('.paper-chart-btn');
+  if (b) {
+    if (b.getAttribute('data-act') === 'tv') { openTradingViewChart(b.getAttribute('data-sym'), SHADOW_LABELS[b.getAttribute('data-pk')] || ''); }
+    else { openPaperDealChart(b.getAttribute('data-pk'), b.getAttribute('data-kind'), parseInt(b.getAttribute('data-i'), 10)); }
+  }
+});
 setInterval(refreshShadowChart, 60000);
 refreshShadowChart();
 
@@ -39014,9 +39105,16 @@ def run_web_dashboard():
                 gross_win = sum(c['pct'] for c in closed if c['pct'] > 0)
                 gross_loss = -sum(c['pct'] for c in closed if c['pct'] <= 0)
                 pf = (gross_win / gross_loss) if gross_loss > 0 else (float('inf') if gross_win > 0 else 0)
+                # 14/12/2026 'paper-chart-buttons' (Mas Budi: "Mau"): paper deals get the same TradingView / Chart Deal buttons as live ones.
+                # "paper": True marks them for the Monitor panel; open positions carry last_price (cached 20 s); closed list is the last 50 (was 10).
+                _open_view = []
+                for _p in paper_snap[key]['open']:
+                    _pv = dict(_p)
+                    _pv['last_price'] = _paper_last_price(_p.get('sym'))
+                    _open_view.append(_pv)
                 out[key] = {"target": PAPER_TEST_TARGET, "n_closed": n, "n_open": len(paper_snap[key]['open']),
                             "wr": round(wr, 1), "pf": (round(pf, 2) if pf != float('inf') else None),
-                            "open": paper_snap[key]['open'], "closed": closed[-10:]}
+                            "open": _open_view, "closed": closed[-50:], "paper": True}
             return jsonify({"ok": True, **out})
 
         @app.route("/api/shadow_fwdtest_raw")
