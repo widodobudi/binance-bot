@@ -357,7 +357,7 @@
 ### tc4h-qb-only (16/12, Mas Budi: "Mau saya ganti exit TrenKonfirmasi-4h menjadi QuickBear X=1% tanpa trailing" -> "MAU") -- UANG
 - TrenKonfirmasi-4h (V4, uang asli $30) tidak lagi meng-arm trailing (termasuk arm dini BB-Upper): flag TC4H_QB_ONLY menahan blok arm di thread2_monitor. Exit = QuickBear X=1% (3 candle 3 menit turun berturut-turut + candle berjalan turun, cek harga akhir >= entry + fee + 0,3%), hard stop K1,5 maks 10,8%, batas 15 candle 4h; AI close tetap. Migrasi sekali jalan: quickbear ON, quickbear_x_pct 1.0. Deal yang sudah armed sebelum patch (bila ada) tetap memakai trailing-nya.
 - Dasar: uji 1 menit 1.365 sinyal V4 2022-2026 tanpa AI (scratchpad reclaim3/tc4h_qb_vs_trail.py): trailing -0,25%/deal PF 0,80 menang 60% vs QuickBear saja X=1% -0,13% PF 0,93 menang 73%; latih +0,05 vs -0,11, uji -0,34 vs -0,40; 4 dari 5 tahun lebih baik (2022 -0,90 vs -0,09); hard stop 7% -> 13%. Tetap negatif per dolar tanpa AI. Menu TAHAP 2 bagian 3 dan 5 diperbarui.
-- Commit HASH_TQB. Rollback: git tag PRE-tc4h-qb-only (TC4H_QB_ONLY=False, quickbear tc4h False di Control)
+- Commit c236811. Rollback: git tag PRE-tc4h-qb-only (TC4H_QB_ONLY=False, quickbear tc4h False di Control)
 
 ### tgcalm-stage2 (16/12, Mas Budi: '"calm tidak" ini saya salah beri keputusan' lalu "MAU") -- UANG
 - TG-CalmOverbought-4h masuk Tahap 2: base_usd 6 -> 30, max_deals 3 (migrasi sekali jalan tgcalm_*_20261216); STAGE2_FIXED_SLOTS = {trend_confirm_4h: 4, tg_calm_4h: 3} (batas gabungan = 7 + 10, eksposur = saldo). Aturan lain tidak berubah: batas 1 Ekstrem, QuickBear X=3% (3 menit), add-fund QuickBull (turun >= 1%, 3 candle 10 menit) $5,25 sekali, arm 5x tier, hard stop K1,1, tahan 15 candle 4h, tanpa AI, tanpa gerbang BTC.
