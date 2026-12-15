@@ -356,7 +356,7 @@
 - Commit e375e22. Rollback: git tag PRE-tc4h-v1-restore
 ### perf-status-badge (15/12, Mas Budi: "kenapa 3 strategi ini tidak ada statusnya apakah PT, Real, AT, X atau XP") -- tampilan saja
 - Panel Performance (Monitor) dulu hanya memberi tanda "PT" pada strategi latihan; strategi uang asli tidak punya tanda apa pun. Sekarang SETIAP baris strategi utama punya lencana status yang sama dengan panel Control: R (aktif uang asli), PT (latihan), AT (aturan), X (mati sementara), XP (mati permanen). Server mengirim field "kind" per baris di /api/strategy_performance (XP dari get_terminated_strategies, X dari is_strategy_enabled, PT dari LIVE_TO_PAPER/PAPER_ONLY_OLD/paper, AT rule_triggered, selain itu R). Sub-baris (aturan sekarang, riwayat uang asli dulu) tidak diberi lencana.
-- Commit HASH_PSB. Rollback: git tag PRE-perf-status-badge
+- Commit 32e2266. Rollback: git tag PRE-perf-status-badge
 
 ### stage2-option-b (15/12, Mas Budi: "B") -- UANG (hanya bila saklar tahap 2 dinyalakan; saklar masih MATI)
 - Tahap 2 bertahap per strategi: slot 20 hanya untuk KeltnerBreak-12h dan KeltnerBreak-1D; TrenKonfirmasi-4h (V4) dan TG-BTCSurge-4h tetap nilai Control (3). Latihan PantulanPanik/Wyckoff tetap 20 seperti sebelumnya (tanpa uang). Dict baru PCT_SIZING_MAX_DEALS_BY_STRAT + fungsi pct_slot_cap(); semua tempat yang dulu memakai PCT_SIZING_MAX_DEALS (KB12h/TC4h/KB1D/TG/PB/Wyckoff/manual open) memakainya. Batas gabungan = jumlah slot per strategi + 10 (= 96), eksposur tetap sebesar saldo.
