@@ -357,7 +357,7 @@
 ### tgcalm-stage2 (16/12, Mas Budi: '"calm tidak" ini saya salah beri keputusan' lalu "MAU") -- UANG
 - TG-CalmOverbought-4h masuk Tahap 2: base_usd 6 -> 30, max_deals 3 (migrasi sekali jalan tgcalm_*_20261216); STAGE2_FIXED_SLOTS = {trend_confirm_4h: 4, tg_calm_4h: 3} (batas gabungan = 7 + 10, eksposur = saldo). Aturan lain tidak berubah: batas 1 Ekstrem, QuickBear X=3% (3 menit), add-fund QuickBull (turun >= 1%, 3 candle 10 menit) $5,25 sekali, arm 5x tier, hard stop K1,1, tahan 15 candle 4h, tanpa AI, tanpa gerbang BTC.
 - Dasar: live 10 deal (6W/4L, -5,55% / +$0,79); bila batas 1 Ekstrem diterapkan +16,3..+19,8% (7-8 deal); backtest 439 deal +1,35%/deal, +2,88% dengan add-fund QuickBull, 5/5 tahun positif. Batas Ekstrem belum teruji live. Menu TAHAP 2 diperbarui (baris TG-Calm di tabel Open deal).
-- Commit HASH_TGC. Rollback: git tag PRE-tgcalm-stage2 (nilai lama di config: base 6)
+- Commit 36bca73. Rollback: git tag PRE-tgcalm-stage2 (nilai lama di config: base 6)
 
 ### three-to-pt (16/12, Mas Budi: "saya gak mau deh yang Real tapi sama sekali belum ada performance Win masuk Tahap 2, malah biarkan ... main dulu di PT") -- UANG (mengurangi risiko)
 - KeltnerBreak-12h (brkX2_12h_closed), KeltnerBreak-1D (kb1d) dan TG-BTCSurge-4h (tg_surge_4h) dialihkan dari uang asli ke latihan (PT): masuk LIVE_TO_PAPER, scanner tetap jalan, open_deal_with_sizing() mencatat posisi latihan (maks 5 bersamaan, 1 per koin, cooldown 8 jam). Hitungan latihan mulai 0/15. Tidak ada deal uang asli yang sedang berjalan untuk ketiganya (0 berjalan saat dialihkan).
