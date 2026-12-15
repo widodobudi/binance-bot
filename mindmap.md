@@ -354,6 +354,11 @@
 - Dasar: deal sungguhan sebelum v2 (dibuka sebelum 10/11 14:15): 216 deal, 164W/52L, +108,7%, +$31,43, PF 1,34 (PF 3,25 sebelum 20/09 dan 1,24 20/09-09/11 digabung). v2 sejak deploy 10/11 14:15 tidak menghasilkan satu deal pun. KOREKSI: baris "Sejak v2 (10/11) 2 deal 0W/2L" yang saya tampilkan sebelumnya salah (2 deal itu dibuka 10/11 pagi, sebelum v2)
 - Catatan risiko: November (48 deal) -36,5%, PF 0,75, 8 hard stop
 - Commit e375e22. Rollback: git tag PRE-tc4h-v1-restore
+### stage2-option-b (15/12, Mas Budi: "B") -- UANG (hanya bila saklar tahap 2 dinyalakan; saklar masih MATI)
+- Tahap 2 bertahap per strategi: slot 20 hanya untuk KeltnerBreak-12h dan KeltnerBreak-1D; TrenKonfirmasi-4h (V4) dan TG-BTCSurge-4h tetap nilai Control (3). Latihan PantulanPanik/Wyckoff tetap 20 seperti sebelumnya (tanpa uang). Dict baru PCT_SIZING_MAX_DEALS_BY_STRAT + fungsi pct_slot_cap(); semua tempat yang dulu memakai PCT_SIZING_MAX_DEALS (KB12h/TC4h/KB1D/TG/PB/Wyckoff/manual open) memakainya. Batas gabungan = jumlah slot per strategi + 10 (= 96), eksposur tetap sebesar saldo.
+- Base tetap max($6, 1,5% saldo) = $6 pada saldo $400. PCT_SIZING_ENABLED TETAP False: dengan saklar mati semua strategi tetap 3 slot (diuji: OFF 3/3/3/3, ON 20/20/3/3). Menu TAHAP 2 diperbarui. Saklar dinyalakan hanya setelah Mas Budi bilang.
+- Commit HASH_S2B. Rollback: git tag PRE-stage2-b-slots
+
 ### paper-chart-buttons (14/12, Mas Budi: "memungkinkan dong paper test ... diadakan tombol chart seperti pada LIVE" lalu "Mau") -- tampilan saja
 - Panel Monitor "Shadow / Paper Test": tiap strategi latihan yang punya deal dapat tautan "lihat deal" yang membuka daftar deal berjalan + tutup (50 terakhir) dengan kolom Chart berisi tombol TradingView dan Chart Deal (modal yang sama dengan Closed/Active Deals: candle timeframe strategi, marker Base/Average/Close atau Entry/SEKARANG). Deal berjalan memakai harga sekarang (last_price, cache 20 detik di /api/shadow_fwdtest_status), deal tutup memakai harga keluar dan jam tutup yang tersimpan.
 - Server: /api/shadow_fwdtest_status mengirim "paper": true, open + last_price, closed 50 terakhir (sebelumnya 10). Tidak menyentuh aturan strategi atau uang.
