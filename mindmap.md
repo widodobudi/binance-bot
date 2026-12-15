@@ -356,7 +356,7 @@
 - Commit e375e22. Rollback: git tag PRE-tc4h-v1-restore
 ### rename-panicbounce (16/12, Mas Budi: "ganti saja deh jadi PanicBounce") -- tampilan saja
 - Nama tampilan strategi key panic_bounce_4h diganti dari "PantulanPanik-4h" menjadi "PanicBounce-4h" di seluruh kode (label Control/Performance/Monitor/Closed Trades, kandidat terdekat, scan blockers, heartbeat, dropdown Manual Scan, pesan Telegram dan log, menu TAHAP 2). Key internal panic_bounce_4h, data deal latihan, dan semua aturan TIDAK berubah. Catatan lama di mindmap ini yang menyebut "PantulanPanik" tetap sebagai riwayat. Snapshot scan_blockers.json lama berlabel PantulanPanik-4h tidak ditampilkan lagi (whitelist), yang baru muncul setelah scan berikutnya.
-- Commit HASH_RPB. Rollback: git tag PRE-rename-panicbounce
+- Commit c37f765. Rollback: git tag PRE-rename-panicbounce
 
 ### stage2-base30 (15/12, Mas Budi: "saya tidak mau gunakan 1.5% dari saldo ... base order antara usdt 30-50" lalu "mau" untuk $30 / maks 4) -- UANG, langsung berlaku setelah deploy
 - Tahap 2 diganti: base TETAP $30 per deal (bukan 1,5% saldo; PCT_SIZING_ENABLED tetap False) untuk 4 strategi uang asli, slot (max_deals) KeltnerBreak-12h 4, KeltnerBreak-1D 4, TrenKonfirmasi-4h 4, TG-BTCSurge-4h 3. Lewat migrasi sekali jalan di apply_one_time_config_migrations() (base_usd 6->30; max_deals 2/3/3/3 -> 4/4/4/3), jadi Mas masih bebas mengubahnya di Strategy Control. KeltnerBreak-12h tier Aktif x3 = $90. Add-fund KeltnerBreak-1D dan TG-BTCSurge-4h tetap $5,25; add-fund KeltnerBreak-12h (isi sampai total $24) tidak menyala lagi karena modal sudah di atas $24 (log "tidak ada yg perlu ditambah"). Batas rugi harian ($17,5) dan mingguan tidak diubah.
