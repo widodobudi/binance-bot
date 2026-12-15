@@ -22563,7 +22563,18 @@ function renderPerfChart(data) {
         var note = cut >= 0 ? nm.slice(cut + 2, -1) : '';
         var noteHtml = note ? '<div style="font-size:9px;color:var(--muted);font-weight:400">' + note + '</div>' : '';
         if (r.paper) noteHtml += '<div title="' + (r.reset_note || '') + '" style="font-size:10px;color:#4c8fe0;font-weight:600' + (r.reset_note ? ';cursor:help;text-decoration:underline dotted' : '') + '">counter #' + r.n + '/' + r.target + (r.n >= r.target ? ' &#10003; siap ditinjau' : '') + '</div>';
-        var paperHtml = isPaper ? ' <span style="font-size:8px;color:#4c8fe0;background:rgba(76,143,224,0.14);border:1px solid #4c8fe0;border-radius:3px;padding:0 3px" title="PT = Paper Test: latihan, tanpa uang asli">PT</span>' : '';
+        // 15/12/2026 'perf-status-badge': status badge for EVERY strategy row (R / PT / AT / X / XP), same meanings as the Control panel
+        var KIND_BADGE = {
+          R:  {c: '#2ea043', bg: 'rgba(46,160,67,0.14)',   t: 'R = Real: aktif, boleh membeli dengan uang asli'},
+          PT: {c: '#4c8fe0', bg: 'rgba(76,143,224,0.14)',  t: 'PT = Paper Test: latihan, tanpa uang asli'},
+          AT: {c: '#9a7bd8', bg: 'rgba(154,123,216,0.14)', t: 'AT = Aturan: membeli dengan uang asli hanya kalau aturan buatan sendiri terpenuhi'},
+          X:  {c: '#8b949e', bg: 'rgba(139,148,158,0.14)', t: 'X = Mati sementara: tidak membuka deal, bisa dinyalakan lagi'},
+          XP: {c: '#b0766f', bg: 'rgba(176,118,111,0.14)', t: 'XP = Mati Permanen: dihentikan, kodenya dimatikan'}
+        };
+        var kb_ = r.kind && KIND_BADGE[r.kind];
+        var paperHtml = kb_
+          ? ' <span style="font-size:8px;font-weight:600;color:' + kb_.c + ';background:' + kb_.bg + ';border:1px solid ' + kb_.c + ';border-radius:3px;padding:0 3px" title="' + kb_.t + '">' + r.kind + '</span>'
+          : (isPaper ? ' <span style="font-size:8px;color:#4c8fe0;background:rgba(76,143,224,0.14);border:1px solid #4c8fe0;border-radius:3px;padding:0 3px" title="PT = Paper Test: latihan, tanpa uang asli">PT</span>' : '');
         var nameHtml = r.parent
           ? '<div style="padding-left:20px;font-size:10px;color:var(--muted)">&#8627; ' + note + '</div>'
           : chevHtml + '<b>' + title + '</b>' + paperHtml + '<div style="padding-left:14px">' + noteHtml + modeTag + '</div>';
@@ -38470,10 +38481,27 @@ def run_web_dashboard():
                         row["open"] = None
                 rows.append(pr)
             rows = [r_ for r_ in rows if not (str(r_["key"]).endswith("_asli") and not r_.get("n"))]   # 06/12/2026: sub-baris riwayat uang asli yang kosong disembunyikan
+            _term_set = get_terminated_strategies()
             for row in rows:
                 row["rating"] = perf_rating(row)
                 if row["paper"]:
                     row["total_usd"] = None   # latihan: tidak ada dolar sungguhan
+                # 15/12/2026 'perf-status-badge' (Mas Budi: "kenapa 3 strategi ini tidak ada statusnya"): same status as the Control panel badge:
+                # R = real (enabled, buys with real money), PT = paper test, AT = rule, X = off for now, XP = permanently terminated. Sub-rows get none.
+                try:
+                    _kb = "brkX2_12h_closed" if row["key"] == "brkX2_12h_closed_all" else row["key"]
+                    if _kb in _term_set:
+                        row["kind"] = "XP"
+                    elif not is_strategy_enabled(_kb):
+                        row["kind"] = "X"
+                    elif _kb in LIVE_TO_PAPER or _kb in PAPER_ONLY_OLD or row.get("paper"):
+                        row["kind"] = "PT"
+                    elif _kb == "rule_triggered":
+                        row["kind"] = "AT"
+                    else:
+                        row["kind"] = "R"
+                except Exception:
+                    row["kind"] = None
             rows.sort(key=lambda r: r["rating"] if r["rating"] is not None else -1, reverse=True)
             return jsonify({"strategies": rows, "hidden_paused": hidden_paused_labels})
 
