@@ -357,7 +357,7 @@
 ### tc4h-qbull-af (16/12, Mas Budi: "saya gak mau Tanpa add-fund" -> pilih "turun 1,5% SETUJU, terapkan") -- UANG
 - TrenKonfirmasi-4h (V4, $30) mendapat add-fund QuickBull: setelah harga turun >= 1,5% di bawah harga beli awal, begitu 3 candle 3 menit hijau berturut-turut + candle berjalan hijau (semua setelah deal dibuka) -> +$5,25 sekali (RECLAIM_AF_BULL['trend_confirm_4h'] = (3, 3), RECLAIM_AF_LIVE_EXTRA['trend_confirm_4h'] = (1.5, 5.25)). Setelah add-fund harga rata-rata baru, hard stop dan QuickBear X=1% dihitung dari rata-rata itu.
 - Dasar: uji 1 menit 1.365 sinyal V4 2022-2026 tanpa AI, exit QuickBear X=1% tanpa trailing (scratchpad reclaim3/tc4h_qbull_step05.py), turun 1..5% kelipatan 0,5%: 1,5% terbaik di antara varian add-fund (-0,15%/deal, PF 0,93, menang 74%, latih +0,06 / uji -0,38, terburuk -13,1%); tanpa add-fund -0,13%/deal, terburuk -11,0%. Menu TAHAP 2 bagian 2 dan 6 diperbarui.
-- Commit HASH_TAF. Rollback: git tag PRE-tc4h-qbull-af
+- Commit f1333b5. Rollback: git tag PRE-tc4h-qbull-af
 
 ### tc4h-qb-only (16/12, Mas Budi: "Mau saya ganti exit TrenKonfirmasi-4h menjadi QuickBear X=1% tanpa trailing" -> "MAU") -- UANG
 - TrenKonfirmasi-4h (V4, uang asli $30) tidak lagi meng-arm trailing (termasuk arm dini BB-Upper): flag TC4H_QB_ONLY menahan blok arm di thread2_monitor. Exit = QuickBear X=1% (3 candle 3 menit turun berturut-turut + candle berjalan turun, cek harga akhir >= entry + fee + 0,3%), hard stop K1,5 maks 10,8%, batas 15 candle 4h; AI close tetap. Migrasi sekali jalan: quickbear ON, quickbear_x_pct 1.0. Deal yang sudah armed sebelum patch (bila ada) tetap memakai trailing-nya.
