@@ -23581,7 +23581,9 @@ refreshRuleWatchAi();
       <select id="nm-strategy-select" onchange="nmSelectChange(this)" style="background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:4px;padding:6px 10px;font:inherit;font-size:12px;min-width:240px;cursor:pointer">
       {% set nm_opt_index = namespace(value=0) %}
       {% for strategi, items in near_miss.items() %}{% if strategi != "Akumulasi-4h" %}
-        <option value="strategy-panel-{{ nm_opt_index.value }}">{{ strategi }}</option>
+        {# 16/12/2026 'nearmiss-dropdown-count' (Mas Budi: "kasih clue ... ada kandidat sejumlah berapa"): count shown after the name #}
+        {% set nm_full = namespace(n=0) %}{% for it in items %}{% if it.total and it.n_pass >= it.total %}{% set nm_full.n = nm_full.n + 1 %}{% endif %}{% endfor %}
+        <option value="strategy-panel-{{ nm_opt_index.value }}">{{ strategi }}{% if items %} &nbsp;&#128993; {{ items|length }} kandidat{% if nm_full.n %} &middot; &#9989; {{ nm_full.n }} lolos penuh{% endif %}{% endif %}</option>
       {% set nm_opt_index.value = nm_opt_index.value + 1 %}
       {% endif %}{% endfor %}
       </select>
@@ -23672,6 +23674,8 @@ refreshRuleWatchAi();
             var newTab = null;
             tmp.querySelectorAll('.strategy-tab').forEach(function(t) { if (t.textContent.trim() === name) newTab = t; });
             var newPanel = newTab ? tmp.querySelector('#' + newTab.getAttribute('data-strategy-tab')) : null;
+            var newSel = tmp.querySelector('#nm-strategy-select'), curSel = document.getElementById('nm-strategy-select');
+            if (newSel && curSel) { var v = curSel.value; curSel.innerHTML = newSel.innerHTML; curSel.value = v; }   // 16/12/2026: keep the counts in the dropdown fresh
             if (curPanel && newPanel) {
                 curPanel.innerHTML = newPanel.innerHTML;
                 curPanel.style.opacity = oldOpacity || '1';

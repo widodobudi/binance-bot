@@ -354,6 +354,10 @@
 - Dasar: deal sungguhan sebelum v2 (dibuka sebelum 10/11 14:15): 216 deal, 164W/52L, +108,7%, +$31,43, PF 1,34 (PF 3,25 sebelum 20/09 dan 1,24 20/09-09/11 digabung). v2 sejak deploy 10/11 14:15 tidak menghasilkan satu deal pun. KOREKSI: baris "Sejak v2 (10/11) 2 deal 0W/2L" yang saya tampilkan sebelumnya salah (2 deal itu dibuka 10/11 pagi, sebelum v2)
 - Catatan risiko: November (48 deal) -36,5%, PF 0,75, 8 hard stop
 - Commit e375e22. Rollback: git tag PRE-tc4h-v1-restore
+### nearmiss-dropdown-count (16/12, Mas Budi: "kasih clue ... ada kandidat sejumlah berapa") -- tampilan saja
+- Tiap pilihan di dropdown Kandidat Terdekat menampilkan jumlah kandidat di belakang nama strategi ("🟡 N kandidat"), ditambah "✅ N lolos penuh" bila ada koin yang memenuhi semua syarat. Strategi tanpa kandidat hanya menampilkan namanya. Angka ikut diperbarui saat tombol Refresh ditekan.
+- Commit HASH_NMC. Rollback: git tag PRE-nearmiss-dropdown-count
+
 ### nearmiss-dropdown (16/12, Mas Budi: "jangan berupa kolom memanjang, ganti jadi drop down list") -- tampilan saja
 - Menu STRATEGIES, "Kandidat Terdekat per Strategi": deretan tombol strategi yang memanjang (scroll ke samping) diganti dropdown "Strategi:". Tombol lama tetap ada tapi disembunyikan (logika pilih/refresh/ingat pilihan memakai tombol itu); dropdown dan tombol selalu sinkron.
 - Commit d6a111a. Rollback: git tag PRE-nearmiss-dropdown
