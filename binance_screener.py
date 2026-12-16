@@ -23574,7 +23574,19 @@ refreshRuleWatchAi();
   <div class="section-title" style="display:flex;justify-content:space-between;align-items:center">Kandidat Terdekat per Strategi<button type="button" onclick="refreshNearMiss()" title="Refresh hanya strategi yang sedang dipilih" style="background:var(--accent);color:#000;border:none;border-radius:4px;padding:4px 10px;font-size:10px;cursor:pointer;font-family:var(--font);text-transform:none;letter-spacing:normal">Refresh</button></div>
   <div id="near-miss-content">
   <!--FRAGMENT_NEAR_MISS_START-->
-    <div class="strategy-tabs" role="tablist" aria-label="Kandidat strategi">
+    {# 16/12/2026 'nearmiss-dropdown' (Mas Budi: "jangan berupa kolom memanjang, ganti jadi drop down list"): the strategy is picked from a dropdown;
+       the tab buttons stay in the page (hidden) because selectStrategyTab()/refreshNearMiss() work on them. #}
+    <div style="display:flex;align-items:center;gap:8px;margin-bottom:10px;font-size:12px">
+      <label for="nm-strategy-select" style="color:var(--muted)">Strategi:</label>
+      <select id="nm-strategy-select" onchange="nmSelectChange(this)" style="background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:4px;padding:6px 10px;font:inherit;font-size:12px;min-width:240px;cursor:pointer">
+      {% set nm_opt_index = namespace(value=0) %}
+      {% for strategi, items in near_miss.items() %}{% if strategi != "Akumulasi-4h" %}
+        <option value="strategy-panel-{{ nm_opt_index.value }}">{{ strategi }}</option>
+      {% set nm_opt_index.value = nm_opt_index.value + 1 %}
+      {% endif %}{% endfor %}
+      </select>
+    </div>
+    <div class="strategy-tabs" role="tablist" aria-label="Kandidat strategi" style="display:none">
     {% set strategy_tab_index = namespace(value=0) %}
     {% for strategi, items in near_miss.items() %}{% if strategi != "Akumulasi-4h" %}
     <button type="button" class="strategy-tab{% if strategy_tab_index.value == 0 %} active{% endif %}" role="tab" aria-selected="{{ 'true' if strategy_tab_index.value == 0 else 'false' }}" data-strategy-tab="strategy-panel-{{ strategy_tab_index.value }}" onclick="selectStrategyTab(this)">{{ strategi }}</button>
@@ -23629,6 +23641,12 @@ refreshRuleWatchAi();
             panel.classList.toggle('active', panel.id === tab.getAttribute('data-strategy-tab'));
         });
         try { localStorage.setItem('nm_active_strategy', tab.textContent.trim()); } catch (e) {}
+        var sel = document.getElementById('nm-strategy-select');   // 16/12/2026 nearmiss-dropdown: keep the dropdown in step
+        if (sel) sel.value = tab.getAttribute('data-strategy-tab');
+    }
+    function nmSelectChange(sel) {
+        var btn = document.querySelector('#near-miss-content .strategy-tab[data-strategy-tab="' + sel.value + '"]');
+        if (btn) selectStrategyTab(btn);
     }
     function nmRestoreTab() {
         var saved = null;
