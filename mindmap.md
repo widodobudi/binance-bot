@@ -356,7 +356,7 @@
 - Commit e375e22. Rollback: git tag PRE-tc4h-v1-restore
 ### nearmiss-dropdown-count (16/12, Mas Budi: "kasih clue ... ada kandidat sejumlah berapa") -- tampilan saja
 - Tiap pilihan di dropdown Kandidat Terdekat menampilkan jumlah kandidat di belakang nama strategi ("🟡 N kandidat"), ditambah "✅ N lolos penuh" bila ada koin yang memenuhi semua syarat. Strategi tanpa kandidat hanya menampilkan namanya. Angka ikut diperbarui saat tombol Refresh ditekan.
-- Commit HASH_NMC. Rollback: git tag PRE-nearmiss-dropdown-count
+- Commit 42b0b86. Rollback: git tag PRE-nearmiss-dropdown-count
 
 ### nearmiss-dropdown (16/12, Mas Budi: "jangan berupa kolom memanjang, ganti jadi drop down list") -- tampilan saja
 - Menu STRATEGIES, "Kandidat Terdekat per Strategi": deretan tombol strategi yang memanjang (scroll ke samping) diganti dropdown "Strategi:". Tombol lama tetap ada tapi disembunyikan (logika pilih/refresh/ingat pilihan memakai tombol itu); dropdown dan tombol selalu sinkron.
