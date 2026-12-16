@@ -2710,6 +2710,12 @@ def wallet_equity_usd() -> float:
         with active_deals_lock:
             deals = [dict(d) for d in active_deals.values()]
         total = float(free) + float(locked) + sum(estimate_deal_total_usd(d) for d in deals)
+        # 16/12/2026 'equity-incl-sub-earn' (Mas Budi: "bereskan ini"): the idle-earn thread parks the bot's spare USDT in the SUB
+        # account's Simple Earn (IDLE_EARN_ON_SUB). That money is the bot's capital (redeemed automatically by ensure_spot_usdt() before
+        # an order), so it belongs in the equity. Without it the Tahap 2 exposure cap (= equity) and the idle-earn cash buffer
+        # (25% of equity) shrank to the ~$30 left in Spot after the 400 USDT deposit was swept into Earn.
+        if globals().get('IDLE_EARN_ON_SUB'):
+            total += sub_earn_usdt_total()
         if total > 0:
             _wallet_equity_cache.update(ts=now, value=total)
         return total
@@ -7835,6 +7841,22 @@ def idle_earn_sweep():
 # Earn. The Master Earn is never touched again afterwards. If a Sub subscribe is rejected the USDT simply stays in
 # Sub spot (Telegram once). IDLE_EARN_ON_SUB = False restores the old Master flow.
 IDLE_EARN_ON_SUB = True
+
+
+_sub_earn_total_cache = {"ts": 0.0, "value": 0.0}
+
+
+def sub_earn_usdt_total() -> float:
+    """Total USDT the bot holds in the Sub account's Simple Earn Flexible (cached 60 s; last good value on failure)."""
+    now = time.time()
+    if now - _sub_earn_total_cache["ts"] < 60:
+        return _sub_earn_total_cache["value"]
+    try:
+        v = float(sum(p["totalAmount"] for p in _sub_earn_usdt_positions()))
+        _sub_earn_total_cache.update(ts=now, value=v)
+    except Exception as e:
+        log(f"WARN sub_earn_usdt_total: {e}")
+    return _sub_earn_total_cache["value"]
 
 
 def _sub_earn_usdt_positions() -> list:
@@ -22840,7 +22862,7 @@ refreshRuleWatchAi();
             {% if closest_to_close %}
             <span class="scan-time" title="Estimasi heuristik (timeout/trailing/hard-stop), BUKAN prediksi harga pasti">Estimasi closing tercepat: <b>{{ closest_to_close.sym.replace("USDT","/USDT") }}</b> <span style="color:var(--muted)">({{ closest_to_close.note }})</span></span>
             {% endif %}
-            <span class="scan-time">Sisa USDT (blm terpakai): <b style="color:var(--accent)">${{ "%.2f"|format(free_usdt) }}</b></span>
+            <span class="scan-time" title="Spot = siap dipakai sekarang. Earn = USDT bot yang diparkir di Simple Earn sub akun agar berbunga; bot menariknya otomatis ke Spot sebelum membuka deal.">Sisa USDT (blm terpakai): <b style="color:var(--accent)">${{ "%.2f"|format(free_usdt + earn_usdt) }}</b> <span style="color:var(--muted)">(Spot ${{ "%.2f"|format(free_usdt) }} + Earn ${{ "%.2f"|format(earn_usdt) }})</span></span>
             <span class="scan-time" onclick="event.stopPropagation()" title="Performance: profit% net fee (+bonus kecil kalau trailing sudah armed) tertinggi di atas. Urgency: deal yang paling butuh perhatian (dekat trailing-stop/hard-stop, atau sisa waktu timeout) di atas.">
               Urutkan:
               <select id="active-deals-sort" onchange="sortActiveDeals(this.value)" style="background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:4px;padding:2px 4px;font-size:10px;font-family:var(--font)">
@@ -35175,6 +35197,10 @@ def run_web_dashboard():
                 free_usdt, _locked_usdt = get_usdt_balance() if USE_BINANCE_DIRECT else (0.0, 0.0)
             except Exception:
                 free_usdt = 0.0
+            try:   # 16/12/2026 equity-incl-sub-earn: the bot's USDT parked in Sub Earn (redeemed automatically before an order)
+                earn_usdt = sub_earn_usdt_total() if (USE_BINANCE_DIRECT and IDLE_EARN_ON_SUB) else 0.0
+            except Exception:
+                earn_usdt = 0.0
             return render_template_string(
                 DASHBOARD_HTML,
                 active_deals=deals_display,
@@ -35188,6 +35214,7 @@ def run_web_dashboard():
                 fmt_price=_fmt_price,
                 akum_entry_status=akum_entry_status,
                 free_usdt=free_usdt,
+                earn_usdt=earn_usdt,
                 akum_card_enabled=STRAT_AKUM_ENABLED,
                 hunting_card_enabled=HUNTING_ENABLED,
             )
