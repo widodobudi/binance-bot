@@ -356,7 +356,7 @@
 - Commit e375e22. Rollback: git tag PRE-tc4h-v1-restore
 ### nearmiss-dropdown (16/12, Mas Budi: "jangan berupa kolom memanjang, ganti jadi drop down list") -- tampilan saja
 - Menu STRATEGIES, "Kandidat Terdekat per Strategi": deretan tombol strategi yang memanjang (scroll ke samping) diganti dropdown "Strategi:". Tombol lama tetap ada tapi disembunyikan (logika pilih/refresh/ingat pilihan memakai tombol itu); dropdown dan tombol selalu sinkron.
-- Commit HASH_NMD. Rollback: git tag PRE-nearmiss-dropdown
+- Commit d6a111a. Rollback: git tag PRE-nearmiss-dropdown
 
 ### idle-earn-off (16/12, Mas Budi: "disable earn kamu saja") -- UANG (tempat parkir USDT bot)
 - IDLE_EARN_ENABLED = False: bot berhenti menyapu USDT Spot sub akun ke Simple Earn (APR 1,26%, sekitar $4/thn pada ~$330). USDT yang sudah ada di Earn sub akun (330,06 saat dicek 16/12) tetap di sana sampai dibutuhkan: ensure_spot_usdt() tetap menarik otomatis sebelum order/add-fund, dan saldo bot (wallet_equity_usd) tetap menghitungnya. Penarikan sisa Earn ke Spot menunggu persetujuan Mas Budi.
