@@ -356,7 +356,7 @@
 - Commit e375e22. Rollback: git tag PRE-tc4h-v1-restore
 ### idle-earn-off (16/12, Mas Budi: "disable earn kamu saja") -- UANG (tempat parkir USDT bot)
 - IDLE_EARN_ENABLED = False: bot berhenti menyapu USDT Spot sub akun ke Simple Earn (APR 1,26%, sekitar $4/thn pada ~$330). USDT yang sudah ada di Earn sub akun (330,06 saat dicek 16/12) tetap di sana sampai dibutuhkan: ensure_spot_usdt() tetap menarik otomatis sebelum order/add-fund, dan saldo bot (wallet_equity_usd) tetap menghitungnya. Penarikan sisa Earn ke Spot menunggu persetujuan Mas Budi.
-- Commit HASH_IEO. Rollback: git tag PRE-idle-earn-off
+- Commit a920153. Rollback: git tag PRE-idle-earn-off
 
 ### equity-incl-sub-earn (16/12, Mas Budi: Monitor "Sisa USDT $30,01" padahal sub akun $446 -> "bereskan ini") -- UANG (batas eksposur dan buffer kas)
 - Penyebab: fitur idle-earn bot (IDLE_EARN_ON_SUB, sejak 20/11) memindahkan USDT Spot sub akun di atas buffer kas ke Simple Earn sub akun tiap 5 menit; 400,54 USDT setoran 16/12 tersapu ke Earn. Bot tetap bisa memakai uang itu (ensure_spot_usdt() menarik dari Earn sebelum order), tetapi wallet_equity_usd() hanya menghitung Spot + deal, sehingga buffer (25% ekuitas) turun ke $30 dan batas eksposur Tahap 2 (= ekuitas) jatuh ke batas lama (~$140).
