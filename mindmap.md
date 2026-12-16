@@ -354,6 +354,10 @@
 - Dasar: deal sungguhan sebelum v2 (dibuka sebelum 10/11 14:15): 216 deal, 164W/52L, +108,7%, +$31,43, PF 1,34 (PF 3,25 sebelum 20/09 dan 1,24 20/09-09/11 digabung). v2 sejak deploy 10/11 14:15 tidak menghasilkan satu deal pun. KOREKSI: baris "Sejak v2 (10/11) 2 deal 0W/2L" yang saya tampilkan sebelumnya salah (2 deal itu dibuka 10/11 pagi, sebelum v2)
 - Catatan risiko: November (48 deal) -36,5%, PF 0,75, 8 hard stop
 - Commit e375e22. Rollback: git tag PRE-tc4h-v1-restore
+### idle-earn-off (16/12, Mas Budi: "disable earn kamu saja") -- UANG (tempat parkir USDT bot)
+- IDLE_EARN_ENABLED = False: bot berhenti menyapu USDT Spot sub akun ke Simple Earn (APR 1,26%, sekitar $4/thn pada ~$330). USDT yang sudah ada di Earn sub akun (330,06 saat dicek 16/12) tetap di sana sampai dibutuhkan: ensure_spot_usdt() tetap menarik otomatis sebelum order/add-fund, dan saldo bot (wallet_equity_usd) tetap menghitungnya. Penarikan sisa Earn ke Spot menunggu persetujuan Mas Budi.
+- Commit HASH_IEO. Rollback: git tag PRE-idle-earn-off
+
 ### equity-incl-sub-earn (16/12, Mas Budi: Monitor "Sisa USDT $30,01" padahal sub akun $446 -> "bereskan ini") -- UANG (batas eksposur dan buffer kas)
 - Penyebab: fitur idle-earn bot (IDLE_EARN_ON_SUB, sejak 20/11) memindahkan USDT Spot sub akun di atas buffer kas ke Simple Earn sub akun tiap 5 menit; 400,54 USDT setoran 16/12 tersapu ke Earn. Bot tetap bisa memakai uang itu (ensure_spot_usdt() menarik dari Earn sebelum order), tetapi wallet_equity_usd() hanya menghitung Spot + deal, sehingga buffer (25% ekuitas) turun ke $30 dan batas eksposur Tahap 2 (= ekuitas) jatuh ke batas lama (~$140).
 - Perbaikan: wallet_equity_usd() menambahkan USDT bot di Earn sub akun (sub_earn_usdt_total(), cache 60 detik). Monitor "Sisa USDT (blm terpakai)" kini menampilkan total + rincian Spot dan Earn (dengan tooltip). Efek: buffer kas di Spot naik ke sekitar 25% ekuitas (~$110) lewat refill otomatis dari Earn; batas eksposur kembali sebesar saldo.

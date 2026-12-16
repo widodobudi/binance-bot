@@ -7605,7 +7605,10 @@ def ensure_spot_usdt(min_needed: float, wait_seconds: int = 12) -> bool:
 # Mas Budi's own Master Earn USDT is never touched: every redeem is capped at the bot's ledger amount.
 # Buffer = max($30, 25% of wallet equity). Moves smaller than $10 are skipped. Checked every 5 minutes.
 # Turn off with IDLE_EARN_ENABLED = False (then refill still returns the bot's money when an open needs it).
-IDLE_EARN_ENABLED = True           # 14/11/2026 Mas Budi: "SAYA PERBOLEHKAN" (after BINANCE_SUB_EMAIL was set)
+# 16/12/2026 'idle-earn-off' (Mas Budi: "disable earn kamu saja"): the bot no longer sweeps idle Sub spot USDT into Earn (APR was 1.26%, about $4/yr on
+# ~$330, and the sweep made Monitor show only ~$30). USDT already in Sub Earn stays there until an order needs it: ensure_spot_usdt() still redeems
+# on demand, and wallet_equity_usd() still counts it. REMARK old value: True (14/11/2026 Mas Budi: "SAYA PERBOLEHKAN").
+IDLE_EARN_ENABLED = False
 IDLE_EARN_BUFFER_MIN_USD = 30.0
 IDLE_EARN_BUFFER_FRAC = 0.25
 IDLE_EARN_MIN_MOVE_USD = 10.0
