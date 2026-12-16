@@ -354,6 +354,10 @@
 - Dasar: deal sungguhan sebelum v2 (dibuka sebelum 10/11 14:15): 216 deal, 164W/52L, +108,7%, +$31,43, PF 1,34 (PF 3,25 sebelum 20/09 dan 1,24 20/09-09/11 digabung). v2 sejak deploy 10/11 14:15 tidak menghasilkan satu deal pun. KOREKSI: baris "Sejak v2 (10/11) 2 deal 0W/2L" yang saya tampilkan sebelumnya salah (2 deal itu dibuka 10/11 pagi, sebelum v2)
 - Catatan risiko: November (48 deal) -36,5%, PF 0,75, 8 hard stop
 - Commit e375e22. Rollback: git tag PRE-tc4h-v1-restore
+### wording-real-live (17/12, Mas Budi: "jangan pernah pakai kata 'uang asli', pakainya 'Real/Live'" lalu "saya minta") -- tampilan saja
+- Semua tulisan "uang asli" di binance_screener.py (teks dashboard, menu TAHAP 2, label Performance "riwayat ... dulu", tooltip lencana R/AT, pesan log, dan komentar) diganti "Real/Live" ("tanpa/bukan uang asli" -> "bukan Real/Live", "membeli dengan uang asli" -> "membeli secara Real/Live"). Tidak ada aturan atau angka yang berubah.
+- Commit HASH_WRL. Rollback: git tag PRE-wording-real-live
+
 ### nearmiss-dropdown-count (16/12, Mas Budi: "kasih clue ... ada kandidat sejumlah berapa") -- tampilan saja
 - Tiap pilihan di dropdown Kandidat Terdekat menampilkan jumlah kandidat di belakang nama strategi ("🟡 N kandidat"), ditambah "✅ N lolos penuh" bila ada koin yang memenuhi semua syarat. Strategi tanpa kandidat hanya menampilkan namanya. Angka ikut diperbarui saat tombol Refresh ditekan.
 - Commit 42b0b86. Rollback: git tag PRE-nearmiss-dropdown-count
