@@ -356,7 +356,7 @@
 - Commit e375e22. Rollback: git tag PRE-tc4h-v1-restore
 ### wording-real-live (17/12, Mas Budi: "jangan pernah pakai kata 'uang asli', pakainya 'Real/Live'" lalu "saya minta") -- tampilan saja
 - Semua tulisan "uang asli" di binance_screener.py (teks dashboard, menu TAHAP 2, label Performance "riwayat ... dulu", tooltip lencana R/AT, pesan log, dan komentar) diganti "Real/Live" ("tanpa/bukan uang asli" -> "bukan Real/Live", "membeli dengan uang asli" -> "membeli secara Real/Live"). Tidak ada aturan atau angka yang berubah.
-- Commit HASH_WRL. Rollback: git tag PRE-wording-real-live
+- Commit da1a069. Rollback: git tag PRE-wording-real-live
 
 ### nearmiss-dropdown-count (16/12, Mas Budi: "kasih clue ... ada kandidat sejumlah berapa") -- tampilan saja
 - Tiap pilihan di dropdown Kandidat Terdekat menampilkan jumlah kandidat di belakang nama strategi ("🟡 N kandidat"), ditambah "✅ N lolos penuh" bila ada koin yang memenuhi semua syarat. Strategi tanpa kandidat hanya menampilkan namanya. Angka ikut diperbarui saat tombol Refresh ditekan.
