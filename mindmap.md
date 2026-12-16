@@ -357,7 +357,7 @@
 ### equity-incl-sub-earn (16/12, Mas Budi: Monitor "Sisa USDT $30,01" padahal sub akun $446 -> "bereskan ini") -- UANG (batas eksposur dan buffer kas)
 - Penyebab: fitur idle-earn bot (IDLE_EARN_ON_SUB, sejak 20/11) memindahkan USDT Spot sub akun di atas buffer kas ke Simple Earn sub akun tiap 5 menit; 400,54 USDT setoran 16/12 tersapu ke Earn. Bot tetap bisa memakai uang itu (ensure_spot_usdt() menarik dari Earn sebelum order), tetapi wallet_equity_usd() hanya menghitung Spot + deal, sehingga buffer (25% ekuitas) turun ke $30 dan batas eksposur Tahap 2 (= ekuitas) jatuh ke batas lama (~$140).
 - Perbaikan: wallet_equity_usd() menambahkan USDT bot di Earn sub akun (sub_earn_usdt_total(), cache 60 detik). Monitor "Sisa USDT (blm terpakai)" kini menampilkan total + rincian Spot dan Earn (dengan tooltip). Efek: buffer kas di Spot naik ke sekitar 25% ekuitas (~$110) lewat refill otomatis dari Earn; batas eksposur kembali sebesar saldo.
-- Commit HASH_EQ. Rollback: git tag PRE-equity-incl-sub-earn
+- Commit b5c5d11. Rollback: git tag PRE-equity-incl-sub-earn
 
 ### tc4h-qbull-af (16/12, Mas Budi: "saya gak mau Tanpa add-fund" -> pilih "turun 1,5% SETUJU, terapkan") -- UANG
 - TrenKonfirmasi-4h (V4, $30) mendapat add-fund QuickBull: setelah harga turun >= 1,5% di bawah harga beli awal, begitu 3 candle 3 menit hijau berturut-turut + candle berjalan hijau (semua setelah deal dibuka) -> +$5,25 sekali (RECLAIM_AF_BULL['trend_confirm_4h'] = (3, 3), RECLAIM_AF_LIVE_EXTRA['trend_confirm_4h'] = (1.5, 5.25)). Setelah add-fund harga rata-rata baru, hard stop dan QuickBear X=1% dihitung dari rata-rata itu.
