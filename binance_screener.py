@@ -25211,7 +25211,7 @@ function wibTimeLabel(ms) {
 function renderDealCandleSVG(candles, openMs, closeMs, basePrice, avgPrice, exitPrice, closeLabel) {
     closeLabel = closeLabel || 'CLOSE';
     if (!candles.length) return '<div style="color:var(--muted);padding:30px;text-align:center">Tidak ada data candle dari Binance utk rentang waktu ini.</div>';
-    var W = 1000, H = 420, padL = 58, padR = 14, padT = 14, padB = 26;
+    var W = 1000, H = 420, padL = 58, padR = 14, padT = 14, padB = 38;   // 18/12/2026 padB 26 -> 38: room for two label rows
     var stepGuess = candles.length > 1 ? (candles[1].t - candles[0].t) : 60000;
     var tMin = Math.min(candles[0].t, openMs);
     var tMax = Math.max(candles[candles.length - 1].t + stepGuess, closeMs);
@@ -25250,9 +25250,14 @@ function renderDealCandleSVG(candles, openMs, closeMs, basePrice, avgPrice, exit
     marks += vMark(closeMs, exitClr);
     var dots = '<circle cx="' + toX(openMs).toFixed(1) + '" cy="' + toY(basePrice).toFixed(1) + '" r="4" fill="#58a6ff" stroke="#fff" stroke-width="1.2"></circle>' +
                '<circle cx="' + toX(closeMs).toFixed(1) + '" cy="' + toY(exitPrice).toFixed(1) + '" r="4" fill="' + exitClr + '" stroke="#fff" stroke-width="1.2"></circle>';
+    // 18/12/2026 'dealchart-label-stagger' (Mas Budi: tulisan OPEN dan SEKARANG/CLOSE saling menimpa): when the two time labels are close,
+    // OPEN goes on the first row and CLOSE/SEKARANG on a second row; labels near the right edge are right-aligned so they stay inside the chart.
+    var xO = toX(openMs), xC = toX(closeMs);
+    var near = Math.abs(xC - xO) < 160;
+    function anc(x) { return x > W - padR - 80 ? 'end' : (x < padL + 80 ? 'start' : 'middle'); }
     var labels =
-        '<text x="' + toX(openMs).toFixed(1) + '" y="' + (H - padB + 14) + '" text-anchor="middle" font-size="9" fill="#58a6ff">OPEN ' + wibTimeLabel(openMs) + '</text>' +
-        '<text x="' + toX(closeMs).toFixed(1) + '" y="' + (H - padB + 14) + '" text-anchor="middle" font-size="9" fill="' + exitClr + '">' + closeLabel + ' ' + wibTimeLabel(closeMs) + '</text>' +
+        '<text x="' + xO.toFixed(1) + '" y="' + (H - padB + 14) + '" text-anchor="' + anc(xO) + '" font-size="9" fill="#58a6ff">OPEN ' + wibTimeLabel(openMs) + '</text>' +
+        '<text x="' + xC.toFixed(1) + '" y="' + (H - padB + (near ? 28 : 14)) + '" text-anchor="' + anc(xC) + '" font-size="9" fill="' + exitClr + '">' + closeLabel + ' ' + wibTimeLabel(closeMs) + '</text>' +
         '<text x="' + (padL - 4) + '" y="' + toY(basePrice).toFixed(1) + '" text-anchor="end" dominant-baseline="middle" font-size="9" fill="#58a6ff">' + fmtPriceJs(basePrice) + '</text>' +
         '<text x="' + (padL - 4) + '" y="' + toY(exitPrice).toFixed(1) + '" text-anchor="end" dominant-baseline="middle" font-size="9" fill="' + exitClr + '">' + fmtPriceJs(exitPrice) + '</text>' +
         (hasAddFund ? '<text x="' + (padL - 4) + '" y="' + toY(avgPrice).toFixed(1) + '" text-anchor="end" dominant-baseline="middle" font-size="9" fill="var(--yellow)">' + fmtPriceJs(avgPrice) + '</text>' : '');
