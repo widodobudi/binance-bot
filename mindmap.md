@@ -357,7 +357,7 @@
 ### destroy-turnpoint (17/12, Mas Budi: "destroy saja strategi itu closed deals nya TurningPoint-4h") -- data dihapus permanen
 - TurningPoint-4h dijadikan XP: TP_ENABLED False (scanner berhenti), masuk get_terminated_strategies dan PAUSED_HIDDEN_STRATEGIES, keluar dari LIVE_TO_PAPER; baris di menu TAHAP 2 (Latihan) dihapus. Migrasi sekali jalan destroy_turnpoint_20261217 menghapus permanen semua posisi latihan (terbuka dan tertutup, 9 tutup: 8W/1L, sekitar +0,37%) dari paper_test.json, setelan di strategy_config.json, penanda email, dan baris CSV bila ada.
 - Dasar: uji 1 menit 798 deal 2022-2024 (scratchpad osc4/tp_af_sim.py) dengan exit bot (QuickBear X=3%): tanpa add-fund -0,43%/deal PF 0,77; semua varian QuickBull add-fund tetap negatif dan rugi terburuk -24,6%.
-- Commit HASH_DTP. Rollback kode: git tag PRE-destroy-turnpoint (data yang sudah dihapus tidak kembali)
+- Commit f494374. Rollback kode: git tag PRE-destroy-turnpoint (data yang sudah dihapus tidak kembali)
 
 ### wk-live-incl-pt (17/12, Mas Budi: "saya lebih suka LIVE nya tetap pakai 4W/0L") -- tampilan saja
 - Baris Real/Live Wyckoff-Spring-4h di Performance kini MELANJUTKAN catatan latihan: deal latihan (dihitung sejak reset terakhirnya, dolar pada base $6) + deal Real/Live yang dibuka sejak 17/12 17:46 (REAL_COUNT_SINCE_WIB). Sub-baris terpisah "riwayat latihan PT" dihapus karena sudah digabung. 3 deal Real/Live lama (2W/1L) tetap tidak dihitung dan tetap ada di CSV.
