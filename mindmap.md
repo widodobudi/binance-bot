@@ -356,7 +356,7 @@
 - Commit e375e22. Rollback: git tag PRE-tc4h-v1-restore
 ### wk-pt-history-row (17/12, Mas Budi: "tadi Wyckoff 4W/0L, begitu diubah ke LIVE jadi 2W/1L") -- tampilan saja
 - Setelah Wyckoff-Spring-4h jadi Real/Live, baris utamanya di Performance menghitung riwayat Real/Live di CSV (3 deal lama: 2W/1L), bukan lagi data latihan. Data latihan tidak hilang (paper_test.json); kini ditampilkan sebagai sub-baris "(riwayat latihan PT)" di bawah baris Real/Live untuk strategi di PAPER_EXIT_ONLY.
-- Commit HASH_WPH. Rollback: git tag PRE-wk-pt-history-row
+- Commit 0eaf010. Rollback: git tag PRE-wk-pt-history-row
 
 ### wyckoff-live-stage2 + wk-af-green-only (17/12, Mas Budi: "wyckoff masukkan LIVE dan re-addjust settingan tahap 2" + "MAU" untuk add-fund hijau +2% saja) -- UANG
 - Wyckoff-Spring-4h keluar dari LIVE_TO_PAPER -> Real/Live Tahap 2: migrasi base_usd 6 -> 30, max_deals 3, strategy_enabled True; WK_HTF_SIZE_ENABLED False (modal x2 HTF dimatikan); EKSTREM_MAX_CONCURRENT_BY_STRAT['wyckoff_spring_4h'] = 1; STAGE2_FIXED_SLOTS + wyckoff 3 (batas deal gabungan 4+3+3+10 = 20, eksposur = saldo). Posisi latihan yang masih terbuka saat dialihkan (ONDO, IMX, WBTC) tetap ditutup oleh pengecek exit latihan (PAPER_EXIT_ONLY), tidak pernah dibeli. Batas rugi harian kini juga menahan scan Wyckoff.
