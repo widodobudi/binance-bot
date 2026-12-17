@@ -356,7 +356,7 @@
 - Commit e375e22. Rollback: git tag PRE-tc4h-v1-restore
 ### dealchart-label-stagger (18/12, Mas Budi: tulisan OPEN dan SEKARANG di Chart Deal saling menimpa) -- tampilan saja
 - renderDealCandleSVG: bila garis OPEN dan CLOSE/SEKARANG berdekatan (< 160 px), label OPEN di baris pertama dan CLOSE/SEKARANG di baris kedua; label dekat tepi kanan/kiri diratakan ke dalam supaya tidak terpotong. Ruang bawah chart 26 -> 38 px.
-- Commit HASH_DLS. Rollback: git tag PRE-dealchart-label-stagger
+- Commit 512e8de. Rollback: git tag PRE-dealchart-label-stagger
 
 ### destroy-turnpoint (17/12, Mas Budi: "destroy saja strategi itu closed deals nya TurningPoint-4h") -- data dihapus permanen
 - TurningPoint-4h dijadikan XP: TP_ENABLED False (scanner berhenti), masuk get_terminated_strategies dan PAUSED_HIDDEN_STRATEGIES, keluar dari LIVE_TO_PAPER; baris di menu TAHAP 2 (Latihan) dihapus. Migrasi sekali jalan destroy_turnpoint_20261217 menghapus permanen semua posisi latihan (terbuka dan tertutup, 9 tutup: 8W/1L, sekitar +0,37%) dari paper_test.json, setelan di strategy_config.json, penanda email, dan baris CSV bila ada.
