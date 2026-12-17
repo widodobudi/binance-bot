@@ -356,7 +356,7 @@
 - Commit e375e22. Rollback: git tag PRE-tc4h-v1-restore
 ### wk-live-incl-pt (17/12, Mas Budi: "saya lebih suka LIVE nya tetap pakai 4W/0L") -- tampilan saja
 - Baris Real/Live Wyckoff-Spring-4h di Performance kini MELANJUTKAN catatan latihan: deal latihan (dihitung sejak reset terakhirnya, dolar pada base $6) + deal Real/Live yang dibuka sejak 17/12 17:46 (REAL_COUNT_SINCE_WIB). Sub-baris terpisah "riwayat latihan PT" dihapus karena sudah digabung. 3 deal Real/Live lama (2W/1L) tetap tidak dihitung dan tetap ada di CSV.
-- Commit HASH_WIP. Rollback: git tag PRE-wk-live-incl-pt
+- Commit 76c692d. Rollback: git tag PRE-wk-live-incl-pt
 
 ### wk-live-count-reset (17/12, Mas Budi: "di LIVE ini reset aja deh ke 0W/0L") -- tampilan saja
 - REAL_COUNT_SINCE_WIB = {wyckoff_spring_4h: 2026-12-17 17:46:00}: csv_progress() untuk Wyckoff hanya menghitung deal Real/Live yang DIBUKA sejak Wyckoff masuk Tahap 2, jadi baris Real/Live mulai 0W/0L. 3 deal Real/Live lama (2W/1L) TIDAK dihapus dari CSV: tetap ada di History dan PAJAK, hanya tidak dihitung. Sub-baris "riwayat latihan PT" tetap tampil.
