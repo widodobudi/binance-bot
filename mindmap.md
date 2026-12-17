@@ -356,7 +356,7 @@
 - Commit e375e22. Rollback: git tag PRE-tc4h-v1-restore
 ### wk-live-count-reset (17/12, Mas Budi: "di LIVE ini reset aja deh ke 0W/0L") -- tampilan saja
 - REAL_COUNT_SINCE_WIB = {wyckoff_spring_4h: 2026-12-17 17:46:00}: csv_progress() untuk Wyckoff hanya menghitung deal Real/Live yang DIBUKA sejak Wyckoff masuk Tahap 2, jadi baris Real/Live mulai 0W/0L. 3 deal Real/Live lama (2W/1L) TIDAK dihapus dari CSV: tetap ada di History dan PAJAK, hanya tidak dihitung. Sub-baris "riwayat latihan PT" tetap tampil.
-- Commit HASH_WCR. Rollback: git tag PRE-wk-live-count-reset
+- Commit 7503f46. Rollback: git tag PRE-wk-live-count-reset
 
 ### wk-pt-history-row (17/12, Mas Budi: "tadi Wyckoff 4W/0L, begitu diubah ke LIVE jadi 2W/1L") -- tampilan saja
 - Setelah Wyckoff-Spring-4h jadi Real/Live, baris utamanya di Performance menghitung riwayat Real/Live di CSV (3 deal lama: 2W/1L), bukan lagi data latihan. Data latihan tidak hilang (paper_test.json); kini ditampilkan sebagai sub-baris "(riwayat latihan PT)" di bawah baris Real/Live untuk strategi di PAPER_EXIT_ONLY.
