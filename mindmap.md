@@ -354,6 +354,12 @@
 - Dasar: deal sungguhan sebelum v2 (dibuka sebelum 10/11 14:15): 216 deal, 164W/52L, +108,7%, +$31,43, PF 1,34 (PF 3,25 sebelum 20/09 dan 1,24 20/09-09/11 digabung). v2 sejak deploy 10/11 14:15 tidak menghasilkan satu deal pun. KOREKSI: baris "Sejak v2 (10/11) 2 deal 0W/2L" yang saya tampilkan sebelumnya salah (2 deal itu dibuka 10/11 pagi, sebelum v2)
 - Catatan risiko: November (48 deal) -36,5%, PF 0,75, 8 hard stop
 - Commit e375e22. Rollback: git tag PRE-tc4h-v1-restore
+### wyckoff-live-stage2 + wk-af-green-only (17/12, Mas Budi: "wyckoff masukkan LIVE dan re-addjust settingan tahap 2" + "MAU" untuk add-fund hijau +2% saja) -- UANG
+- Wyckoff-Spring-4h keluar dari LIVE_TO_PAPER -> Real/Live Tahap 2: migrasi base_usd 6 -> 30, max_deals 3, strategy_enabled True; WK_HTF_SIZE_ENABLED False (modal x2 HTF dimatikan); EKSTREM_MAX_CONCURRENT_BY_STRAT['wyckoff_spring_4h'] = 1; STAGE2_FIXED_SLOTS + wyckoff 3 (batas deal gabungan 4+3+3+10 = 20, eksposur = saldo). Posisi latihan yang masih terbuka saat dialihkan (ONDO, IMX, WBTC) tetap ditutup oleh pengecek exit latihan (PAPER_EXIT_ONLY), tidak pernah dibeli. Batas rugi harian kini juga menahan scan Wyckoff.
+- Add-fund Wyckoff: jalur "turun 3% lalu kembali ke harga beli" dibuang (keluar dari RECLAIM_AF_STRATS); hanya wk_addfund_check (candle 4h hijau tutup >= +2% di atas harga beli dalam 24 jam, 1x base = $30 sekali). Latihan mendapat salinan aturan yang sama. Uji 1 menit 325 deal (scratchpad newstrat/wyck_af_vs_qbull.py): hijau +2% saja +2,60%/deal, +1,73% per $, PF 1,90, latih +2,21 / uji +3,03, terburuk -15,8%, 5/5 tahun; dua jalur +1,66% per $, terburuk -20,2%; QuickBull maksimal +1,42% per $, 4/5 tahun.
+- Exit tidak berubah: hard stop tier x1,1, arm 5,5x, impas setelah +5% (keluar +0,5%), QuickBear X=3%, tahan 15 candle 4h, tanpa AI. Menu TAHAP 2 diperbarui.
+- Commit HASH_WKL. Rollback: git tag PRE-wk-af-green-only (sebelum kedua perubahan)
+
 ### wording-real-live (17/12, Mas Budi: "jangan pernah pakai kata 'uang asli', pakainya 'Real/Live'" lalu "saya minta") -- tampilan saja
 - Semua tulisan "uang asli" di binance_screener.py (teks dashboard, menu TAHAP 2, label Performance "riwayat ... dulu", tooltip lencana R/AT, pesan log, dan komentar) diganti "Real/Live" ("tanpa/bukan uang asli" -> "bukan Real/Live", "membeli dengan uang asli" -> "membeli secara Real/Live"). Tidak ada aturan atau angka yang berubah.
 - Commit da1a069. Rollback: git tag PRE-wording-real-live
