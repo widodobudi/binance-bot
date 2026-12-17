@@ -38625,6 +38625,20 @@ def run_web_dashboard():
                         row["label"] = f"{PAPER_TEST_LABELS[key]} (riwayat Real/Live dulu)"
                         row["open"] = None
                 rows.append(pr)
+            # 17/12/2026 'wk-pt-history-row' (Mas Budi: "tadi Wyckoff 4W/0L, begitu diubah ke LIVE jadi 2W/1L"): a strategy that just moved from
+            # PT to Real/Live keeps its paper record visible as a sub-row under its Real/Live row (the main row now counts Real/Live deals only).
+            for key in PAPER_EXIT_ONLY:
+                with _paper_test_lock:
+                    st_ = _paper_test_state.get(key, {"open": [], "closed": []})
+                    closed_, n_open = paper_effective_closed(key, list(st_['closed'])), len(st_['open'])
+                if not closed_ and not n_open:
+                    continue
+                pcts = [float(c.get('pct', 0) or 0) for c in closed_]
+                wins = sum(1 for v in pcts if v > 0)
+                pr = _perf_row(f"{key}_pt", f"{PAPER_TEST_LABELS.get(key, key)} (riwayat latihan PT)", {"n": len(pcts), "win": wins, "loss": len(pcts) - wins,
+                               "total_pct": sum(pcts), "total_usd": sum(pcts) * 6 / 100, "usd_list": pcts}, {}, [])
+                pr["open"] = n_open; pr["paper"] = True; pr["parent"] = key
+                rows.append(pr)
             rows = [r_ for r_ in rows if not (str(r_["key"]).endswith("_asli") and not r_.get("n"))]
             rows = [r_ for r_ in rows if not (r_["key"] == "brkX2_12h_closed_all" and not r_.get("n") and "brkX2_12h_closed" in LIVE_TO_PAPER)]   # 16/12/2026 three-to-pt   # 06/12/2026: sub-baris riwayat Real/Live yang kosong disembunyikan
             _term_set = get_terminated_strategies()
