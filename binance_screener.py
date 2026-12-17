@@ -4568,6 +4568,11 @@ def _row_profit_usd(row: dict, pct: float) -> float:
     return round(pct / 100 * base, 2)
 
 
+# 17/12/2026 'wk-live-count-reset' (Mas Budi: "di LIVE ini reset aja deh ke 0W/0L"): Real/Live counters of these strategies only count deals OPENED
+# at/after this WIB time. Older CSV rows are NOT deleted (History/PAJAK still show them); they are just left out of the counters.
+REAL_COUNT_SINCE_WIB = {'wyckoff_spring_4h': '2026-12-17 17:46:00'}
+
+
 def csv_progress(strategy: str = None, offset: int = 0, until: int = None, since_open_wib: str = None):
     """Baca CSV, hitung trade SELESAI (CLOSED), berapa menang/kalah, total profit%.
     Jika strategy diberikan ('brkX2'/'reversal'), hanya hitung trade strategi itu.
@@ -4608,6 +4613,8 @@ def csv_progress(strategy: str = None, offset: int = 0, until: int = None, since
                 closed = [r for r in closed if r.get('strategy') in ('brkX2_12h_closed', 'brkX2_closed', 'brkX2_intrabar') or (r.get('strategy') or 'brkX2') == 'brkX2']
             else:
                 closed = [r for r in closed if (r.get('strategy') or 'brkX2') == strategy]
+        if not since_open_wib and strategy in REAL_COUNT_SINCE_WIB:
+            since_open_wib = REAL_COUNT_SINCE_WIB[strategy]
         if since_open_wib:
             closed = [r for r in closed if str(r.get('open_time_wib') or '').strip() >= since_open_wib]
         # Batas atas DULU (index absolut thd closed lengkap), baru skip N deal pertama
