@@ -354,6 +354,10 @@
 - Dasar: deal sungguhan sebelum v2 (dibuka sebelum 10/11 14:15): 216 deal, 164W/52L, +108,7%, +$31,43, PF 1,34 (PF 3,25 sebelum 20/09 dan 1,24 20/09-09/11 digabung). v2 sejak deploy 10/11 14:15 tidak menghasilkan satu deal pun. KOREKSI: baris "Sejak v2 (10/11) 2 deal 0W/2L" yang saya tampilkan sebelumnya salah (2 deal itu dibuka 10/11 pagi, sebelum v2)
 - Catatan risiko: November (48 deal) -36,5%, PF 0,75, 8 hard stop
 - Commit e375e22. Rollback: git tag PRE-tc4h-v1-restore
+### wk-live-incl-pt (17/12, Mas Budi: "saya lebih suka LIVE nya tetap pakai 4W/0L") -- tampilan saja
+- Baris Real/Live Wyckoff-Spring-4h di Performance kini MELANJUTKAN catatan latihan: deal latihan (dihitung sejak reset terakhirnya, dolar pada base $6) + deal Real/Live yang dibuka sejak 17/12 17:46 (REAL_COUNT_SINCE_WIB). Sub-baris terpisah "riwayat latihan PT" dihapus karena sudah digabung. 3 deal Real/Live lama (2W/1L) tetap tidak dihitung dan tetap ada di CSV.
+- Commit HASH_WIP. Rollback: git tag PRE-wk-live-incl-pt
+
 ### wk-live-count-reset (17/12, Mas Budi: "di LIVE ini reset aja deh ke 0W/0L") -- tampilan saja
 - REAL_COUNT_SINCE_WIB = {wyckoff_spring_4h: 2026-12-17 17:46:00}: csv_progress() untuk Wyckoff hanya menghitung deal Real/Live yang DIBUKA sejak Wyckoff masuk Tahap 2, jadi baris Real/Live mulai 0W/0L. 3 deal Real/Live lama (2W/1L) TIDAK dihapus dari CSV: tetap ada di History dan PAJAK, hanya tidak dihitung. Sub-baris "riwayat latihan PT" tetap tampil.
 - Commit 7503f46. Rollback: git tag PRE-wk-live-count-reset
