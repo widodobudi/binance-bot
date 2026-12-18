@@ -360,7 +360,7 @@
 
 ### autotp-label (18/12/2026, Mas Budi: "agar ganti tulisannya jadi Auto Take Profit")
 - Monitor > Active Deals, kolom AUTO TP: label checkbox "Auto TP aktif" diganti "Auto Take Profit". Hanya teks, logika TP tidak berubah.
-- Commit: PENDING
+- Commit: 4a811d8
 
 ### destroy-turnpoint (17/12, Mas Budi: "destroy saja strategi itu closed deals nya TurningPoint-4h") -- data dihapus permanen
 - TurningPoint-4h dijadikan XP: TP_ENABLED False (scanner berhenti), masuk get_terminated_strategies dan PAUSED_HIDDEN_STRATEGIES, keluar dari LIVE_TO_PAPER; baris di menu TAHAP 2 (Latihan) dihapus. Migrasi sekali jalan destroy_turnpoint_20261217 menghapus permanen semua posisi latihan (terbuka dan tertutup, 9 tutup: 8W/1L, sekitar +0,37%) dari paper_test.json, setelan di strategy_config.json, penanda email, dan baris CSV bila ada.
