@@ -358,6 +358,10 @@
 - renderDealCandleSVG: bila garis OPEN dan CLOSE/SEKARANG berdekatan (< 160 px), label OPEN di baris pertama dan CLOSE/SEKARANG di baris kedua; label dekat tepi kanan/kiri diratakan ke dalam supaya tidak terpotong. Ruang bawah chart 26 -> 38 px.
 - Commit 512e8de. Rollback: git tag PRE-dealchart-label-stagger
 
+### autotp-label (18/12/2026, Mas Budi: "agar ganti tulisannya jadi Auto Take Profit")
+- Monitor > Active Deals, kolom AUTO TP: label checkbox "Auto TP aktif" diganti "Auto Take Profit". Hanya teks, logika TP tidak berubah.
+- Commit: PENDING
+
 ### destroy-turnpoint (17/12, Mas Budi: "destroy saja strategi itu closed deals nya TurningPoint-4h") -- data dihapus permanen
 - TurningPoint-4h dijadikan XP: TP_ENABLED False (scanner berhenti), masuk get_terminated_strategies dan PAUSED_HIDDEN_STRATEGIES, keluar dari LIVE_TO_PAPER; baris di menu TAHAP 2 (Latihan) dihapus. Migrasi sekali jalan destroy_turnpoint_20261217 menghapus permanen semua posisi latihan (terbuka dan tertutup, 9 tutup: 8W/1L, sekitar +0,37%) dari paper_test.json, setelan di strategy_config.json, penanda email, dan baris CSV bila ada.
 - Dasar: uji 1 menit 798 deal 2022-2024 (scratchpad osc4/tp_af_sim.py) dengan exit bot (QuickBear X=3%): tanpa add-fund -0,43%/deal PF 0,77; semua varian QuickBull add-fund tetap negatif dan rugi terburuk -24,6%.
