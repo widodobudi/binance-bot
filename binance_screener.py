@@ -22643,7 +22643,7 @@ function renderPerfChart(data) {
         + sh('open', 'Jalan', 'width:40px;flex-shrink:0', 'Posisi yang sedang berjalan')
         + sh('usd', 'Hasil $', 'width:65px;flex-shrink:0', 'Hasil dalam dolar (jumlah profit% x modal tiap deal, sama spt tabel Closed Trades)')
         + sh('closing', 'Closing', 'width:105px;flex-shrink:0','Closing PROFIT POSITIF -- tier adaptif: coba /D (7 hari terakhir) dulu, kalau kosong turun ke /W (30 hari), lalu /M (90 hari), supaya strategi jarang-closing tidak kebulat ke 0.00. Singkatan: m=menit, h=jam, D=hari, W=minggu, M=bulan. Urut: paling sering closing profit di atas')
-        + sh('lastwin', 'Terakhir profit', 'width:208px;flex-shrink:0','Kapan terakhir ada closing PROFIT POSITIF (bukan closing apa pun). Singkatan: m=menit, h=jam, D=hari, W=minggu, M=bulan. Urut: paling baru di atas')
+        + sh('lastwin', 'Terakhir profit', 'width:248px;flex-shrink:0','Kapan terakhir ada closing PROFIT POSITIF (bukan closing apa pun). Singkatan: m=menit, h=jam, D=hari, W=minggu, M=bulan. Urut: paling baru di atas')
         + '</div>';
       // 26/09/2026: format "X lalu" sederhana dari string WIB "YYYY-MM-DD HH:MM:SS"
       function timeAgoWib(wibStr) {
@@ -22758,7 +22758,7 @@ function renderPerfChart(data) {
           + '<div style="width:65px;flex-shrink:0" class="' + (r.total_usd > 0 ? 'profit-pos' : (r.total_usd < 0 ? 'profit-neg' : '')) + '">' + (hasDeals && r.total_usd !== null ? ((r.total_usd < 0 ? '-$' : '+$') + Math.abs(r.total_usd || 0).toFixed(2)) : '-') + '</div>'
           + '<div style="width:105px;flex-shrink:0;color:var(--muted)">' + closeCell + '</div>'
           + '<div style="width:110px;flex-shrink:0;color:var(--muted)" title="' + (r.last_win_close_wib || '-') + ' WIB">' + timeAgoWib(r.last_win_close_wib) + '</div>'
-          + '<div style="width:90px;flex-shrink:0;color:var(--text)">' + (r.last_win_symbol || '-') + '</div>'
+          + '<div style="width:130px;flex-shrink:0;color:var(--text);white-space:nowrap" title="Deal profit terakhir (bukan penyebab Total%)">' + (r.last_win_symbol ? (String(r.last_win_symbol).replace('/USDT', '').replace(/USDT$/, '') + (r.last_win_pct !== null && r.last_win_pct !== undefined ? ' <span class="profit-pos">+' + Number(r.last_win_pct).toFixed(2) + '%</span>' : '')) : '-') + '</div>'
           + '</div>'
           + phaseDetail;
       }).join("");
@@ -25148,7 +25148,7 @@ function renderClosedTradesRows() {
     });
     window._ctFilteredRows = rows;
     renderCtSummary(rows);
-    renderCtEquityCurve(rows);
+    renderCtEquityCurve(rows.filter(function(r) { return !r.paper; }));   // 19/12/2026 pt-in-history: no real money in paper rows
     var tbody = document.getElementById('ct-body');
     if (!rows.length) { tbody.innerHTML = '<tr><td colspan="14" style="color:var(--muted);padding:12px 8px;text-align:center">Belum ada data closed trades</td></tr>'; return; }
     var ATR_TIER_CLR = {Tenang:'var(--muted)',Normal:'var(--muted)',Aktif:'var(--text)',Volatil:'var(--yellow)',Ekstrem:'var(--red)'};
@@ -25170,7 +25170,7 @@ function renderClosedTradesRows() {
                     '<button type="button" onclick="openDealChartModal(' + i + ')" style="background:var(--yellow);color:#1a1300;border:none;border-radius:4px;padding:2px 5px;font-size:9px;cursor:pointer;font-family:var(--font);white-space:nowrap" title="Chart candle + marker Base/Average/Close (di dalam dashboard)">Chart Deal</button>' +
                     '</div>'
                 ) : '-') + '</td>' +
-                '<td style="padding:5px 4px;color:var(--muted);white-space:nowrap">' + (strat_map[r.strategy]||r.strategy||'-') + '</td>' +
+                '<td style="padding:5px 4px;color:var(--muted);white-space:nowrap">' + (strat_map[r.strategy]||r.strategy||'-') + (r.paper ? ' <span title="Deal latihan (PT): tanpa uang, tidak ikut Total/PnL$" style="color:#58a6ff;font-size:9px;border:1px solid #58a6ff;border-radius:3px;padding:0 3px">PT</span>' : '') + '</td>' +
                 '<td style="padding:5px 4px;color:var(--muted);white-space:nowrap" title="' + (r.open_time||'') + '">' + (r.open_time ? ctShortDt(r.open_time) : '-') + '</td>' +
                 '<td style="padding:5px 4px;text-align:right;font-size:10px">' + (r.entry_price||'-') + '</td>' +
                 '<td style="padding:5px 4px;color:var(--muted);white-space:nowrap" title="' + (r.close_time||'') + '">' + ctShortDt(r.close_time||'') + '</td>' +
@@ -25178,8 +25178,8 @@ function renderClosedTradesRows() {
                 '<td style="padding:5px 4px;text-align:right;font-size:10px;color:var(--muted)">' + (r.rsi_open||'-') + '</td>' +
                 '<td style="padding:5px 4px;text-align:right;font-size:10px;color:' + atrClr + '">' + atrTxt + '</td>' +
                 '<td style="padding:5px 4px;text-align:right;color:' + clr + '">' + (pct>=0?'+':'') + pct.toFixed(2) + '%</td>' +
-                '<td style="padding:5px 4px;text-align:right;color:' + clr + '">' + (usd>=0?'+':'') + usd.toFixed(2) + '</td>' +
-                '<td style="padding:5px 4px;text-align:right;color:var(--muted)">$' + (r.base_usd||'-') + '</td>' +
+                '<td style="padding:5px 4px;text-align:right;color:' + (r.paper ? 'var(--muted)' : clr) + '">' + (r.paper ? '-' : ((usd>=0?'+':'') + usd.toFixed(2))) + '</td>' +
+                '<td style="padding:5px 4px;text-align:right;color:var(--muted)">' + (r.paper ? 'latihan' : ('$' + (r.base_usd||'-'))) + '</td>' +
                 '<td style="padding:5px 4px;text-align:right;color:var(--muted)">' + (r.duration||'-') + '</td>' +
                 '<td style="padding:5px 4px;color:var(--muted);font-size:10px;max-width:110px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="' + (r.exit_reason||'') + '">' + (r.exit_reason||'-') + '</td>' +
             '</tr>';
@@ -25357,7 +25357,8 @@ function renderCtSummary(rows) {
         var key = r.strategy || 'brkX2';
         if (CT_SUMMARY_HIDE[key]) return;
         if (KELTNER12H_FOLD[key]) key = 'brkX2_12h_closed';
-        if (!groups[key]) groups[key] = {n:0, wins:0, pnlPct:0, pnlUsd:0};
+        if (r.paper) key = key + '|PT';   // 19/12/2026 pt-in-history: paper deals = own chip, no dollars
+        if (!groups[key]) groups[key] = {n:0, wins:0, pnlPct:0, pnlUsd:0, paper: !!r.paper};
         var g = groups[key];
         var pct = parseFloat(r.profit_pct||0), usd = parseFloat(r.profit_usd||0);
         g.n++;
@@ -25387,6 +25388,12 @@ function renderCtSummary(rows) {
         var wr = (g.wins / g.n * 100).toFixed(0);
         var clr = g.pnlUsd >= 0 ? 'var(--green)' : 'var(--red)';
         var label = strat_map[key] || key;
+        if (g.paper) {
+            var bk = key.slice(0, -3), pclr = g.pnlPct >= 0 ? 'var(--green)' : 'var(--red)';
+            return '<span title="Deal latihan (PT): tanpa uang, tidak ikut Total/PnL$ di atas" style="background:var(--bg);border:1px dashed var(--border);border-radius:4px;padding:3px 8px">' +
+                '<b>' + (strat_map[bk] || bk) + '</b> <span style="color:#58a6ff;font-size:9px;border:1px solid #58a6ff;border-radius:3px;padding:0 3px">PT</span>: ' + g.n + ' trade, WR ' + wr + '% (' + g.wins + 'W/' + loss + 'L), ' +
+                '<span style="color:' + pclr + '">' + (g.pnlPct>=0?'+':'') + g.pnlPct.toFixed(2) + '% (latihan, tanpa $)</span></span>';
+        }
         return '<span title="' + (_rt[key] !== undefined ? 'Rating ' + _rt[key] : 'Belum ada rating') + '" style="background:var(--bg);border:1px solid var(--border);border-radius:4px;padding:3px 8px">' +
             '<b>' + label + '</b>: ' + g.n + ' trade, WR ' + wr + '% (' + g.wins + 'W/' + loss + 'L), ' +
             '<span style="color:' + clr + '">' + (g.pnlUsd>=0?'+':'') + g.pnlUsd.toFixed(2) + ' USD (' + (g.pnlPct>=0?'+':'') + g.pnlPct.toFixed(1) + '%)</span></span>';
@@ -25862,7 +25869,7 @@ function loadClosedTrades() {
         aEl.innerHTML = '';
       }
     }
-        closedTradesRows = d.trades || [];
+        closedTradesRows = (d.trades || []).concat(d.paper_trades || []);   // 19/12/2026 pt-in-history: paper rows carry paper=true
         renderClosedTradesRows();
   }).catch(function(e){ document.getElementById('ct-body').innerHTML = '<tr><td colspan="12" style="color:var(--red);padding:8px">Error: ' + e + '</td></tr>'; });
 }
@@ -38712,6 +38719,25 @@ def run_web_dashboard():
                         row["kind"] = "R"
                 except Exception:
                     row["kind"] = None
+            # 19/12/2026 'pt-in-history' part 2 (Mas Budi: "mau"): the "Terakhir profit" column also shows the profit % of that last
+            # profitable deal, so the coin name is not read as the cause of the row's total (QuickBull-4h: KITE +0.95% vs total -11.51%).
+            try:
+                _lw_csv = {}
+                with trades_csv_lock:
+                    with open(TRADES_CSV, 'r', newline='', encoding='utf-8') as f:
+                        for _r in csv.DictReader(f):
+                            if _r.get('status') == 'CLOSED':
+                                _lw_csv[((_r.get('symbol') or '').replace('/', '').upper(), (_r.get('close_time_wib') or '')[:16])] = _r.get('profit_pct')
+                with _paper_test_lock:
+                    for _v in _paper_test_state.values():
+                        for _c in _v.get('closed', []):
+                            _lw_csv.setdefault(((_c.get('sym') or '').replace('/', '').upper(), (_c.get('closed_at') or '')[:16]), _c.get('pct'))
+                for row in rows:
+                    _s, _t = row.get("last_win_symbol"), row.get("last_win_close_wib")
+                    _v = _lw_csv.get(((_s or '').replace('/', '').upper(), (_t or '')[:16])) if _s and _t else None
+                    row["last_win_pct"] = round(float(_v), 2) if _v not in (None, '') else None
+            except Exception as _le:
+                log(f"   [perf] last_win_pct: {_le}")
             rows.sort(key=lambda r: r["rating"] if r["rating"] is not None else -1, reverse=True)
             return jsonify({"strategies": rows, "hidden_paused": hidden_paused_labels})
 
@@ -39037,6 +39063,52 @@ def run_web_dashboard():
                         "entry_mode":   r.get('entry_mode',''),
                         "fixed_note":   _fixed_note_of(r),
                     })
+                # 19/12/2026 'pt-in-history' (Mas Budi: "gimana caranya biar gak salah paham begini?" -> "mau"): closed PAPER-TEST
+                # deals (_paper_test_state, counted since each strategy's reset = same set as the Performance panel) are listed too,
+                # tagged paper=True. They have no real dollars and are NOT counted in "stats" (Total/W/L/PnL$ stay Real/Live only).
+                # Hard-stop paper deals are always shown (they are part of the paper record the Performance row counts).
+                paper_trades = []
+                try:
+                    with _paper_test_lock:
+                        _pt_snap = {k: list(v.get('closed', [])) for k, v in _paper_test_state.items()}
+                    for _pk, _pcl in _pt_snap.items():
+                        if strategy_filters and _pk not in strategy_filters:
+                            continue
+                        for c in paper_effective_closed(_pk, _pcl):
+                            _sym = to_display_pair(c.get('sym', ''))
+                            _ct = c.get('closed_at', '') or ''
+                            _ot = c.get('opened_at', '') or ''
+                            _pp = float(c.get('pct', 0) or 0)
+                            _rs = c.get('reason', '') or ''
+                            if pair_filter and _sym.replace('/', '').upper() != pair_filter: continue
+                            if date_from and _ct[:10] < date_from: continue
+                            if date_to and _ct[:10] > date_to: continue
+                            if outcome_filter == "win" and not _pp > 0: continue
+                            if outcome_filter == "loss" and not _pp <= 0: continue
+                            if reason_filter and categorize_exit_reason(_rs) != reason_filter and not (reason_filter == "Hard Stop" and _rs.lower().startswith('hard-stop')): continue
+                            _dur = '-'
+                            try:
+                                _d = _dt.datetime.strptime(_ct[:19], "%Y-%m-%d %H:%M:%S") - _dt.datetime.strptime(_ot[:19], "%Y-%m-%d %H:%M:%S")
+                                _h, _rem = divmod(int(_d.total_seconds()), 3600)
+                                _dur = f"{_h}j {_rem // 60}m" if _h else f"{_rem // 60}m"
+                            except Exception:
+                                pass
+                            _ap = c.get('atr_pct', '')
+                            _at = ''
+                            try:
+                                _at = hard_stop_pct(float(_ap), _pk)[0]
+                            except (TypeError, ValueError):
+                                pass
+                            paper_trades.append({
+                                "open_time": _ot, "close_time": _ct, "symbol": _sym, "strategy": _pk,
+                                "entry_price": c.get('entry_price', ''), "exit_price": c.get('exit_price', ''),
+                                "profit_pct": round(_pp, 2), "profit_usd": None, "base_usd": None,
+                                "exit_reason": _rs, "reason_category": categorize_exit_reason(_rs), "duration": _dur,
+                                "rsi_open": '', "atr_pct": round(float(_ap), 2) if isinstance(_ap, (int, float)) else _ap,
+                                "atr_tier": _at, "entry_mode": '', "fixed_note": '', "paper": True,
+                            })
+                except Exception as _pe:
+                    log(f"   [closed_trades] paper rows: {_pe}")
                 total = wins + losses
                 wr = round(wins / total * 100, 1) if total else 0
                 all_pairs = [{"symbol": s, "display": to_display_pair(s)} for s in get_closed_trades_distinct_pairs()]
@@ -39057,6 +39129,7 @@ def run_web_dashboard():
                         "total_pnl_usd": round(total_pnl_usd, 2),
                     },
                     "stats_all": stats_all,
+                    "paper_trades": paper_trades,
                 })
             except Exception as e:
                 return jsonify({"trades": [], "stats": {}, "error": str(e)})

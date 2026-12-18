@@ -358,6 +358,12 @@
 - renderDealCandleSVG: bila garis OPEN dan CLOSE/SEKARANG berdekatan (< 160 px), label OPEN di baris pertama dan CLOSE/SEKARANG di baris kedua; label dekat tepi kanan/kiri diratakan ke dalam supaya tidak terpotong. Ruang bawah chart 26 -> 38 px.
 - Commit 512e8de. Rollback: git tag PRE-dealchart-label-stagger
 
+### pt-in-history (19/12/2026, Mas Budi: "gimana caranya biar gak salah paham begini?" -> "mau")
+- Trigger: Performance row QuickBull-4h showed -11.51% with "Terakhir profit KITEUSDT", while HISTORY showed only a profitable KITE (Hammer). The loss was FF (-12.46% hard stop); paper deals were never listed in HISTORY.
+- /api/closed_trades now also returns `paper_trades` (closed paper-test deals since each reset, same set as Performance), tagged PT, no dollars; NOT counted in Total/W/L/PnL$ nor the equity curve; own dashed summary chip "<strategy> PT ... (latihan, tanpa $)".
+- /api/strategy_performance rows get `last_win_pct`; the "Terakhir profit" column shows e.g. "KITE +0.95%".
+- Commit: (pending)
+
 ### tphold-fraction (18/12/2026, Mas Budi: "dibikin dong bisa pecahan")
 - Monitor > Active Deals, Auto TP "Tahan (menit)": input step 1 -> 0.1, jadi bisa isi pecahan (mis. 0,5 = 30 detik). Backend /set_tp_hold sudah float.
 - Log/Telegram "TP ARMED ... menunggu konfirmasi X menit" pakai format :g (dulu :.0f -> 0,5 tampil "0").
