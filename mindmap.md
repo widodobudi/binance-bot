@@ -358,6 +358,12 @@
 - renderDealCandleSVG: bila garis OPEN dan CLOSE/SEKARANG berdekatan (< 160 px), label OPEN di baris pertama dan CLOSE/SEKARANG di baris kedua; label dekat tepi kanan/kiri diratakan ke dalam supaya tidak terpotong. Ruang bawah chart 26 -> 38 px.
 - Commit 512e8de. Rollback: git tag PRE-dealchart-label-stagger
 
+### tphold-fraction (18/12/2026, Mas Budi: "dibikin dong bisa pecahan")
+- Monitor > Active Deals, Auto TP "Tahan (menit)": input step 1 -> 0.1, jadi bisa isi pecahan (mis. 0,5 = 30 detik). Backend /set_tp_hold sudah float.
+- Log/Telegram "TP ARMED ... menunggu konfirmasi X menit" pakai format :g (dulu :.0f -> 0,5 tampil "0").
+- Ketelitian: dicek tiap siklus monitor (T2 15 detik).
+- Commit: PENDING
+
 ### autotp-label (18/12/2026, Mas Budi: "agar ganti tulisannya jadi Auto Take Profit")
 - Monitor > Active Deals, kolom AUTO TP: label checkbox "Auto TP aktif" diganti "Auto Take Profit aktif" (revisi Mas Budi, awalnya "Auto Take Profit"). Hanya teks, logika TP tidak berubah.
 - Commit: 4a811d8, 245adbe

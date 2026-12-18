@@ -16582,10 +16582,10 @@ def thread2_monitor():
             if _tp_armed_since is None:
                 _tp_hold_armed_since[sym] = _tp_armed_since = time.time()
                 if _tp_hold_minutes > 0:
-                    log(f"[T2-TP] {sym} TP ARMED, menunggu konfirmasi {_tp_hold_minutes:.0f} menit ({_tp_reason})")
+                    log(f"[T2-TP] {sym} TP ARMED, menunggu konfirmasi {_tp_hold_minutes:g} menit ({_tp_reason})")
                     send_telegram(
                         f"TP ARMED — {to_display_pair(sym)}\n{_tp_reason}\n"
-                        f"Menunggu konfirmasi {_tp_hold_minutes:.0f} menit (batal otomatis kalau "
+                        f"Menunggu konfirmasi {_tp_hold_minutes:g} menit (batal otomatis kalau "
                         f"syarat tidak terpenuhi lagi sebelum itu)."
                     )
             if _tp_hold_minutes <= 0 or (time.time() - _tp_armed_since) >= _tp_hold_minutes * 60:
@@ -23067,7 +23067,7 @@ refreshRuleWatchAi();
           <div style="font-size:9px;color:var(--muted);margin-bottom:2px">Tahan (menit):</div>
           <form method="POST" action="/set_tp_hold" style="display:flex;gap:4px;align-items:center" title="Begitu syarat TP Target terpenuhi, tunggu dulu sekian menit SELAMA syaratnya tetap terpenuhi sebelum benar-benar close. 0 = close instan begitu tercapai, seperti sebelumnya. Kalau syaratnya sempat tidak terpenuhi lagi di tengah jalan, batal total (harus tercapai lagi dari nol). Cuma berlaku utk Auto TP/TP Target -- hard-stop, trailing, timeout tetap seperti biasa.">
             <input type="hidden" name="sym" value="{{ sym }}">
-            <input type="number" name="minutes" min="0" step="1" value="{{ overrides.get(sym,{}).get('tp1_hold_minutes', 0) }}" style="width:50px;background:#0f1117;color:#e2e8f0;border:1px solid var(--border);border-radius:4px;padding:3px 5px;font-size:11px;font-family:var(--font)">
+            <input type="number" name="minutes" min="0" step="0.1" value="{{ overrides.get(sym,{}).get('tp1_hold_minutes', 0) }}" style="width:50px;background:#0f1117;color:#e2e8f0;border:1px solid var(--border);border-radius:4px;padding:3px 5px;font-size:11px;font-family:var(--font)">
             <button type="submit" style="background:var(--accent);color:#000;border:none;border-radius:4px;padding:3px 8px;font-size:10px;cursor:pointer;font-family:var(--font);white-space:nowrap">Save</button>
           </form>
           {% set _tiers = overrides.get(sym,{}).get("tp_tiers",[]) %}
