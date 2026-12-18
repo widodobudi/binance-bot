@@ -359,7 +359,7 @@
 - Commit 512e8de. Rollback: git tag PRE-dealchart-label-stagger
 
 ### autotp-label (18/12/2026, Mas Budi: "agar ganti tulisannya jadi Auto Take Profit")
-- Monitor > Active Deals, kolom AUTO TP: label checkbox "Auto TP aktif" diganti "Auto Take Profit". Hanya teks, logika TP tidak berubah.
+- Monitor > Active Deals, kolom AUTO TP: label checkbox "Auto TP aktif" diganti "Auto Take Profit aktif" (revisi Mas Budi, awalnya "Auto Take Profit"). Hanya teks, logika TP tidak berubah.
 - Commit: 4a811d8
 
 ### destroy-turnpoint (17/12, Mas Budi: "destroy saja strategi itu closed deals nya TurningPoint-4h") -- data dihapus permanen

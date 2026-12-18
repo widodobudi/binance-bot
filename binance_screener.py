@@ -23045,7 +23045,7 @@ refreshRuleWatchAi();
               <input type="hidden" name="key" value="tp1usd">
               <input type="checkbox" name="value" onchange="this.form.submit()" {{ "checked" if overrides.get(sym,{}).get("tp1usd",False) else "" }}>
             </form>
-            <span style="font-size:9px;color:var(--muted)">Auto Take Profit</span>
+            <span style="font-size:9px;color:var(--muted)">Auto Take Profit aktif</span>
           </div>
           <div style="font-size:9px;color:var(--muted);margin-bottom:3px" title="TP tunggal ini tidak dipakai selama deal punya tier TP. Tier yang dipasang di bawah yang berlaku.">diabaikan jika tier aktif</div>
           {% set _tpmode = overrides.get(sym,{}).get("tp1_target_mode","usd") %}
