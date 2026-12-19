@@ -363,7 +363,7 @@
 - Hanya sisi dashboard (JS): baris tabel, kartu ringkasan per strategi, dan kurva equity ikut pilihan. Baris statistik Total/W/L/WR/PnL$ dari server tetap Real/Live (diberi label "Real/Live"); pada "PT saja" diganti hitungan PT (Total, W, L, WR, PnL%, tanpa $) dan kurva equity PT.
 - Backend /api/closed_trades tidak berubah. Tidak menyentuh deal, order, atau uang.
 - Dibuat dari chat Excel KPI (bukan chat Pacific Grace); chat Pacific Grace diberi tahu.
-- Commit: (menyusul)
+- Commit: aeff91b
 
 ### pt-in-history (19/12/2026, Mas Budi: "gimana caranya biar gak salah paham begini?" -> "mau")
 - Trigger: Performance row QuickBull-4h showed -11.51% with "Terakhir profit KITEUSDT", while HISTORY showed only a profitable KITE (Hammer). The loss was FF (-12.46% hard stop); paper deals were never listed in HISTORY.
