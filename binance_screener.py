@@ -25024,7 +25024,7 @@ setInterval(function(){ autoSellCurrentAssets.forEach(refreshAutoSellRowPrice); 
     <button onclick="event.stopPropagation();exportCtCsv()" style="background:var(--surface);color:var(--fg);border:1px solid var(--border);border-radius:4px;padding:4px 10px;font-size:11px;cursor:pointer">Export CSV</button>
     </div>
   </div>
-  <div id="ct-stats" style="display:flex;gap:16px;flex-wrap:wrap;margin-bottom:10px;font-size:11px"></div>  <div id="ct-stats-all" style="display:none;gap:16px;flex-wrap:wrap;margin-bottom:10px;font-size:11px;color:var(--muted)"></div>  <div id="ct-summary" style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:10px;font-size:10px"></div>
+  <div id="ct-stats" style="display:flex;gap:16px;flex-wrap:wrap;margin-bottom:10px;font-size:11px"></div>  <div id="ct-stats-all" style="display:none;gap:16px;flex-wrap:wrap;margin-bottom:10px;font-size:11px;color:var(--muted)"></div>  <div style="margin-bottom:6px;font-size:10px"><a href="javascript:void(0)" id="ct-summary-toggle" onclick="toggleCtSummaryFold()" style="color:var(--accent);text-decoration:none" title="Ringkasan per strategi (angka sama dengan panel Performance di MONITOR, tapi ikut filter di sini)">&#9656; Ringkasan per strategi</a></div><div id="ct-summary" style="display:none;gap:10px;flex-wrap:wrap;margin-bottom:10px;font-size:10px"></div>
   <div id="ct-equity" style="margin-bottom:14px"></div>
   <div style="overflow-x:auto">
     <table id="ct-table" style="width:100%;border-collapse:collapse;font-size:11px">
@@ -25371,7 +25371,22 @@ function openActiveDealChartModal(sym, strategyLabel, openedAt, entryPrice, last
     });
 }
 
+// 19/12/2026 'ct-summary-fold' (Mas Budi: "INGIN"): per-strategy summary chips folded by default (same numbers as the
+// Performance panel); one click opens/closes, choice remembered in localStorage 'ct_summary_open'.
+function applyCtSummaryFold() {
+    var el = document.getElementById('ct-summary'), t = document.getElementById('ct-summary-toggle');
+    var open = false;
+    try { open = localStorage.getItem('ct_summary_open') === '1'; } catch (e) {}
+    if (el) el.style.display = open ? 'flex' : 'none';
+    if (t) t.innerHTML = (open ? '&#9662;' : '&#9656;') + ' Ringkasan per strategi';
+}
+function toggleCtSummaryFold() {
+    var open = false;
+    try { open = localStorage.getItem('ct_summary_open') === '1'; localStorage.setItem('ct_summary_open', open ? '0' : '1'); } catch (e) {}
+    applyCtSummaryFold();
+}
 function renderCtSummary(rows) {
+    applyCtSummaryFold();
     var el = document.getElementById('ct-summary');
     if (!el) return;
     if (!rows.length) { el.innerHTML = ''; return; }

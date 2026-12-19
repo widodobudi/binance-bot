@@ -365,6 +365,10 @@
 - Dibuat dari chat Excel KPI (bukan chat Pacific Grace); chat Pacific Grace diberi tahu.
 - Commit: aeff91b
 
+### ct-summary-fold (19/12/2026, Mas Budi: "INGIN")
+- HISTORY > Closed Trades: per-strategy summary chips (same numbers as Monitor > Performance) are folded by default behind a "Ringkasan per strategi" link; one click opens/closes, remembered in localStorage ct_summary_open. Deal table and equity curve unchanged.
+- Commit: (pending)
+
 ### pt-in-history (19/12/2026, Mas Budi: "gimana caranya biar gak salah paham begini?" -> "mau")
 - Trigger: Performance row QuickBull-4h showed -11.51% with "Terakhir profit KITEUSDT", while HISTORY showed only a profitable KITE (Hammer). The loss was FF (-12.46% hard stop); paper deals were never listed in HISTORY.
 - /api/closed_trades now also returns `paper_trades` (closed paper-test deals since each reset, same set as Performance), tagged PT, no dollars; NOT counted in Total/W/L/PnL$ nor the equity curve; own dashed summary chip "<strategy> PT ... (latihan, tanpa $)".
