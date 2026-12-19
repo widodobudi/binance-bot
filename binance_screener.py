@@ -25002,6 +25002,11 @@ setInterval(function(){ autoSellCurrentAssets.forEach(refreshAutoSellRowPrice); 
         <option value="win">Profit saja</option>
         <option value="loss">Loss saja</option>
       </select>
+    <select id="ct-filter-kind" onclick="event.stopPropagation()" onchange="onCtKindChange()" title="Jenis deal: Real/Live (uang sungguhan) atau PT (Paper Test, latihan tanpa uang)" style="background:var(--bg);color:var(--fg);border:1px solid var(--border);border-radius:4px;padding:3px 6px;font-size:11px">
+        <option value="all">Real/Live + PT</option>
+        <option value="real">Real/Live saja</option>
+        <option value="pt">PT saja</option>
+      </select>
     <select id="ct-filter-reason" onclick="event.stopPropagation()" style="background:var(--bg);color:var(--fg);border:1px solid var(--border);border-radius:4px;padding:3px 6px;font-size:11px">
         <option value="">Semua alasan close</option>
         <option value="__show_all__">&#9733; SEMUA + tersembunyi (hard stop, reconcile, strategi dijeda)</option>
@@ -25113,8 +25118,19 @@ function ctShortDt(t) {
     return d.length >= 16 ? (d.substring(8,10) + '/' + d.substring(5,7) + ' ' + d.substring(11,16)) : d;
 }
 
+// 19/12/2026 'ct-kind-filter' (Mas Budi: "mau"): History bisa dilihat Real/Live + PT, Real/Live saja, atau PT saja; pilihan diingat di cookie.
+function onCtKindChange() {
+    var k = document.getElementById('ct-filter-kind');
+    try { _setCookie('ct_kind', k ? k.value : 'all'); } catch (e) {}
+    renderClosedTradesRows();
+}
+
 function renderClosedTradesRows() {
     var rows = closedTradesRows.slice();
+    var kindSel = document.getElementById('ct-filter-kind');
+    var ctKind = kindSel ? kindSel.value : 'all';
+    if (ctKind === 'real') rows = rows.filter(function(r) { return !r.paper; });
+    else if (ctKind === 'pt') rows = rows.filter(function(r) { return !!r.paper; });
     var strat_map = {brkX2:'brkx2-12h',brkX2_12h_closed:'KeltnerBreak-12h',brkX2_closed:'KeltnerBreak-12h CC (arsip)',brkX2_intrabar:'KeltnerBreak-12h Intrabar (arsip)',brkX2_4h:'brkX2-4h',reversal:'Reversal-8h',hunting_4h:'Hunting-4h',brkX2_crossema:'CrossEMA-4h',akum_entry_a:'Akumulasi Entry A',akum_entry_b:'Akumulasi Entry B',trend_confirm_4h:'TrenKonfirmasi-4h',decouple_4h:'Decouple-4h',rvolbreak_1h:'RVOLBreak-1h',kb1d:'KeltnerBreak-1D',panic_bounce_4h:'PanicBounce-4h',wyckoff_spring_4h:'Wyckoff-Spring-4h',hammer_cap_4h:'Hammer-Kapitulasi-4h',quickbull_4h:'QuickBull-4h',turnpoint_4h:'TurningPoint-4h', tc4h_v2: 'TrenKonfirmasi-4h v2',tg_calm_4h:'TG-CalmOverbought-4h',tg_bear_4h:'TG-BearQuiet-4h',tg_surge_4h:'TG-BTCSurge-4h',dipbuy_universe:'Dip-Buy Universe',mombreak_1h:'MomentumBreak-1h',bbsnap_4h:'BBSnap-4h',bbsnap_8h:'BBSnap-8h',topgainers_4h:'Top Gainers-4h'};
     var searchBox = document.getElementById('ct-filter-search');
     var searchTerm = searchBox ? searchBox.value.trim().toUpperCase() : '';
@@ -25147,8 +25163,26 @@ function renderClosedTradesRows() {
         th.textContent = text + (closedTradesSortKey === label ? (closedTradesSortDirection === 1 ? ' ▲' : ' ▼') : '');
     });
     window._ctFilteredRows = rows;
+    // 19/12/2026 'ct-kind-filter': baris Total/W/L/WR/PnL dari server = Real/Live saja; pada "PT saja" diganti hitungan PT (tanpa $)
+    var ctSEl = document.getElementById('ct-stats'), ctAEl = document.getElementById('ct-stats-all');
+    var ctSep = '<span style="color:var(--border);margin:0 4px">|</span>';
+    if (ctSEl && window._ctStatsHtml !== undefined) {
+        if (ctKind === 'pt') {
+            var ptN = rows.length, ptW = rows.filter(function(r) { return parseFloat(r.profit_pct || 0) > 0; }).length;
+            var ptP = rows.reduce(function(a, r) { return a + parseFloat(r.profit_pct || 0); }, 0);
+            ctSEl.innerHTML = ['<b style="color:#58a6ff">PT (latihan, tanpa $)</b>', 'Total: <b>' + ptN + '</b>',
+                '<span style="color:var(--green)">W: ' + ptW + '</span>', '<span style="color:var(--red)">L: ' + (ptN - ptW) + '</span>',
+                'WR: <b>' + (ptN ? (ptW / ptN * 100).toFixed(1) : '0') + '%</b>',
+                'PnL%: <b style="color:' + (ptP >= 0 ? 'var(--green)' : 'var(--red)') + '">' + (ptP >= 0 ? '+' : '') + ptP.toFixed(1) + '%</b>'].join(ctSep);
+            if (ctAEl) ctAEl.style.display = 'none';
+        } else {
+            ctSEl.innerHTML = '<b style="color:var(--muted)">Real/Live</b>' + ctSep + window._ctStatsHtml;
+            if (ctAEl && window._ctStatsAll) { ctAEl.style.display = window._ctStatsAll.disp; ctAEl.innerHTML = window._ctStatsAll.html; }
+        }
+    }
     renderCtSummary(rows);
-    renderCtEquityCurve(rows.filter(function(r) { return !r.paper; }));   // 19/12/2026 pt-in-history: no real money in paper rows
+    if (ctKind === 'pt') renderCtEquityCurve(rows, 'Equity curve PT (latihan)');
+    else renderCtEquityCurve(rows.filter(function(r) { return !r.paper; }));   // 19/12/2026 pt-in-history: no real money in paper rows
     var tbody = document.getElementById('ct-body');
     if (!rows.length) { tbody.innerHTML = '<tr><td colspan="14" style="color:var(--muted);padding:12px 8px;text-align:center">Belum ada data closed trades</td></tr>'; return; }
     var ATR_TIER_CLR = {Tenang:'var(--muted)',Normal:'var(--muted)',Aktif:'var(--text)',Volatil:'var(--yellow)',Ekstrem:'var(--red)'};
@@ -25400,7 +25434,7 @@ function renderCtSummary(rows) {
     }).join('');
 }
 
-function renderCtEquityCurve(rows) {
+function renderCtEquityCurve(rows, label) {
     var el = document.getElementById('ct-equity');
     if (!el) return;
     if (rows.length < 2) { el.innerHTML = ''; return; }
@@ -25417,7 +25451,7 @@ function renderCtEquityCurve(rows) {
     var zeroY = toY(0).toFixed(1);
     var lineColor = points[points.length-1] >= 0 ? '#3fb950' : '#f85149';
     el.innerHTML =
-        '<div style="font-size:9px;color:var(--muted);margin-bottom:3px">Equity curve (PnL% kumulatif, ' + points.length + ' trade, terurut waktu)</div>' +
+        '<div style="font-size:9px;color:var(--muted);margin-bottom:3px">' + (label || 'Equity curve') + ' (PnL% kumulatif, ' + points.length + ' trade, terurut waktu)</div>' +
         '<svg viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none" style="width:100%;height:70px;background:var(--bg);border:1px solid var(--border);border-radius:4px">' +
             '<line x1="0" y1="' + zeroY + '" x2="' + W + '" y2="' + zeroY + '" stroke="var(--border)" stroke-dasharray="4,3" stroke-width="1"></line>' +
             '<polyline points="' + pathPts + '" fill="none" stroke="' + lineColor + '" stroke-width="2" vector-effect="non-scaling-stroke"></polyline>' +
@@ -25818,6 +25852,8 @@ function loadClosedTrades() {
     _setCookie('ct_from', fromEl ? fromEl.value : '');
     _setCookie('ct_to', toEl ? toEl.value : '');
     _setCookie('ct_search', searchEl ? searchEl.value : '');
+    var kindEl = document.getElementById('ct-filter-kind');
+    _setCookie('ct_kind', kindEl ? kindEl.value : 'all');
   } catch (e) {}
   var url = '/api/closed_trades' + (params.length ? '?' + params.join('&') : '');
   fetch(url).then(function(r){return r.json();}).then(function(d){
@@ -25844,6 +25880,7 @@ function loadClosedTrades() {
       'PnL%: <b style="color:' + (pnl_pct>=0?'var(--green)':'var(--red)') + '">' + (pnl_pct>=0?'+':'') + pnl_pct.toFixed(1) + '%</b>',
       'PnL$: <b style="color:' + (pnl_usd>=0?'var(--green)':'var(--red)') + '">' + (pnl_usd>=0?'+':'') + pnl_usd.toFixed(2) + ' USD</b>',
     ].join('<span style="color:var(--border);margin:0 4px">|</span>');
+    window._ctStatsHtml = sEl.innerHTML;   // 19/12/2026 ct-kind-filter: disimpan supaya bisa dipulihkan saat pilihan jenis deal diganti
     // 28/09/2026: ringkasan "termasuk yang disembunyikan" (hard-stop / manual reconcile / di-patch) -- hanya
     // tampil kalau memang ada baris yang disembunyikan; kalau tidak, baris ini disembunyikan.
     var aEl = document.getElementById('ct-stats-all');
@@ -25869,6 +25906,7 @@ function loadClosedTrades() {
         aEl.innerHTML = '';
       }
     }
+        window._ctStatsAll = aEl ? {disp: aEl.style.display, html: aEl.innerHTML} : null;
         closedTradesRows = (d.trades || []).concat(d.paper_trades || []);   // 19/12/2026 pt-in-history: paper rows carry paper=true
         renderClosedTradesRows();
   }).catch(function(e){ document.getElementById('ct-body').innerHTML = '<tr><td colspan="12" style="color:var(--red);padding:8px">Error: ' + e + '</td></tr>'; });
@@ -25892,6 +25930,8 @@ function resetCtFilters() {
     if (outcomeSel) outcomeSel.value = '';
     if (reasonSel)  reasonSel.value = '';
     if (searchEl)   searchEl.value = '';
+    var kindEl3 = document.getElementById('ct-filter-kind');
+    if (kindEl3)    kindEl3.value = 'all';
     var box = document.getElementById('ct-filter-custom-range');
     if (box) box.style.display = 'none';
     loadClosedTrades();   // langsung nge-save cookie kosong & muat ulang "Semua..."
@@ -25920,6 +25960,8 @@ function restoreCtFilters() {
         sv = _getCookie('ct_from');    if (fromEl && sv)     fromEl.value = sv;
         sv = _getCookie('ct_to');      if (toEl && sv)       toEl.value = sv;
         sv = _getCookie('ct_search');  if (searchEl && sv)   searchEl.value = sv;
+        var kindEl2 = document.getElementById('ct-filter-kind');
+        sv = _getCookie('ct_kind');    if (kindEl2 && (sv === 'real' || sv === 'pt' || sv === 'all')) kindEl2.value = sv;
         var box = document.getElementById('ct-filter-custom-range');
         if (box) box.style.display = (timeSel && timeSel.value === 'custom') ? 'inline-flex' : 'none';
     } catch (e) {}
