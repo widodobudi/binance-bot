@@ -23684,11 +23684,16 @@ refreshRuleWatchAi();
     <div class="card-body">
     {% if items %}
     <table>
-      <thead><tr><th>Pair</th><th>Lolos</th><th>Belum</th></tr></thead>
+      <thead><tr><th>Pair</th><th>Chart</th><th>Lolos</th><th>Belum</th></tr></thead>
       <tbody>
       {% for item in items %}
       <tr>
         <td class="sym">{{ item.sym.replace("USDT","/USDT") }}</td>
+        {# 19/12/2026 'candidate-chart-buttons' (Mas Budi: "tiap kandidat ... dua tombol tampilkan Chart", semua strategi): same two buttons as Closed Trades #}
+        <td style="white-space:nowrap"><div style="display:flex;flex-direction:column;gap:2px;width:78px">
+          <button type="button" data-sym="{{ item.sym }}" data-strat="{{ strategi }}" onclick="openCandidateTV(this)" style="background:#2962ff;color:#fff;border:none;border-radius:4px;padding:2px 5px;font-size:9px;cursor:pointer;font-family:var(--font)" title="Buka chart TradingView">TradingView</button>
+          <button type="button" data-sym="{{ item.sym }}" data-strat="{{ strategi }}" onclick="openCandidateChart(this)" style="background:var(--yellow);color:#1a1300;border:none;border-radius:4px;padding:2px 5px;font-size:9px;cursor:pointer;font-family:var(--font)" title="Candlestick kita sendiri (60 candle terakhir + harga sekarang), tanpa marker deal karena belum ada deal">Chart Kandidat</button>
+        </div></td>
         <td class="score">{{ item.n_pass }}/{{ item.total }}</td>
         <td class="fails">{{ ("; ".join(item.fails[:2]))|e }}{% if item.fails|length > 2 %} +{{ item.fails|length - 2 }} lagi{% endif %}</td>
       </tr>
@@ -25242,7 +25247,7 @@ function wibTimeLabel(ms) {
     function p2(n) { return (n < 10 ? '0' : '') + n; }
     return p2(d.getUTCDate()) + '/' + p2(d.getUTCMonth() + 1) + ' ' + p2(d.getUTCHours()) + ':' + p2(d.getUTCMinutes());
 }
-function renderDealCandleSVG(candles, openMs, closeMs, basePrice, avgPrice, exitPrice, closeLabel) {
+function renderDealCandleSVG(candles, openMs, closeMs, basePrice, avgPrice, exitPrice, closeLabel, plain) {
     closeLabel = closeLabel || 'CLOSE';
     if (!candles.length) return '<div style="color:var(--muted);padding:30px;text-align:center">Tidak ada data candle dari Binance utk rentang waktu ini.</div>';
     var W = 1000, H = 420, padL = 58, padR = 14, padT = 14, padB = 38;   // 18/12/2026 padB 26 -> 38: room for two label rows
@@ -25270,6 +25275,13 @@ function renderDealCandleSVG(candles, openMs, closeMs, basePrice, avgPrice, exit
     function hLine(price, color, dash) {
         var y = toY(price).toFixed(1);
         return '<line x1="' + padL + '" y1="' + y + '" x2="' + (W - padR) + '" y2="' + y + '" stroke="' + color + '" stroke-width="1.2" stroke-dasharray="' + dash + '" vector-effect="non-scaling-stroke"></line>';
+    }
+    if (plain) {   // 19/12/2026 candidate-chart-buttons: candles + ONE line at the current price (no deal markers)
+        var yN = toY(exitPrice).toFixed(1);
+        return '<svg viewBox="0 0 ' + W + ' ' + H + '" style="width:100%;height:400px;background:var(--bg);border:1px solid var(--border);border-radius:4px">' +
+            bodies + hLine(exitPrice, '#8b949e', '5,3') +
+            '<text x="' + (padL - 4) + '" y="' + yN + '" text-anchor="end" dominant-baseline="middle" font-size="9" fill="#8b949e">' + fmtPriceJs(exitPrice) + '</text>' +
+            '<text x="' + (W - padR) + '" y="' + (H - padB + 14) + '" text-anchor="end" font-size="9" fill="#8b949e">' + (closeLabel || 'SEKARANG') + ' ' + wibTimeLabel(closeMs) + '</text></svg>';
     }
     var exitClr = exitPrice >= basePrice ? '#3fb950' : '#f85149';
     var hasAddFund = basePrice > 0 && Math.abs(avgPrice - basePrice) / basePrice > 0.0005;
@@ -25325,6 +25337,45 @@ function openDealChartModal(i) {
             (hasAddFund ? '<span style="color:var(--yellow)">● Average Order</span> ' + fmtPriceJs(avgEntry) + ' (setelah add-fund) &nbsp; ' : '<span style="color:var(--muted)">(tidak ada add-fund)</span> &nbsp; ') +
             '<span style="color:' + (exit >= base ? '#3fb950' : '#f85149') + '">● Close</span> ' + fmtPriceJs(exit) + ' (' + (pct >= 0 ? '+' : '') + pct.toFixed(2) + '%)' +
             '<br>Interval candle: ' + (d.interval || '-') + ' — jam ditampilkan WIB. Garis putus-putus biru/kuning/hijau-merah = level harga; arahkan kursor ke candle utk lihat OHLC (via tooltip browser).';
+    }).catch(function(e) {
+        bodyEl.innerHTML = '<div style="color:var(--red);padding:20px;text-align:center">Gagal memuat chart: ' + e + '</div>';
+    });
+}
+// 19/12/2026 'candidate-chart-buttons' (Mas Budi: "tiap kandidat ... dua tombol tampilkan Chart", berlaku utk semua strategi):
+// buttons in Strategi > Kandidat Terdekat. TradingView = same link as Closed Trades; "Chart Kandidat" = our own candlestick in the same modal,
+// TF taken from the strategy name (-4h / -12h / -1D ...), 60 candles back from now, one line at the current price.
+function candidateTf(stratLabel) {
+    var parts = String(stratLabel || '').split('-'), last = (parts[parts.length - 1] || '').trim().toLowerCase();
+    return /^[0-9]+[hd]$/.test(last) ? last : '4h';
+}
+function openCandidateTV(btn) {
+    var sym = btn.getAttribute('data-sym'), st = btn.getAttribute('data-strat') || '';
+    var tf = candidateTf(st), iv = {'1h':'60','2h':'120','4h':'240','6h':'360','8h':'480','12h':'720','1d':'D'}[tf] || '240';
+    if (sym) window.open('https://www.tradingview.com/chart/?symbol=BINANCE%3A' + encodeURIComponent(sym) + '&interval=' + iv, '_blank', 'noopener');
+}
+function openCandidateChart(btn) {
+    var sym = btn.getAttribute('data-sym'), st = btn.getAttribute('data-strat') || '';
+    if (!sym) return;
+    var tf = candidateTf(st);
+    var modal = document.getElementById('deal-chart-modal');
+    var titleEl = document.getElementById('deal-chart-title');
+    var legendEl = document.getElementById('deal-chart-legend');
+    var bodyEl = document.getElementById('deal-chart-body');
+    titleEl.textContent = sym.replace('USDT', '/USDT') + ' \u2014 ' + st + ' (kandidat, belum ada deal)';
+    legendEl.innerHTML = '';
+    bodyEl.innerHTML = '<div style="color:var(--muted);padding:30px;text-align:center">Memuat candle dari Binance...</div>';
+    modal.style.display = 'flex';
+    var nowWib = new Date(Date.now() + 7 * 3600 * 1000);
+    function p2(n) { return (n < 10 ? '0' : '') + n; }
+    var nowStr = nowWib.getUTCFullYear() + '-' + p2(nowWib.getUTCMonth() + 1) + '-' + p2(nowWib.getUTCDate()) + ' ' + p2(nowWib.getUTCHours()) + ':' + p2(nowWib.getUTCMinutes()) + ':' + p2(nowWib.getUTCSeconds());
+    fetch('/api/deal_chart?symbol=' + encodeURIComponent(sym) + '&open_time=' + encodeURIComponent(nowStr) + '&close_time=' + encodeURIComponent(nowStr) + '&tf=' + encodeURIComponent(tf))
+      .then(function(resp) { return resp.json(); }).then(function(d) {
+        if (!d.ok) { bodyEl.innerHTML = '<div style="color:var(--red);padding:20px;text-align:center">Gagal memuat chart: ' + (d.error || '?') + '</div>'; return; }
+        var cs = d.candles || [];
+        var last = cs.length ? cs[cs.length - 1].c : 0;
+        bodyEl.innerHTML = renderDealCandleSVG(cs, cs.length ? cs[0].t : d.open_ms, d.close_ms, last, last, last, 'SEKARANG', true);
+        legendEl.innerHTML = '<span style="color:#8b949e">&#9473; Harga sekarang</span> ' + fmtPriceJs(last) +
+            '<br>Interval candle: ' + (d.interval || tf) + ' \u2014 jam ditampilkan WIB. Belum ada deal, jadi tidak ada marker Base/Average/Close.';
     }).catch(function(e) {
         bodyEl.innerHTML = '<div style="color:var(--red);padding:20px;text-align:center">Gagal memuat chart: ' + e + '</div>';
     });
@@ -39234,6 +39285,8 @@ def run_web_dashboard():
                 # when ?strategy= is given, candles = that strategy's TF (TC4h -> 4h, KB12h -> 12h,
                 # KB1D -> 1d ...), from 60 candles before the open to 3 candles after the close/now.
                 _tf = BB_UPPER_TF_BY_STRATEGY.get(request.args.get("strategy", "").strip())
+                if not _tf and request.args.get("tf", "").strip() in dict(INTERVALS):   # 19/12/2026 candidate-chart-buttons: explicit TF (no deal yet)
+                    _tf = request.args.get("tf", "").strip()
                 _tf_sec = dict(INTERVALS).get(_tf)
                 if _tf_sec:
                     interval = _tf
