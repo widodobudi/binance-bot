@@ -368,7 +368,7 @@
 ### candidate-chart-buttons (19/12/2026, Mas Budi: "tiap kandidat ... dua tombol tampilkan Chart", semua strategi)
 - STRATEGIES > Kandidat Terdekat per Strategi: every candidate row (all strategies in the dropdown, not Akumulasi tables) has a Chart column with 2 buttons: "TradingView" (interval from the strategy name) and "Chart Kandidat" (own candlestick in the deal-chart modal: TF from the name, 60 candles back, one line at the current price, no deal markers).
 - Backend: /api/deal_chart accepts optional `tf`; renderDealCandleSVG gets a `plain` mode.
-- Commit: (pending)
+- Commit: 5457c77
 
 ### ct-summary-fold (19/12/2026, Mas Budi: "INGIN")
 - HISTORY > Closed Trades: per-strategy summary chips (same numbers as Monitor > Performance) are folded by default behind a "Ringkasan per strategi" link; one click opens/closes, remembered in localStorage ct_summary_open. Deal table and equity curve unchanged.
