@@ -386,6 +386,11 @@
 - Ketelitian: dicek tiap siklus monitor (T2 15 detik).
 - Commit: 55485f3
 
+### activedeals-edit-guard (20/12/2026, Mas Budi: "refresh global mengganggu, saya lagi configure auto take profit jadi hilang")
+- Auto-refresh 3 menit tabel Active Deals (setInterval 180000 di _DASH_JS) sekarang DILEWATI selama Mas sedang mengedit: jendela "Susun" terbuka, kursor ada di input/pilihan/textarea dalam #active-deals-content, atau ada perubahan isian di tabel dalam 5 menit terakhir (activeDealsEditingNow()). Angka tetap hidup tanpa menghapus isian. Tombol Refresh manual (per koin dan global) tidak terpengaruh. Tombol "Pakai aturan ini" di Susun kini memakai elemen terkini dan memicu event input.
+- Diuji: 10 skenario logika penjaga lolos (node), py_compile, Jinja parse, node --check. Commit: (diisi)
+- Rollback: git tag PRE-activedeals-edit-guard
+
 ### ind-rule-builder (20/12/2026, Mas Budi: "bisa gak kamu buatkan drop down list untuk indicators ... operator ... setuju >= dan <=")
 - Tombol "Susun" di sebelah "Cek" (Auto Take Profit pilihan Indikator di tabel Active Deals, dan Auto Sell Asset): membuka jendela dropdown untuk menyusun aturan indikator (sisi kiri, operator, sisi kanan). Hasilnya HANYA mengisi teks aturan yang sudah ada; Cek, Save, dan mesin aturan tidak berubah. Indikator: HARGA, EMA, SMA, BB Atas/Basis/Bawah, BB %B (0.00), RSI, Stoch %K/%D, CCI, Williams %R, MACD histogram, Supertrend, Keltner Atas/Bawah, Resistance.
 - ind_rules.py: operator baru >= dan <= (EQ tidak dipasang karena nilai indikator berkoma hampir tidak pernah persis sama), indikator baru RES(N,tf) = high tertinggi N candle tertutup sebelumnya (candle berjalan tidak dihitung; maks 299 candle). Aturan tetap hanya menembak saat MENYILANG baru.
