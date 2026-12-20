@@ -386,6 +386,11 @@
 - Ketelitian: dicek tiap siklus monitor (T2 15 detik).
 - Commit: 55485f3
 
+### tp-rule-row-sync (20/12/2026, Mas Budi: "pilihnya indikator tapi di baris bawah ada isian angka 1.0, tidak sinkron")
+- Active Deals, Auto Take Profit: saat mode "Indikator" tersimpan, kolom angka target ($/%/harga) kini disembunyikan juga saat tabel dirender server (sebelumnya hanya tersembunyi bila dropdown diganti manual, jadi muncul lagi 1.0 setelah refresh). Tombol Susun dan Cek (class tp-rule-only) kini tampil HANYA di mode Indikator; di mode $, % dan Harga disembunyikan. Pengendali onchange dropdown ikut menampilkan/menyembunyikannya.
+- Diuji: render Jinja untuk mode rule, usd, pct (kolom angka, kolom aturan, tombol), py_compile, Jinja parse. Commit: (diisi)
+- Rollback: git tag PRE-tp-rule-row-sync
+
 ### activedeals-edit-guard (20/12/2026, Mas Budi: "refresh global mengganggu, saya lagi configure auto take profit jadi hilang")
 - Auto-refresh 3 menit tabel Active Deals (setInterval 180000 di _DASH_JS) sekarang DILEWATI selama Mas sedang mengedit: jendela "Susun" terbuka, kursor ada di input/pilihan/textarea dalam #active-deals-content, atau ada perubahan isian di tabel dalam 5 menit terakhir (activeDealsEditingNow()). Angka tetap hidup tanpa menghapus isian. Tombol Refresh manual (per koin dan global) tidak terpengaruh. Tombol "Pakai aturan ini" di Susun kini memakai elemen terkini dan memicu event input.
 - Diuji: 10 skenario logika penjaga lolos (node), py_compile, Jinja parse, node --check. Commit: 9771680
