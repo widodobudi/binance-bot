@@ -388,7 +388,7 @@
 
 ### tp-rule-row-sync (20/12/2026, Mas Budi: "pilihnya indikator tapi di baris bawah ada isian angka 1.0, tidak sinkron")
 - Active Deals, Auto Take Profit: saat mode "Indikator" tersimpan, kolom angka target ($/%/harga) kini disembunyikan juga saat tabel dirender server (sebelumnya hanya tersembunyi bila dropdown diganti manual, jadi muncul lagi 1.0 setelah refresh). Tombol Susun dan Cek (class tp-rule-only) kini tampil HANYA di mode Indikator; di mode $, % dan Harga disembunyikan. Pengendali onchange dropdown ikut menampilkan/menyembunyikannya.
-- Diuji: render Jinja untuk mode rule, usd, pct (kolom angka, kolom aturan, tombol), py_compile, Jinja parse. Commit: (diisi)
+- Diuji: render Jinja untuk mode rule, usd, pct (kolom angka, kolom aturan, tombol), py_compile, Jinja parse. Commit: 880e079
 - Rollback: git tag PRE-tp-rule-row-sync
 
 ### activedeals-edit-guard (20/12/2026, Mas Budi: "refresh global mengganggu, saya lagi configure auto take profit jadi hilang")
