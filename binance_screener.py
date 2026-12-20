@@ -22832,7 +22832,7 @@ function refreshShadowChart() {
         }
         return '<div style="display:flex;align-items:center;gap:8px;margin-bottom:6px;font-size:11px">'
           + '<div style="width:150px;flex-shrink:0;text-align:right;color:var(--text)">' + SHADOW_LABELS[k] + '</div>'
-          + '<div style="flex:1;color:var(--muted)">#' + s.n_closed + '/' + s.target + ' (WR ' + s.wr + '%, PF ' + pfTxt + ')' + openTxt + tag + tog + '</div>'
+          + '<div style="flex:1;color:var(--muted)">#' + s.n_closed + '/' + s.target + ' (' + (s.n_win != null ? s.n_win + 'W/' + s.n_loss + 'L, ' : '') + 'WR ' + s.wr + '%, PF ' + pfTxt + ')' + openTxt + tag + tog + '</div>'
           + '</div>' + detail;
       }).join('');
     })
@@ -24266,7 +24266,7 @@ function scExtraRows(tbody) {
     fetch('/api/shadow_fwdtest_status').then(function(r){ return r.json(); }).then(function(data) {
         SC_EXTRA.forEach(function(x, i) {
             var v = x.shadow && data[x.shadow], el = document.getElementById('sc-extra-prog-' + i);
-            if (v && el) el.textContent = ' · ' + v.n_closed + '/' + v.target + ' selesai, menang ' + v.wr + '%, PF ' + (v.pf === null || v.pf === undefined ? ((v.n_closed > 0) ? '∞ (belum ada rugi)' : '-') : v.pf) + ', ' + (v.n_open || 0) + ' berjalan';
+            if (v && el) el.textContent = ' · ' + v.n_closed + '/' + v.target + ' selesai' + (v.n_win != null ? ' (' + v.n_win + 'W/' + v.n_loss + 'L)' : '') + ', menang ' + v.wr + '%, PF ' + (v.pf === null || v.pf === undefined ? ((v.n_closed > 0) ? '∞ (belum ada rugi)' : '-') : v.pf) + ', ' + (v.n_open || 0) + ' berjalan';
         });
     }).catch(function(){});
 }
@@ -39711,6 +39711,7 @@ def run_web_dashboard():
                 pf = (gross_win / gross_loss) if gross_loss > 0 else (float('inf') if gross_win > 0 else 0)
                 out[key] = {"target": target, "n_closed": n, "n_open": len(data[key]['open']),
                             "wr": round(wr, 1), "pf": (round(pf, 2) if pf != float('inf') else None),
+                            "n_win": len(wins), "n_loss": n - len(wins),
                             "open": data[key]['open'], "closed": closed[-10:]}
             # 18/10/2026: gabungkan _paper_test_state (mombreak_1h/rvolbreak_8h, mekanisme
             # TERPISAH dari shadow_fwdtest.json -- lihat REMARK PAPER_TEST_TARGET) ke response
@@ -39735,6 +39736,7 @@ def run_web_dashboard():
                     _open_view.append(_pv)
                 out[key] = {"target": PAPER_TEST_TARGET, "n_closed": n, "n_open": len(paper_snap[key]['open']),
                             "wr": round(wr, 1), "pf": (round(pf, 2) if pf != float('inf') else None),
+                            "n_win": len(wins), "n_loss": n - len(wins),
                             "open": _open_view, "closed": closed[-50:], "paper": True}
             return jsonify({"ok": True, **out})
 

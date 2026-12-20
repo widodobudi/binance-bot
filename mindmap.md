@@ -386,6 +386,10 @@
 - Ketelitian: dicek tiap siklus monitor (T2 15 detik).
 - Commit: 55485f3
 
+### shadow-wl-count (20/12/2026, Mas Budi: "adakan informasi xW/yL berapa Win, berapa Lost")
+- Panel Shadow/Paper Test (dan ringkasan strategi): setiap baris kini menampilkan jumlah menang dan kalah, mis. "#10/15 (4W/6L, WR 40%, PF 0.79)". Server mengirim n_win dan n_loss (menang = hasil >0, kalah = hasil <=0, sama dengan dasar WR). Hanya tampilan; hitungan tidak berubah.
+- Commit: (diisi). Rollback: git tag PRE-shadow-wl-count
+
 ### pf-infinity-label (20/12/2026, Mas Budi: "panic bounce kenapa PF kosong" lalu "MAU")
 - Panel Shadow/Paper Test dan ringkasan strategi: PF yang sebelumnya tampil "-" bila strategi punya deal tutup tetapi belum ada deal rugi (total rugi nol, PF tak terhingga; server mengirim null) kini tampil "PF ∞ (belum ada rugi)". "-" tetap dipakai hanya bila belum ada deal tutup. Hanya tampilan; hitungan PF tidak berubah.
 - Commit: e6ac80a. Rollback: git tag PRE-pf-infinity-label
