@@ -389,7 +389,7 @@
 ### pb4h-band-x6 (20/12/2026, Mas Budi: "MAU" ganti X dari 4,5% menjadi 6,0% setelah hitung ulang 9 pengecekan) -- UANG
 - ATR_BAND_CAP_BY_STRAT panic_bounce_4h: (4.5, 1) -> (6.0, 1): maks 1 deal PanicBounce terbuka dengan ATR 6% sampai 7% (strategi sendiri menolak ATR >= 7%); ATR di bawah 6% tidak dibatasi (tetap maks 3 deal total). Menu TAHAP 2 diperbarui.
 - Dasar: 9 pengecekan (scratchpad newstrat/pb_check9.py): 4,5% menang di 3 benih, urutan RSI, 2 dan 3 slot, tanpa 2 kejadian terbesar, tetapi kalah di 4 slot (6,0% +$51,7 vs +$45,7) dan di koin uji (+$32,9 vs tanpa batas +$46,8; 6-6,5% +$51,5); bootstrap 21 kejadian: 4,5% terbaik hanya 58%, batas apa pun lebih baik dari tanpa batas 97%. X 5,5-6,5% dataran mulus ~$30-32.
-- Diuji: 5 skenario logika batas pita, py_compile, Jinja parse. Commit: (diisi). Rollback: git tag PRE-pb4h-band-x6
+- Diuji: 5 skenario logika batas pita, py_compile, Jinja parse. Commit: 827d9df. Rollback: git tag PRE-pb4h-band-x6
 
 ### pb4h-live-stage2 + pb4h-atr-band-cap (20/12/2026, Mas Budi: "pindahkan [PanicBounce-4h ke LIVE], batasi hanya satu deal berjalan bila ATR% antara X% s/d 7%") -- UANG
 - PanicBounce-4h keluar dari LIVE_TO_PAPER dan masuk PAPER_EXIT_ONLY (posisi latihan yang masih terbuka hanya ditutup, tidak dibeli; riwayat latihan 4W/0L tetap dihitung di baris Real/Live). Migrasi config: base_usd 6 -> 30, max_deals 3, strategy_enabled True. STAGE2_FIXED_SLOTS + panic_bounce_4h 3. PB4H_HTF_SIZE_ENABLED False (modal x2 mati), PB4H_SWING_ADD_ENABLED False (tanpa add-fund; uji riset tidak memakainya). REAL_COUNT_SINCE_WIB = 2026-12-20 20:15. Batas rugi harian kini juga menahan scan PanicBounce. Menu TAHAP 2 diperbarui.
