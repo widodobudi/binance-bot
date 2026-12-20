@@ -389,7 +389,7 @@
 ### ind-rule-builder (20/12/2026, Mas Budi: "bisa gak kamu buatkan drop down list untuk indicators ... operator ... setuju >= dan <=")
 - Tombol "Susun" di sebelah "Cek" (Auto Take Profit pilihan Indikator di tabel Active Deals, dan Auto Sell Asset): membuka jendela dropdown untuk menyusun aturan indikator (sisi kiri, operator, sisi kanan). Hasilnya HANYA mengisi teks aturan yang sudah ada; Cek, Save, dan mesin aturan tidak berubah. Indikator: HARGA, EMA, SMA, BB Atas/Basis/Bawah, BB %B (0.00), RSI, Stoch %K/%D, CCI, Williams %R, MACD histogram, Supertrend, Keltner Atas/Bawah, Resistance.
 - ind_rules.py: operator baru >= dan <= (EQ tidak dipasang karena nilai indikator berkoma hampir tidak pernah persis sama), indikator baru RES(N,tf) = high tertinggi N candle tertutup sebelumnya (candle berjalan tidak dihitung; maks 299 candle). Aturan tetap hanya menembak saat MENYILANG baru.
-- Diuji: parse operator dan RES (batas sama dengan >=/<= benar), JS dicek node --check, Jinja parse OK. Commit: (diisi)
+- Diuji: parse operator dan RES (batas sama dengan >=/<= benar), JS dicek node --check, Jinja parse OK. Commit: fb40c84
 - Rollback: git tag PRE-ind-rule-builder
 
 ### autotp-label (18/12/2026, Mas Budi: "agar ganti tulisannya jadi Auto Take Profit")
