@@ -23059,6 +23059,7 @@ refreshRuleWatchAi();
               <option value="rule" {{ "selected" if _tpmode=="rule" else "" }}>Indikator</option>
             </select>
             <input type="text" name="rule" id="tprule-{{ sym }}" value="{{ overrides.get(sym,{}).get('tp1_rule_text','') }}" placeholder="HARGA > BBU(20,2,4h)" title="Aturan indikator, mis. HARGA > EMA(20,4h) | HARGA > BBU(20,2,4h) | RSI(14,1h) > 70. Candle yang sedang berjalan; jual HANYA saat aturan MENYILANG baru (tidak jual kalau sudah terpenuhi saat disimpan atau setelah restart). Tetap tunduk pada pengaman profit bersih: tidak jual kalau deal masih rugi bersih." style="display:{{ '' if _tpmode=='rule' else 'none' }};width:150px;background:#0f1117;color:#e2e8f0;border:1px solid var(--border);border-radius:4px;padding:3px 5px;font-size:10px;font-family:var(--font)">
+            <button type="button" onclick="openRuleBuilder('tprule-{{ sym }}','tprulecheck-{{ sym }}','{{ sym }}')" title="Susun aturan lewat pilihan dropdown (indikator, operator, angka)" style="background:#6b4de6;color:#fff;border:none;border-radius:4px;padding:3px 6px;font-size:9px;cursor:pointer">Susun</button>
             <button type="button" onclick="previewIndRule('tprule-{{ sym }}','tprulecheck-{{ sym }}','{{ sym }}')" title="Cek aturan: tampilkan nilai kiri dan kanan sekarang (tidak menjual apa pun)" style="background:#2962ff;color:#fff;border:none;border-radius:4px;padding:3px 6px;font-size:9px;cursor:pointer">Cek</button>
             <input type="text" inputmode="decimal" name="value" data-usd="{{ overrides.get(sym,{}).get("tp1_target_usd",1.0) }}" data-pct="{{ overrides.get(sym,{}).get("tp1_target_pct",1.0) }}" data-price="{{ overrides.get(sym,{}).get("tp1_target_price", d.get("entry_price",0)) }}" oninput="this.value = this.value.replace(/,/g,'.').replace(/[^0-9.]/g,'').replace(/(\\.[^.]*)\\./g, '$1');" style="width:74px;background:#0f1117;color:#e2e8f0;border:1px solid var(--border);border-radius:4px;padding:3px 5px;font-size:11px;font-family:var(--font)" value="{{ overrides.get(sym,{}).get('tp1_target_price', d.get('entry_price',0)) if _tpmode=='price' else (overrides.get(sym,{}).get('tp1_target_pct',1.0) if _tpmode=='pct' else overrides.get(sym,{}).get('tp1_target_usd',1.0)) }}">
             <button type="submit" style="background:var(--accent);color:#000;border:none;border-radius:4px;padding:3px 8px;font-size:10px;cursor:pointer;font-family:var(--font);white-space:nowrap">Save</button>
@@ -24608,6 +24609,7 @@ function renderAutoSellTable(assets) {
             '<td style="padding:5px 6px" id="auto-sell-avggap-' + asset + '">-</td>' +
             '<td style="padding:5px 6px"><input type="number" min="0" step="0.00000001" value="' + cfg.threshold_usdt + '" id="auto-sell-thr-' + asset + '" style="width:100px;background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:4px;padding:3px 5px"><div id="auto-sell-breakeven-' + asset + '" style="color:var(--muted);font-size:9px"></div>' +
                 '<div style="margin-top:4px;white-space:nowrap" title="Aturan indikator (menggantikan harga tetap di atas kalau diisi). Contoh: HARGA > EMA(20,4h) | HARGA > BBU(20,2,4h) | RSI(14,1h) > 70. Memakai candle yang sedang berjalan dan HANYA jual saat aturan MENYILANG baru (tidak jual kalau sudah terpenuhi saat disimpan atau setelah restart). Kosongkan untuk kembali ke harga tetap."><input type="text" id="auto-sell-rule-' + asset + '" value="' + (cfg.rule_text || '') + '" placeholder="atau aturan: HARGA > EMA(20,4h)" style="width:150px;background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:4px;padding:2px 4px;font-size:10px"> ' +
+                    '<button type="button" onclick="openRuleBuilder(\\'auto-sell-rule-' + asset + '\\', \\'auto-sell-rulecheck-' + asset + '\\', \\'' + asset + '\\')" title="Susun aturan lewat pilihan dropdown" style="background:#6b4de6;color:#fff;border:none;border-radius:3px;padding:2px 6px;font-size:9px;cursor:pointer">Susun</button> ' +
                     '<button type="button" onclick="previewIndRule(\\'auto-sell-rule-' + asset + '\\', \\'auto-sell-rulecheck-' + asset + '\\', \\'' + asset + '\\')" style="background:#2962ff;color:#fff;border:none;border-radius:3px;padding:2px 6px;font-size:9px;cursor:pointer">Cek</button></div>' +
                 '<div id="auto-sell-rulecheck-' + asset + '" style="color:var(--muted);font-size:9px"></div>' +
                 '<div id="auto-sell-rulest-' + asset + '" style="color:var(--accent);font-size:9px"></div></td>' +
@@ -24762,6 +24764,176 @@ function saveAutoSellRow(asset) {
 }
 
 // 25/11/2026 'ind-rules': "Cek" button -- shows the parsed rule and the current value of both sides (read-only, no trading).
+// 20/12/2026 'ind-rule-builder' (Mas Budi): dropdown builder for indicator rules (Auto Take Profit "Indikator" + Auto Sell Asset).
+// It only COMPOSES the rule text into the existing field; Cek / Save and the whole rule engine are unchanged.
+var IRB_TF = ['1m','3m','5m','15m','30m','1h','2h','4h','6h','8h','12h','1d'];
+var IRB_CTL = 'background:#0f1117;color:#e2e8f0;border:1px solid var(--border);border-radius:4px;padding:3px 5px;font-size:11px';
+var IRB_IND = [
+  {k:'HARGA', l:'HARGA (harga sekarang)', p:[]},
+  {k:'EMA', l:'EMA', p:[['Panjang',20]]},
+  {k:'SMA', l:'SMA', p:[['Panjang',20]]},
+  {k:'BBU', l:'BB Atas (Upper)', p:[['Panjang',20],['Pengali',2]]},
+  {k:'BBM', l:'BB Basis (tengah)', p:[['Panjang',20]]},
+  {k:'BBL', l:'BB Bawah (Lower)', p:[['Panjang',20],['Pengali',2]]},
+  {k:'BBB', l:'BB %B (format 0.00)', p:[['Panjang',20],['Pengali',2]], h:'%B: 0.00 = pita bawah, 0.50 = tengah, 1.00 = pita atas, di atas 1.00 = menembus pita atas'},
+  {k:'RSI', l:'RSI', p:[['Panjang',14]], h:'RSI 0 - 100: di atas 70 jenuh beli, di bawah 30 jenuh jual'},
+  {k:'STK', l:'Stoch %K', p:[['K',14],['D',3],['Smooth',3]], h:'Stoch 0 - 100: di atas 80 jenuh beli, di bawah 20 jenuh jual'},
+  {k:'STD', l:'Stoch %D', p:[['K',14],['D',3],['Smooth',3]], h:'Stoch 0 - 100: di atas 80 jenuh beli, di bawah 20 jenuh jual'},
+  {k:'CCI', l:'CCI', p:[['Panjang',20]], h:'CCI umumnya -100 sampai +100: di atas 100 kuat, di bawah -100 lemah'},
+  {k:'WR', l:'Williams %R', p:[['Panjang',14]], h:'Williams %R -100 sampai 0: di atas -20 jenuh beli, di bawah -80 jenuh jual'},
+  {k:'MACDH', l:'MACD histogram', p:[['Cepat',12],['Lambat',26],['Sinyal',9]], h:'MACD histogram: di atas 0 momentum naik, di bawah 0 momentum turun'},
+  {k:'ST', l:'Supertrend (garis)', p:[['ATR',10],['Pengali',3]]},
+  {k:'KCU', l:'Keltner Atas', p:[['EMA',20],['ATR',10],['Pengali',2]]},
+  {k:'KCL', l:'Keltner Bawah', p:[['EMA',20],['ATR',10],['Pengali',2]]},
+  {k:'RES', l:'Resistance (high tertinggi N candle tertutup)', p:[['Jumlah candle',20]], h:'Resistance: high tertinggi dari N candle tertutup sebelumnya (candle yang sedang berjalan tidak dihitung)'}
+];
+var IRB_OPS = [['>','lebih besar dari  >  (GT)'],['<','lebih kecil dari  <  (LT)'],['>=','lebih besar atau sama  >='],['<=','lebih kecil atau sama  <=']];
+function irbEl(tag, props, kids) {
+    var e = document.createElement(tag);
+    if (props) { for (var k in props) { if (k === 'style') e.style.cssText = props[k]; else if (k === 'text') e.textContent = props[k]; else e[k] = props[k]; } }
+    if (kids) { for (var i = 0; i < kids.length; i++) e.appendChild(kids[i]); }
+    return e;
+}
+function irbFind(k) { for (var i = 0; i < IRB_IND.length; i++) { if (IRB_IND[i].k === k) return IRB_IND[i]; } return null; }
+function irbNum(v) { return String(v).replace(',', '.'); }
+function irbParseOperand(txt) {
+    var t = String(txt || '').trim();
+    if (!t) return null;
+    if (/^(HARGA|PRICE|CLOSE)$/i.test(t)) return {k:'HARGA'};
+    if (/^-?[0-9]+([.,][0-9]+)?$/.test(t)) return {k:'NUM', v:irbNum(t)};
+    var m = /^([A-Za-z_%]+)[ ]*[(](.*)[)]$/.exec(t);
+    if (!m) return null;
+    var name = m[1].toUpperCase();
+    if (name === 'RESISTANCE' || name === 'RESISTANT' || name === 'RESISTEN') name = 'RES';
+    if (!irbFind(name)) return null;
+    var vals = [], tf = '4h', parts = m[2].split(',');
+    for (var i = 0; i < parts.length; i++) {
+        var a = parts[i].trim();
+        if (!a) continue;
+        if (/^[0-9]+[mhd]$/i.test(a)) tf = a.toLowerCase(); else vals.push(irbNum(a));
+    }
+    return {k:name, vals:vals, tf:tf};
+}
+function irbSplitRule(text) {
+    var depth = 0, found = [], i = 0;
+    while (i < text.length) {
+        var ch = text.charAt(i);
+        if (ch === '(') depth++;
+        else if (ch === ')') depth--;
+        else if (depth === 0 && (ch === '<' || ch === '>')) {
+            if (text.charAt(i + 1) === '=') { found.push([i, ch + '=', 2]); i += 2; continue; }
+            found.push([i, ch, 1]);
+        }
+        i++;
+    }
+    if (found.length !== 1) return null;
+    return {l:text.substring(0, found[0][0]).trim(), op:found[0][1], r:text.substring(found[0][0] + found[0][2]).trim()};
+}
+function irbMakeOperand(allowNum, preset, onChange) {
+    var wrap = irbEl('div', {style:'display:flex;flex-wrap:wrap;gap:5px;align-items:center'});
+    var sel = irbEl('select', {style:IRB_CTL});
+    for (var i = 0; i < IRB_IND.length; i++) sel.appendChild(irbEl('option', {value:IRB_IND[i].k, text:IRB_IND[i].l}));
+    if (allowNum) sel.appendChild(irbEl('option', {value:'NUM', text:'ANGKA (nilai tertentu)'}));
+    var pbox = irbEl('span', {style:'display:inline-flex;gap:5px;align-items:center;flex-wrap:wrap'});
+    var tfSel = irbEl('select', {style:IRB_CTL});
+    for (var j = 0; j < IRB_TF.length; j++) tfSel.appendChild(irbEl('option', {value:IRB_TF[j], text:IRB_TF[j]}));
+    wrap.appendChild(sel); wrap.appendChild(pbox); wrap.appendChild(tfSel);
+    var inputs = [];
+    function rebuild(vals) {
+        pbox.innerHTML = ''; inputs = [];
+        if (sel.value === 'NUM') {
+            tfSel.style.display = 'none';
+            var ni = irbEl('input', {type:'text', value:(vals && vals.length ? vals[0] : ''), placeholder:'angka', style:IRB_CTL + ';width:80px'});
+            ni.oninput = onChange; pbox.appendChild(ni); inputs.push(ni);
+            return;
+        }
+        var d = irbFind(sel.value);
+        tfSel.style.display = (sel.value === 'HARGA') ? 'none' : '';
+        for (var q = 0; q < d.p.length; q++) {
+            var inp = irbEl('input', {type:'text', value:(vals && vals[q] != null ? vals[q] : d.p[q][1]), title:d.p[q][0], style:IRB_CTL + ';width:46px'});
+            inp.oninput = onChange;
+            pbox.appendChild(irbEl('span', {text:d.p[q][0], style:'color:var(--muted);font-size:10px'}));
+            pbox.appendChild(inp); inputs.push(inp);
+        }
+    }
+    sel.onchange = function() { rebuild(null); onChange(); };
+    tfSel.onchange = onChange;
+    if (preset) { sel.value = preset.k; if (sel.value !== preset.k) sel.value = 'HARGA'; tfSel.value = preset.tf || '4h'; rebuild(preset.k === 'NUM' ? [preset.v] : preset.vals); }
+    else { sel.value = 'HARGA'; rebuild(null); }
+    wrap.kind = function() { return sel.value; };
+    wrap.read = function() {
+        var k = sel.value;
+        if (k === 'HARGA') return {text:'HARGA', err:''};
+        if (k === 'NUM') {
+            var v = inputs[0] ? irbNum(inputs[0].value.trim()) : '';
+            if (!/^-?[0-9]+([.][0-9]+)?$/.test(v)) return {text:'', err:'isi angka yang valid'};
+            return {text:v, err:''};
+        }
+        var args = [];
+        for (var z = 0; z < inputs.length; z++) {
+            var a = irbNum(inputs[z].value.trim());
+            if (!/^[0-9]+([.][0-9]+)?$/.test(a)) return {text:'', err:'parameter ' + k + ' harus angka'};
+            args.push(a);
+        }
+        args.push(tfSel.value);
+        return {text:k + '(' + args.join(',') + ')', err:''};
+    };
+    return wrap;
+}
+function openRuleBuilder(inputId, outId, sym) {
+    var inEl = document.getElementById(inputId);
+    if (!inEl) return;
+    var old = document.getElementById('irb-modal');
+    if (old) old.parentNode.removeChild(old);
+    var parsed = null, cur = inEl.value.trim();
+    if (cur) { var sp = irbSplitRule(cur); if (sp) parsed = {l:irbParseOperand(sp.l), op:sp.op, r:irbParseOperand(sp.r)}; }
+    var overlay = irbEl('div', {id:'irb-modal', style:'position:fixed;left:0;top:0;right:0;bottom:0;background:rgba(0,0,0,0.65);z-index:99999;display:flex;align-items:center;justify-content:center'});
+    var panel = irbEl('div', {style:'background:var(--surface,#1a1d27);color:var(--text,#e2e8f0);border:1px solid var(--border,#2a2e3d);border-radius:8px;padding:16px;width:min(620px,94vw);max-height:90vh;overflow:auto;font-size:12px'});
+    var prev = irbEl('div', {style:'margin:10px 0 4px;padding:6px 8px;background:#0f1117;border-radius:4px;font-family:monospace;font-size:12px'});
+    var hint = irbEl('div', {style:'color:var(--muted);font-size:10px;min-height:14px'});
+    var err = irbEl('div', {style:'color:var(--red,#ff5c5c);font-size:10px;min-height:14px'});
+    var opSel = irbEl('select', {style:IRB_CTL});
+    for (var i = 0; i < IRB_OPS.length; i++) opSel.appendChild(irbEl('option', {value:IRB_OPS[i][0], text:IRB_OPS[i][1]}));
+    var left, right;
+    function compose() {
+        var a = left.read(), b = right.read();
+        var t = (a.err ? '?' : a.text) + ' ' + opSel.value + ' ' + (b.err ? '?' : b.text);
+        prev.textContent = t;
+        var ld = irbFind(left.kind());
+        hint.textContent = (ld && ld.h) ? ld.h : '';
+        var problem = a.err || b.err || '';
+        if (!problem && left.kind() === right.kind() && (left.kind() === 'HARGA' || left.kind() === 'NUM')) problem = 'salah satu sisi harus indikator atau HARGA yang dibandingkan dengan sesuatu yang lain';
+        err.textContent = problem;
+        return {text:t, problem:problem};
+    }
+    left = irbMakeOperand(false, parsed ? parsed.l : {k:'HARGA'}, compose);
+    right = irbMakeOperand(true, parsed ? parsed.r : {k:'EMA', vals:['20'], tf:'4h'}, compose);
+    if (parsed) opSel.value = parsed.op;
+    opSel.onchange = compose;
+    function row(label, node) { return irbEl('div', {style:'margin-top:8px'}, [irbEl('div', {text:label, style:'color:var(--muted);font-size:10px;margin-bottom:3px'}), node]); }
+    var btnPakai = irbEl('button', {type:'button', text:'Pakai aturan ini', style:'background:#2962ff;color:#fff;border:none;border-radius:4px;padding:6px 12px;cursor:pointer;font-size:12px'});
+    var btnBatal = irbEl('button', {type:'button', text:'Batal', style:'background:#2a2e3d;color:#e2e8f0;border:none;border-radius:4px;padding:6px 12px;cursor:pointer;font-size:12px'});
+    function close() { if (overlay.parentNode) overlay.parentNode.removeChild(overlay); }
+    btnBatal.onclick = close;
+    overlay.onclick = function(e) { if (e.target === overlay) close(); };
+    btnPakai.onclick = function() {
+        var r = compose();
+        if (r.problem) return;
+        inEl.value = r.text;
+        close();
+        if (outId) previewIndRule(inputId, outId, sym);
+    };
+    panel.appendChild(irbEl('div', {text:'Susun aturan indikator', style:'font-size:14px;font-weight:bold;color:var(--accent,#4f9cff)'}));
+    panel.appendChild(irbEl('div', {text:'Aturan hanya menembak saat MENYILANG baru (belum terpenuhi lalu menjadi terpenuhi), memakai candle yang sedang berjalan.', style:'color:var(--muted);font-size:10px;margin-top:2px'}));
+    panel.appendChild(row('Sisi kiri', left));
+    panel.appendChild(row('Operator', opSel));
+    panel.appendChild(row('Sisi kanan', right));
+    panel.appendChild(prev); panel.appendChild(hint); panel.appendChild(err);
+    panel.appendChild(irbEl('div', {style:'display:flex;gap:8px;justify-content:flex-end;margin-top:10px'}, [btnBatal, btnPakai]));
+    overlay.appendChild(panel); document.body.appendChild(overlay);
+    compose();
+}
+
 function previewIndRule(inputId, outId, sym) {
     var inEl = document.getElementById(inputId);
     var outEl = document.getElementById(outId);

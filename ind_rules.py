@@ -40,12 +40,14 @@ INDICATORS = {
     "MACDS": ("MACD sinyal(cepat, lambat, sinyal)", (12, 26, 9)),
     "MACDH": ("MACD histogram(cepat, lambat, sinyal)", (12, 26, 9)),
     "ATRP":  ("ATR %(panjang)", (14,)),
+    "RES":   ("Resistance = high tertinggi dari N candle tertutup sebelumnya(N)", (20,)),
 }
 ALIASES = {
     "BB_UPPER": "BBU", "BBUPPER": "BBU", "BB_MID": "BBM", "BB_LOWER": "BBL", "BBLOWER": "BBL",
     "SUPERTREND": "ST", "KELTNER_UPPER": "KCU", "KELTNER_LOWER": "KCL",
     "STOCHK": "STK", "STOCHD": "STD", "WILLIAMS": "WR", "ATR%": "ATRP", "ATR": "ATRP",
     "MACD_SIGNAL": "MACDS", "MACD_HIST": "MACDH",
+    "RESISTANCE": "RES", "RESISTANT": "RES", "RESISTEN": "RES",
 }
 PRICE_WORDS = ("HARGA", "PRICE", "CLOSE")
 INT_PARAMS_MAX = 500
@@ -60,20 +62,28 @@ def _fmt_num(x) -> str:
 
 
 def _split_top(text: str):
-    """Split at the single top-level '>' or '<' (parentheses are respected). Returns (left, op, right) or None."""
+    """Split at the single top-level comparison operator '>', '<', '>=' or '<=' (parentheses are respected).
+    Returns (left, op, right) or None."""
     depth = 0
     found = []
-    for i, ch in enumerate(text):
+    i = 0
+    while i < len(text):
+        ch = text[i]
         if ch == "(":
             depth += 1
         elif ch == ")":
             depth -= 1
         elif depth == 0 and ch in "<>":
-            found.append((i, ch))
+            if i + 1 < len(text) and text[i + 1] == "=":
+                found.append((i, ch + "=", 2))
+                i += 2
+                continue
+            found.append((i, ch, 1))
+        i += 1
     if len(found) != 1:
         return None
-    i, ch = found[0]
-    return text[:i].strip(), ch, text[i + 1:].strip()
+    i, op, ln = found[0]
+    return text[:i].strip(), op, text[i + ln:].strip()
 
 
 def _parse_operand(txt: str):
@@ -143,7 +153,7 @@ def rule_text(rule: dict) -> str:
 
 
 def parse_rule(text: str):
-    """Return (rule, error). rule = {"l": operand, "op": ">"|"<", "r": operand}; error '' when ok."""
+    """Return (rule, error). rule = {"l": operand, "op": ">"|"<"|">="|"<=", "r": operand}; error '' when ok."""
     text = (text or "").strip()
     if not text:
         return None, "aturan kosong"
@@ -151,7 +161,7 @@ def parse_rule(text: str):
         return None, "aturan terlalu panjang"
     parts = _split_top(text)
     if parts is None:
-        return None, "tulis dengan satu tanda > atau <, mis. HARGA > EMA(20,4h)"
+        return None, "tulis dengan satu tanda >, <, >= atau <=, mis. HARGA > EMA(20,4h)"
     ltxt, op, rtxt = parts
     left, err = _parse_operand(ltxt)
     if err:
@@ -210,6 +220,13 @@ def compute(name: str, p, df: pd.DataFrame):
         s = m[col] if col else None
     elif name == "ATRP":
         s = ta.atr(h, l, c, length=p[0]) / c * 100
+    elif name == "RES":
+        # resistance = highest high of the N CLOSED candles before the running one (the running candle is excluded)
+        n = int(p[0])
+        if len(h) < n + 1:
+            return None
+        v = h.iloc[-1 - n:-1].max()
+        return None if pd.isna(v) or not np.isfinite(v) else float(v)
     else:
         return None
     if s is None or len(s) == 0:
@@ -251,7 +268,8 @@ def evaluate(rule: dict, price: float, get_df) -> dict:
     rv, e2 = operand_value(rule["r"], price, get_df)
     if lv is None or rv is None:
         return {"ok": False, "met": False, "left": lv, "right": rv, "err": e1 or e2}
-    met = lv > rv if rule["op"] == ">" else lv < rv
+    op = rule["op"]
+    met = (lv > rv) if op == ">" else (lv < rv) if op == "<" else (lv >= rv) if op == ">=" else (lv <= rv)
     return {"ok": True, "met": bool(met), "left": lv, "right": rv, "err": ""}
 
 
