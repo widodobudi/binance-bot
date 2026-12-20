@@ -22818,7 +22818,7 @@ function refreshShadowChart() {
         // "TERCAPAI!" di sini menjebak (terbaca seolah kandidat BARU siap dipromosikan).
         // Kombo lain (masih aktif, belum ada keputusan live) tetap tampilkan tag seperti biasa.
         var tag = (s.n_closed >= s.target && k !== 'dipbuy_universe') ? ' <span style="color:var(--green);font-weight:600">TERCAPAI!</span>' : '';
-        var pfTxt = (s.pf === null || s.pf === undefined) ? '-' : s.pf;
+        var pfTxt = (s.pf === null || s.pf === undefined) ? ((s.n_closed > 0) ? '∞ (belum ada rugi)' : '-') : s.pf;
         var openTxt = s.n_open ? (' | ' + s.n_open + ' open') : '';
         // 14/12/2026 'paper-chart-buttons': a paper strategy with deals gets a toggle that lists its open + closed deals with TradingView / Chart Deal buttons.
         var tog = '', detail = '';
@@ -24266,7 +24266,7 @@ function scExtraRows(tbody) {
     fetch('/api/shadow_fwdtest_status').then(function(r){ return r.json(); }).then(function(data) {
         SC_EXTRA.forEach(function(x, i) {
             var v = x.shadow && data[x.shadow], el = document.getElementById('sc-extra-prog-' + i);
-            if (v && el) el.textContent = ' · ' + v.n_closed + '/' + v.target + ' selesai, menang ' + v.wr + '%, PF ' + (v.pf === null || v.pf === undefined ? '-' : v.pf) + ', ' + (v.n_open || 0) + ' berjalan';
+            if (v && el) el.textContent = ' · ' + v.n_closed + '/' + v.target + ' selesai, menang ' + v.wr + '%, PF ' + (v.pf === null || v.pf === undefined ? ((v.n_closed > 0) ? '∞ (belum ada rugi)' : '-') : v.pf) + ', ' + (v.n_open || 0) + ' berjalan';
         });
     }).catch(function(){});
 }
