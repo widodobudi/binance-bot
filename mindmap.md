@@ -388,7 +388,7 @@
 
 ### pf-infinity-label (20/12/2026, Mas Budi: "panic bounce kenapa PF kosong" lalu "MAU")
 - Panel Shadow/Paper Test dan ringkasan strategi: PF yang sebelumnya tampil "-" bila strategi punya deal tutup tetapi belum ada deal rugi (total rugi nol, PF tak terhingga; server mengirim null) kini tampil "PF ∞ (belum ada rugi)". "-" tetap dipakai hanya bila belum ada deal tutup. Hanya tampilan; hitungan PF tidak berubah.
-- Commit: (diisi). Rollback: git tag PRE-pf-infinity-label
+- Commit: e6ac80a. Rollback: git tag PRE-pf-infinity-label
 
 ### tp-rule-row-sync (20/12/2026, Mas Budi: "pilihnya indikator tapi di baris bawah ada isian angka 1.0, tidak sinkron")
 - Active Deals, Auto Take Profit: saat mode "Indikator" tersimpan, kolom angka target ($/%/harga) kini disembunyikan juga saat tabel dirender server (sebelumnya hanya tersembunyi bila dropdown diganti manual, jadi muncul lagi 1.0 setelah refresh). Tombol Susun dan Cek (class tp-rule-only) kini tampil HANYA di mode Indikator; di mode $, % dan Harga disembunyikan. Pengendali onchange dropdown ikut menampilkan/menyembunyikannya.
