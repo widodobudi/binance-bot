@@ -12579,6 +12579,24 @@ TG_NAME_BY_KEY = {'tg_calm_4h': 'TG-CalmOverbought-4h', 'tg_bear_4h': 'TG-BearQu
 TG_KEYS = tuple(TG_NAME_BY_KEY)
 TG_ARM_MULT_BY_STRAT = {'tg_calm_4h': 5.0, 'tg_surge_4h': 5.0, 'tg_bear_4h': 2.0}   # 06/12/2026 calm/surge 4 -> 5 (Mas Budi, 1m grid arm x QuickBear X)
 TG_MAX_HOLD_BY_STRAT = {'tg_calm_4h': 15, 'tg_surge_4h': 15, 'tg_bear_4h': 6}
+# 21/12/2026 'entry-exit-guard' (Mas Budi: "accomodate agar kondisi VIRTUAL dan RESOLV bisa batal open long ataupun exit lebih cepat"; approved only this
+# Wyckoff part: "SETUJU", and explicitly "tanpa time stop di TG-Calm"): Wyckoff-Spring-4h skips the open when price is more than
+# WK_MAX_ENTRY_SUPPORT_RATIO x the spring support. RESOLV 20/12 opened at 0.01307 vs support 0.00876 = 1.49x and hard-stopped -10.15% in 12 min.
+# 1m backtest, 325 deals 2022-2026: max historical ratio 1.183x, so the cap removed 0 deals (no measured cost and no measured benefit; a safety net for
+# cases outside the history). One constant switches it off (0 / None).
+# RESOLV: Fixed (status 21/12/2026 -- a repeat of RESOLV's entry, 1.49x above the support, is now rejected at the open).
+WK_MAX_ENTRY_SUPPORT_RATIO = 1.25
+
+
+def wk_entry_too_far(price: float, support: float) -> tuple:
+    """(skip, ratio): skip=True when price > WK_MAX_ENTRY_SUPPORT_RATIO x support. Missing data never blocks."""
+    try:
+        if not WK_MAX_ENTRY_SUPPORT_RATIO or price <= 0 or support <= 0:
+            return False, None
+        ratio = price / support
+        return ratio > WK_MAX_ENTRY_SUPPORT_RATIO, ratio
+    except Exception:
+        return False, None
 KB1D_MAX_HOLD_DAYS = 5
 KB12H_AKTIF_ATR_RANGE = (2.0, 4.0)
 KB12H_AKTIF_BASE_MULT = 3.0
@@ -30520,6 +30538,17 @@ def thread_wyckoff_scan(dry_run: bool = False) -> None:
             break
         with active_deals_lock:
             if sym in active_deals: continue
+        # 21/12/2026 entry-exit-guard: skip when price is already far above the spring support (see WK_MAX_ENTRY_SUPPORT_RATIO)
+        try:
+            _wk_px = get_price_now(sym)
+            if _wk_px <= 0: _wk_px = signal_price
+        except Exception:
+            _wk_px = signal_price
+        _wk_skip, _wk_ratio = wk_entry_too_far(max(_wk_px, signal_price), float(ev.get('support') or 0))
+        if _wk_skip:
+            log(f"[T_WK] {sym} DITOLAK entry-exit-guard: harga {max(_wk_px, signal_price):.6g} = {_wk_ratio:.2f}x support {float(ev.get('support') or 0):.6g} "
+                f"(batas {WK_MAX_ENTRY_SUPPORT_RATIO:g}x) -- tidak open")
+            continue
         wk_ok, wk_e20 = wk_htf_check(sym, now_ms) if WK_HTF_SIZE_ENABLED else (False, None)
         wk_htf_txt = (f"HTF 1D: vs EMA20 {'-' if wk_e20 is None else f'{wk_e20:+.1f}%'} -> "
                       f"{'LOLOS (modal x' + format(WK_HTF_SIZE_MULT, 'g') + ')' if wk_ok else 'tidak lolos (modal biasa)'}")
