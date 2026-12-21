@@ -25566,7 +25566,7 @@ function renderClosedTradesRows() {
                     '<button type="button" onclick="openDealChartModal(' + i + ')" style="background:var(--yellow);color:#1a1300;border:none;border-radius:4px;padding:2px 5px;font-size:9px;cursor:pointer;font-family:var(--font);white-space:nowrap" title="Chart candle + marker Base/Average/Close (di dalam dashboard)">Chart Deal</button>' +
                     '</div>'
                 ) : '-') + '</td>' +
-                '<td style="padding:5px 4px;color:var(--muted);white-space:nowrap">' + (strat_map[r.strategy]||r.strategy||'-') + (r.paper ? ' <span title="Deal latihan (PT): tanpa uang, tidak ikut Total/PnL$" style="color:#58a6ff;font-size:9px;border:1px solid #58a6ff;border-radius:3px;padding:0 3px">PT</span>' : '') + '</td>' +
+                '<td style="padding:5px 4px;color:var(--muted);white-space:nowrap">' + (strat_map[r.strategy]||r.strategy||'-') + (r.fixed_strat_note ? ' <span style="display:inline-block;white-space:nowrap;color:var(--green);font-size:9px;font-weight:600;cursor:help;border:1px solid var(--green);border-radius:3px;padding:0 3px" title="Sudah di-fix: ' + String(r.fixed_strat_note).replace(/"/g,'&quot;') + '">✓ FIXED</span>' : '') + (r.paper ? ' <span title="Deal latihan (PT): tanpa uang, tidak ikut Total/PnL$" style="color:#58a6ff;font-size:9px;border:1px solid #58a6ff;border-radius:3px;padding:0 3px">PT</span>' : '') + '</td>' +
                 '<td style="padding:5px 4px;color:var(--muted);white-space:nowrap" title="' + (r.open_time||'') + '">' + (r.open_time ? ctShortDt(r.open_time) : '-') + '</td>' +
                 '<td style="padding:5px 4px;text-align:right;font-size:10px">' + (r.entry_price||'-') + '</td>' +
                 '<td style="padding:5px 4px;color:var(--muted);white-space:nowrap" title="' + (r.close_time||'') + '">' + ctShortDt(r.close_time||'') + '</td>' +
@@ -39399,8 +39399,8 @@ def run_web_dashboard():
                 _WHY_FIX_KB12H_GATE0_INTRABAR = "gerbang BTC Gate0 belum berlaku di jalur intrabar KeltnerBreak-12h -- deal ini kebuka saat gerbang closed-candle TERBLOKIR; sekarang berlaku di ketiga jalur (live 27/10/2026, commit 925b847)"
                 # 21/12/2026 (permintaan Mas Budi): RESOLV Wyckoff-Spring-4h, open 20/12 15:02 di 1,49x support, hard stop -10,15% dalam 12 menit.
                 _WHY_FIX_WK_SUPPORT_CAP = "Wyckoff-Spring-4h sekarang tidak open kalau harga > 1,25x support spring; RESOLV masuk di 1,49x (live 21/12/2026, commit 68439f5)"
+                _known_fixed_strat = {('RESOLV/USDT', '2026-12-20 15:15'): _WHY_FIX_WK_SUPPORT_CAP}   # badge next to the STRATEGY name (Mas Budi 21/12: "bukan coin, tapi strategi nya")
                 _known_fixed = {
-                    ('RESOLV/USDT', '2026-12-20 15:15'): _WHY_FIX_WK_SUPPORT_CAP,
                     ('AVA/USDT',   '2026-10-16 14:02'): _WHY_FIX_EKSTREM_SIZING,
                     ('MAGIC/USDT', '2026-10-12 21:41'): _WHY_FIX_EKSTREM_SIZING,
                     ('MOVR/USDT',  '2026-10-01 21:05'): _WHY_FIX_EKSTREM_SIZING,
@@ -39421,6 +39421,8 @@ def run_web_dashboard():
                     ('ERA/USDT',   '2026-10-24 06:55'): _WHY_FIX_KB12H_GATE0_INTRABAR,
                     ('TREE/USDT',  '2026-10-24 10:44'): _WHY_FIX_KB12H_GATE0_INTRABAR,
                 }
+                def _fixed_strat_note_of(r):
+                    return _known_fixed_strat.get(((r.get('symbol') or ''), (r.get('close_time_wib') or '')[:16]), '')
                 def _fixed_note_of(r):
                     return _known_fixed.get(((r.get('symbol') or ''), (r.get('close_time_wib') or '')[:16]), '')
                 show_hidden = request.args.get("show_hidden", "") in ("1", "true", "True")
@@ -39540,6 +39542,7 @@ def run_web_dashboard():
                         "atr_tier":     _atrp_tier,
                         "entry_mode":   r.get('entry_mode',''),
                         "fixed_note":   _fixed_note_of(r),
+                        "fixed_strat_note": _fixed_strat_note_of(r),
                     })
                 # 19/12/2026 'pt-in-history' (Mas Budi: "gimana caranya biar gak salah paham begini?" -> "mau"): closed PAPER-TEST
                 # deals (_paper_test_state, counted since each strategy's reset = same set as the Performance panel) are listed too,
