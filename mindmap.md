@@ -120,7 +120,7 @@
 - Status: usulan strategi baru "KeltnerBreak-1D", tunggu izin Mas Budi
 
 ## Riwayat Patch
-### entry-exit-guard (commit hash: diisi setelah commit)
+### entry-exit-guard (68439f5)
 - 21/12: atas perintah Mas Budi setelah RESOLV (Wyckoff, hard stop -10,15% dalam 12 menit) dan VIRTUAL (TG-Calm, hard stop -7,96% setelah 40 jam)
 - Dipasang (disetujui "SETUJU"): Wyckoff-Spring-4h tolak open kalau harga > 1,25x support spring. RESOLV masuk di 1,49x. Backtest 325 deal: maks historis 1,183x, membuang 0 deal (tanpa biaya terukur, tanpa manfaat terukur). **RESOLV: Fixed**
 - TIDAK dipasang (Mas Budi: "tanpa time stop di TG-Calm"): time-stop TG-Calm 24 jam/+2% (-0,05/deal, t -0,75, 34 deal berubah 18 baik 16 buruk, deret kalah 5 -> 8). VIRTUAL tetap tanpa pengaman baru
