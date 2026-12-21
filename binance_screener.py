@@ -39397,7 +39397,10 @@ def run_web_dashboard():
                 # gerbang closed-candle-nya TERBLOKIR, total dampak ~-$14.96. Diperbaiki (live
                 # 27/10/2026, commit 925b847) -- gerbang sekarang berlaku di ketiga jalur.
                 _WHY_FIX_KB12H_GATE0_INTRABAR = "gerbang BTC Gate0 belum berlaku di jalur intrabar KeltnerBreak-12h -- deal ini kebuka saat gerbang closed-candle TERBLOKIR; sekarang berlaku di ketiga jalur (live 27/10/2026, commit 925b847)"
+                # 21/12/2026 (permintaan Mas Budi): RESOLV Wyckoff-Spring-4h, open 20/12 15:02 di 1,49x support, hard stop -10,15% dalam 12 menit.
+                _WHY_FIX_WK_SUPPORT_CAP = "Wyckoff-Spring-4h sekarang tidak open kalau harga > 1,25x support spring; RESOLV masuk di 1,49x (live 21/12/2026, commit 68439f5)"
                 _known_fixed = {
+                    ('RESOLV/USDT', '2026-12-20 15:15'): _WHY_FIX_WK_SUPPORT_CAP,
                     ('AVA/USDT',   '2026-10-16 14:02'): _WHY_FIX_EKSTREM_SIZING,
                     ('MAGIC/USDT', '2026-10-12 21:41'): _WHY_FIX_EKSTREM_SIZING,
                     ('MOVR/USDT',  '2026-10-01 21:05'): _WHY_FIX_EKSTREM_SIZING,
