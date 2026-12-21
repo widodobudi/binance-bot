@@ -3697,6 +3697,7 @@ def get_daily_loss_status() -> dict:
                                 f"{sum(PCT_SIZING_MAX_DEALS_BY_STRAT.get(k_, 3) for k_ in PCT_SIZING_STRATS) + 10} "
                                 f"(slot per strategi {PCT_SIZING_MAX_DEALS_BY_STRAT}, lainnya 3, + 10), eksposur = saldo wallet"),
             "transfer_profit_to_master_enabled": is_transfer_profit_to_master_enabled(),
+            "loss_debt_usd": loss_debt_get(),
             "master_usdt_balance": get_master_usdt_balance()}
 
 def is_daily_loss_limit_breached() -> bool:
@@ -6836,6 +6837,119 @@ def pop_recent_sell_fill(symbol: str, max_age: float = 120.0) -> float:
     return rec['proceeds'] / rec['qty']
 
 
+# ── 'loss-debt-hold' (21/12/2026, Mas Budi: "profit deal dibikin tidak tertransfer dulu ke akun master tapi tetap di akun deal agar menggantikan uang senilai yang rugi") ──
+# Ledger of realised losses ("utang kerugian"). Every Real/Live close at a loss adds its loss (rounded UP to LOSS_DEBT_ROUND_UP_USD, Mas Budi: "DIBULATKAN KE ATAS")
+# to the debt; every close in profit first repays the debt -- that part of the profit STAYS as USDT in the Sub account -- and only the remainder is transferred to
+# the Master account (as before). Debt starts at $5.85 = VIRTUAL -2.80 + RESOLV -3.05 (21/12/2026); profits already sent to Master before are NOT taken back.
+# Stored in LOSS_DEBT_FILE on the data volume (survives restarts). Applies even when the transfer checkbox is OFF (the profit stays in Sub either way).
+import math as _math_ld
+LOSS_DEBT_FILE = os.path.join(DATA_DIR, "loss_debt.json")
+LOSS_DEBT_SEED_USD = 5.85
+LOSS_DEBT_ROUND_UP_USD = 1.0   # each new loss is rounded UP to a multiple of this (1.0 = whole dollars; 0.01 = cents; 0 = exact)
+_loss_debt_lock = threading.Lock()
+
+
+def _loss_debt_read() -> dict:
+    """Caller holds _loss_debt_lock. File missing -> seed with LOSS_DEBT_SEED_USD."""
+    try:
+        if os.path.exists(LOSS_DEBT_FILE):
+            with open(LOSS_DEBT_FILE, encoding="utf-8") as f:
+                d = json.load(f)
+            d["debt"] = max(0.0, float(d.get("debt", 0) or 0))
+            d.setdefault("log", [])
+            return d
+    except Exception as e:
+        log(f"WARN loss_debt: gagal baca {LOSS_DEBT_FILE}: {e}")
+        return {"debt": 0.0, "log": [], "read_error": True}
+    return {"debt": LOSS_DEBT_SEED_USD, "log": [{"t": now_wib().strftime('%Y-%m-%d %H:%M:%S'), "event": "seed", "usd": LOSS_DEBT_SEED_USD,
+                                                  "note": "VIRTUAL -2.80 + RESOLV -3.05"}]}
+
+
+def _loss_debt_write(d: dict) -> None:
+    d["log"] = d.get("log", [])[-60:]
+    d.pop("read_error", None)
+    tmp = LOSS_DEBT_FILE + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(d, f, indent=2)
+    os.replace(tmp, LOSS_DEBT_FILE)
+
+
+def loss_debt_get() -> float:
+    try:
+        with _loss_debt_lock:
+            d = _loss_debt_read()
+            if not os.path.exists(LOSS_DEBT_FILE) and not d.get("read_error"):
+                _loss_debt_write(d)
+            return round(float(d["debt"]), 2)
+    except Exception as e:
+        log(f"WARN loss_debt_get: {e}")
+        return 0.0
+
+
+def loss_debt_add_loss(loss_usd: float, context: str = "") -> float:
+    """Register a realised loss (positive number or negative; sign ignored). Returns the debt after. Never raises."""
+    try:
+        amt = abs(float(loss_usd))
+        if amt <= 0:
+            return loss_debt_get()
+        step = float(LOSS_DEBT_ROUND_UP_USD or 0)
+        add = _math_ld.ceil(round(amt / step, 6)) * step if step > 0 else amt
+        with _loss_debt_lock:
+            d = _loss_debt_read()
+            if d.get("read_error"):
+                return 0.0
+            d["debt"] = round(float(d["debt"]) + add, 2)
+            d["log"].append({"t": now_wib().strftime('%Y-%m-%d %H:%M:%S'), "event": "loss", "usd": round(amt, 2), "added": round(add, 2),
+                             "debt": d["debt"], "ctx": context[:80]})
+            _loss_debt_write(d)
+        log(f"[LOSS-DEBT] {context}: rugi ${amt:.2f} -> utang +${add:.2f} (rounded up) = ${d['debt']:.2f}")
+        return d["debt"]
+    except Exception as e:
+        log(f"WARN loss_debt_add_loss: {e}")
+        return 0.0
+
+
+def loss_debt_apply_profit(profit_usd: float, context: str = "") -> tuple:
+    """(held, remainder, debt_left): the part of profit_usd that repays the debt (stays in Sub) and the part that may go to Master."""
+    try:
+        if profit_usd <= 0:
+            return 0.0, max(0.0, profit_usd), loss_debt_get()
+        with _loss_debt_lock:
+            d = _loss_debt_read()
+            debt = float(d.get("debt", 0) or 0)
+            if d.get("read_error") or debt <= 0:
+                if not os.path.exists(LOSS_DEBT_FILE) and not d.get("read_error"):
+                    _loss_debt_write(d)
+                return 0.0, profit_usd, round(debt, 2)
+            held = round(min(profit_usd, debt), 2)
+            d["debt"] = round(debt - held, 2)
+            d["log"].append({"t": now_wib().strftime('%Y-%m-%d %H:%M:%S'), "event": "repay", "usd": held, "profit": round(profit_usd, 2),
+                             "debt": d["debt"], "ctx": context[:80]})
+            _loss_debt_write(d)
+        rem = round(profit_usd - held, 2)
+        log(f"[LOSS-DEBT] {context}: untung ${profit_usd:.2f} -> ditahan di Sub ${held:.2f}, sisa utang ${d['debt']:.2f}, ke Master ${max(rem, 0):.2f}")
+        return held, max(rem, 0.0), d["debt"]
+    except Exception as e:
+        log(f"WARN loss_debt_apply_profit: {e}")
+        return 0.0, profit_usd, 0.0
+
+
+def profit_master_line(res: dict, profit_usd: float) -> str:
+    """Telegram/log text for the result of transfer_profit_to_master()."""
+    held = float(res.get("held", 0) or 0)
+    out = ""
+    if held > 0:
+        left = float(res.get("debt_left", 0) or 0)
+        out += f"\nUntung ditahan di Sub (melunasi utang rugi): ${held:.2f} | " + (f"sisa utang ${left:.2f}" if left > 0 else "utang LUNAS")
+    if res.get("ok"):
+        q = float(res.get("qty", profit_usd) or 0)
+        if q > 0:
+            out += f"\nProfit->Master: ${q:.2f}"
+    elif res.get("reason") not in ("skip", "disabled", None):
+        out += f"\nProfit->Master: GAGAL ({res['reason']})"
+    return out
+
+
 def transfer_profit_to_master(profit_usd: float, context: str = "") -> dict:
     """11/10/2026 (permintaan Mas Budi, REVISI): tiap close UNTUNG, lintas SEMUA strategi --
     bagian untungnya SAJA (bukan modal) dipindah Sub->Master, BERHENTI DI SITU SAJA -- TIDAK
@@ -6852,15 +6966,20 @@ def transfer_profit_to_master(profit_usd: float, context: str = "") -> dict:
     Return {"ok": bool, "qty": float, "reason": str (kalau ok=False)}."""
     if not USE_BINANCE_DIRECT or profit_usd <= 0:
         return {"ok": False, "reason": "skip", "qty": 0.0}
+    # 21/12/2026 'loss-debt-hold': first repay the loss debt -- that part stays in Sub, only the remainder may go to Master.
+    held, profit_usd, debt_left = loss_debt_apply_profit(profit_usd, context)
+    _extra = {"held": held, "debt_left": debt_left}
+    if profit_usd <= 0:
+        return {"ok": True, "qty": 0.0, **_extra}
     # 11/10/2026 (permintaan Mas Budi): toggle global di Strategy Control -- kalau dimatikan,
     # profit TETAP sbg USDT di Spot Sub (perilaku sebelum fitur ini ada), tidak ada transfer.
     if not is_transfer_profit_to_master_enabled():
-        return {"ok": False, "reason": "disabled", "qty": 0.0}
+        return {"ok": False, "reason": "disabled", "qty": 0.0, **_extra}
     if not binance_transfer_sub_to_master("USDT", profit_usd):
         log(f"WARN [EARN-PROFIT] {context}: transfer Sub->Master ${profit_usd:.2f} USDT gagal -> tetap USDT di Spot Sub")
-        return {"ok": False, "reason": "transfer_fail", "qty": 0.0}
+        return {"ok": False, "reason": "transfer_fail", "qty": 0.0, **_extra}
     log(f"[EARN-PROFIT] {context}: ${profit_usd:.2f} USDT ditransfer Sub->Master")
-    return {"ok": True, "qty": profit_usd}
+    return {"ok": True, "qty": profit_usd, **_extra}
 
 
 def load_auto_sell_config() -> dict:
@@ -9461,10 +9580,10 @@ def execute_close_now(sym: str, reason: str, telegram_header: str = "CLOSE MANUA
             _earn_line_m = ""
             if _profit_usd > 0:
                 _earn_res_m = transfer_profit_to_master(_profit_usd, context=f"{to_display_pair(sym)}/{strat} ({log_tag})")
-                if _earn_res_m["ok"]:
-                    _earn_line_m = f"\nProfit->Master: ${_profit_usd:.2f}"
-                elif _earn_res_m["reason"] not in ("skip", "disabled"):
-                    _earn_line_m = f"\nProfit->Master: GAGAL ({_earn_res_m['reason']})"
+                _earn_line_m = profit_master_line(_earn_res_m, _profit_usd)
+            elif _profit_usd < 0 and USE_BINANCE_DIRECT:
+                _debt_after_m = loss_debt_add_loss(_profit_usd, context=f"{to_display_pair(sym)}/{strat} ({log_tag})")   # 21/12/2026 loss-debt-hold
+                _earn_line_m = f"\nUtang rugi +${abs(_profit_usd):.2f} (dibulatkan ke atas) -> total utang ${_debt_after_m:.2f}"
             send_telegram(
                 f"{telegram_header}\n"
                 f"{ts} WIB\n"
@@ -17312,10 +17431,10 @@ def thread2_monitor():
                 _earn_line = ""
                 if not _hold_no_sell and _upnl_usd_cl > 0:
                     _earn_res = transfer_profit_to_master(_upnl_usd_cl, context=f"{to_display_pair(sym)}/{strat}")
-                    if _earn_res["ok"]:
-                        _earn_line = f"\nProfit->Master: ${_upnl_usd_cl:.2f}"
-                    elif _earn_res["reason"] not in ("skip", "disabled"):
-                        _earn_line = f"\nProfit->Master: GAGAL ({_earn_res['reason']})"
+                    _earn_line = profit_master_line(_earn_res, _upnl_usd_cl)
+                elif not _hold_no_sell and _upnl_usd_cl < 0 and USE_BINANCE_DIRECT:
+                    _debt_after = loss_debt_add_loss(_upnl_usd_cl, context=f"{to_display_pair(sym)}/{strat}")   # 21/12/2026 loss-debt-hold
+                    _earn_line = f"\nUtang rugi +${abs(_upnl_usd_cl):.2f} (dibulatkan ke atas) -> total utang ${_debt_after:.2f}"
                 send_telegram(
                     f"{strat_label} | CLOSE LONG\n"
                     f"{now_wib().strftime('%d/%m/%Y %H:%M')} WIB\n"
@@ -20164,10 +20283,9 @@ def _try_swap_hunting_slot(incoming_symbol: str) -> bool:
     _profit_usd_s = swap_deal_usd * prof / 100
     if _profit_usd_s > 0:
         _earn_res_s = transfer_profit_to_master(_profit_usd_s, context=f"{to_display_pair(swap_sym)}/hunting_4h (SLOT-SWAP)")
-        if _earn_res_s["ok"]:
-            _earn_line_s = f"\nProfit->Master: ${_profit_usd_s:.2f}"
-        elif _earn_res_s["reason"] not in ("skip", "disabled"):
-            _earn_line_s = f"\nProfit->Master: GAGAL ({_earn_res_s['reason']})"
+        _earn_line_s = profit_master_line(_earn_res_s, _profit_usd_s)
+    elif _profit_usd_s < 0 and USE_BINANCE_DIRECT:
+        loss_debt_add_loss(_profit_usd_s, context=f"{to_display_pair(swap_sym)}/hunting_4h (SLOT-SWAP)")   # 21/12/2026 loss-debt-hold
     send_telegram(
         f"Hunting-4h | SLOT SWAP\n"
         f"{now_wib().strftime('%d/%m/%Y %H:%M')} WIB\n"
@@ -21680,8 +21798,7 @@ def execute_orphan_takeprofit_close(symbol: str, cd: dict) -> dict:
     _earn_line = ""
     if profit_usd > 0:
         _earn_res = transfer_profit_to_master(profit_usd, context=f"{to_display_pair(symbol)}/{strategy} (ORPHAN-TP)")
-        if _earn_res["ok"]:
-            _earn_line = f"\nProfit->Master: ${profit_usd:.2f}"
+        _earn_line = profit_master_line(_earn_res, profit_usd)
     send_telegram(
         f"✅ Orphan Take-Profit -- {to_display_pair(symbol)} DITUTUP OTOMATIS\n"
         f"{now_wib().strftime('%d/%m/%Y %H:%M')} WIB\n"
@@ -22109,7 +22226,7 @@ def execute_tp_tier(sym: str, tier_n: int, price: float) -> dict:
             _tier_earn_res = transfer_profit_to_master(
                 _tier_profit_usd, context=f"{to_display_pair(sym)} Tier {tier_n} (partial)")
             if _tier_earn_res["ok"]:
-                log(f"[TP-TIER] {sym} Tier {tier_n}: profit ${_tier_profit_usd:.2f} ditransfer Sub->Master")
+                log(f"[TP-TIER] {sym} Tier {tier_n}: profit ${_tier_profit_usd:.2f} (ke Master ${float(_tier_earn_res.get('qty', 0) or 0):.2f}, ditahan ${float(_tier_earn_res.get('held', 0) or 0):.2f})")
             elif _tier_earn_res["reason"] not in ("skip", "disabled"):
                 log(f"WARN [TP-TIER] {sym} Tier {tier_n}: transfer profit ke Master gagal ({_tier_earn_res['reason']})")
     return {"action": "partial", "fill": fill}
@@ -22488,6 +22605,7 @@ function confirmRule(parsed) {
             <span>Transfer Profit Closed-Deal ke Master Account</span>
         </label>
         <span id="dll-transfer-profit-status" style="color:var(--muted)"></span>
+        <span id="dll-loss-debt" style="color:var(--muted)" title="Utang kerugian: tiap deal Real/Live yang rugi menambah utang (dibulatkan ke atas ke dolar penuh). Untung deal berikutnya ditahan di Sub Account sampai utang lunas; baru setelah itu untung ditransfer ke Master lagi."></span>
         <span style="color:var(--border)">|</span>
         <span style="display:flex;align-items:center;gap:6px;color:var(--muted)" title="Saldo USDT Master Account saat ini: Spot + Simple Earn Flexible digabung (live dari Binance, cache maksimal 20 detik) -- sama seperti &quot;Est. Total Value&quot; di app Binance. Naik/turun otomatis ikut transfer dari fitur ini, Auto-Subscribe Binance sendiri, maupun aktivitas manual Mas Budi (withdraw, dsb).">
             <span>Saldo USDT Master:</span>
@@ -24510,6 +24628,8 @@ function loadDailyLossLimit() {
         if (transferCb && document.activeElement !== transferCb && d.transfer_profit_to_master_enabled !== undefined) transferCb.checked = d.transfer_profit_to_master_enabled;
         var masterBal = document.getElementById('dll-master-usdt-balance');
         if (masterBal && d.master_usdt_balance !== undefined) masterBal.textContent = '$' + d.master_usdt_balance.toFixed(2);
+        var lossDebtEl = document.getElementById('dll-loss-debt');
+        if (lossDebtEl && d.loss_debt_usd !== undefined) lossDebtEl.textContent = d.loss_debt_usd > 0 ? ('Utang rugi: $' + d.loss_debt_usd.toFixed(2) + ' (untung ditahan di Sub)') : 'Utang rugi: lunas';
     }).catch(function(){});
 }
 function saveDailyLossLimit() {
@@ -38118,10 +38238,9 @@ def run_web_dashboard():
                     _profit_usd_w = wh_total_usd * wh_prof_pct / 100
                     if _profit_usd_w > 0:
                         _earn_res_w = transfer_profit_to_master(_profit_usd_w, context=f"{to_display_pair(symbol)}/{strategy} (WEBHOOK)")
-                        if _earn_res_w["ok"]:
-                            _earn_line_w = f"\nProfit->Master: ${_profit_usd_w:.2f}"
-                        elif _earn_res_w["reason"] not in ("skip", "disabled"):
-                            _earn_line_w = f"\nProfit->Master: GAGAL ({_earn_res_w['reason']})"
+                        _earn_line_w = profit_master_line(_earn_res_w, _profit_usd_w)
+                    elif _profit_usd_w < 0 and USE_BINANCE_DIRECT:
+                        loss_debt_add_loss(_profit_usd_w, context=f"{to_display_pair(symbol)}/{strategy} (WEBHOOK)")   # 21/12/2026 loss-debt-hold
                     send_telegram(
                         f"{strategy} | CLOSE LONG (TradingView webhook)\n"
                         f"{now_wib().strftime('%d/%m/%Y %H:%M')} WIB\n"
