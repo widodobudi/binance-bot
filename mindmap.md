@@ -120,7 +120,7 @@
 - Status: usulan strategi baru "KeltnerBreak-1D", tunggu izin Mas Budi
 
 ## Riwayat Patch
-### loss-debt-hold (hash: diisi setelah commit)
+### loss-debt-hold (67c1a71)
 - 21/12: perintah Mas Budi, untung deal ditahan di akun deal (Sub) untuk menutup kerugian dulu, baru setelah lunas untung ditransfer ke Master lagi
 - Utang awal $5,85 (VIRTUAL -2,80 + RESOLV -3,05); untung yang sudah terkirim sebelumnya tidak ditarik. Semua strategi Real/Live: tiap close rugi menambah utang, dibulatkan KE ATAS ke dolar penuh (-0,05 -> +$1); tiap close untung melunasi utang dulu (bagian itu tetap di Sub), sisanya ke Master
 - File utang: loss_debt.json di volume data; konstanta LOSS_DEBT_SEED_USD, LOSS_DEBT_ROUND_UP_USD (1.0; 0.01 = per sen); berlaku juga saat checkbox transfer OFF
