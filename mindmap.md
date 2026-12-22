@@ -120,6 +120,13 @@
 - Status: usulan strategi baru "KeltnerBreak-1D", tunggu izin Mas Budi
 
 ## Riwayat Patch
+### half-risk-trend-add (HASH_PLACEHOLDER)
+- 23/12: perintah Mas Budi ("0,5%") setelah analisis 83 deal TG-Calm rugi >10% (semuanya hard stop; ciri: koin sudah naik tinggi dan liar SEBELUM sinyal)
+- TG-CalmOverbought-4h: koin berisiko (naik 7 hari >= 60% ATAU ATR14 4h >= 6%) dibuka dengan modal separuh ($15 dari $30). Jam ke-2 setelah open, kalau harga >= +0,5% di atas harga entry, ditambah separuh kedua ($15) satu kali; kalau tidak, tetap separuh. QuickBull add-fund MATI untuk deal ini
+- Backtest 1 menit 2022-2026, 439 deal, 167 berisiko: total modal penuh $205,7 (rugi terburuk -$4,3); separuh + tambah jam ke-2 >= +0,5% total $192,8 (35 dari 167 ditambah; rugi terburuk -$3,7). Ini PENGAMAN, bukan peningkatan keuntungan; tidak ada varian yang mengalahkan modal penuh pada ukuran akhir sama. Ambang -0,5..2,0% diuji: 0..1,0% dataran rata (3,7-4,0% untung per $1 tambahan), 0,5% di tengah
+- Konstanta: TG_RISK_HALF_ENABLED, TG_RISK_R7_MIN (60), TG_RISK_ATR_MIN (6), TG_RISK_SIZE_MULT (0.5), TG_RISK_ADD_AFTER_SEC (2 jam), TG_RISK_ADD_GRACE_SEC (30 menit, restart terlambat = lewati), TG_RISK_ADD_MIN_UP_PCT (0.5). Field deal: tg_half, tg_half_done, tg_half_result, tg_entry0, tg_half_add_usd
+- Snapshot: PRE_half-risk-trend-add_20261223 (tag PRE-half-risk-trend-add), AFTER_half-risk-trend-add_20261223
+- Status: dikerjakan 23/12
 ### loss-debt-hold (67c1a71)
 - 21/12: perintah Mas Budi, untung deal ditahan di akun deal (Sub) untuk menutup kerugian dulu, baru setelah lunas untung ditransfer ke Master lagi
 - Utang awal $5,85 (VIRTUAL -2,80 + RESOLV -3,05); untung yang sudah terkirim sebelumnya tidak ditarik. Semua strategi Real/Live: tiap close rugi menambah utang, dibulatkan KE ATAS ke dolar penuh (-0,05 -> +$1); tiap close untung melunasi utang dulu (bagian itu tetap di Sub), sisanya ke Master
