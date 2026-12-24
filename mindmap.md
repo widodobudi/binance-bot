@@ -120,7 +120,7 @@
 - Status: usulan strategi baru "KeltnerBreak-1D", tunggu izin Mas Budi
 
 ## Riwayat Patch
-### tg-risk-late-entry (HASH_PLACEHOLDER2)
+### tg-risk-late-entry (1c0cf8c)
 - 24/12: perintah Mas Budi ("B") setelah uji 4 usulan (#1 mulai nol/masuk jam ke-2, #2 jarak ke puncak, #3 seperempat Ekstrem, #4 BTC turun). #3 tidak ada manfaat, #4 tidak bisa diuji (hanya 2 dari 439 deal BTC 7 hari <= -8%), gabungan keempatnya lebih buruk ($164,1 vs $192,8)
 - Mengganti half-risk-trend-add (TG_RISK_HALF_ENABLED=False, kode dibiarkan). TG-Calm koin berisiko (naik 7 hari >= 60% ATAU ATR >= 6%): (a) dilewati bila <= -92% di bawah puncak harian sepanjang masa; (b) selain itu TIDAK open saat sinyal; 2 jam setelah candle sinyal tutup, open modal penuh ($30, QuickBull seperti biasa) hanya bila harga >= harga saat sinyal (+0,0%), kalau tidak sinyal dibuang
 - Backtest 1 menit 439 deal, modal $30: total $229,7 (aturan separuh $192,8; modal penuh lama $205,7); tahun terlemah $25,1 vs $15,2; deal terburuk -$4,3 vs -$3,7 (SATU pemeriksaan yang gagal); koin TRAIN $121,8 vs $120,1, TEST $107,9 vs $72,7. Angka -92 dan aturan 2 jam/0% dipilih dari banyak varian: bukan bukti keunggulan pasti
