@@ -120,7 +120,7 @@
 - Status: usulan strategi baru "KeltnerBreak-1D", tunggu izin Mas Budi
 
 ## Riwayat Patch
-### tg-late-noaf-ekstrem (HASH_PLACEHOLDER3)
+### tg-late-noaf-ekstrem (37651ff)
 - 24/12: perintah Mas Budi ("deal terburuk sedapat mungkin sama dengan -3,7, harus bisa"), konfigurasi B (tg-risk-late-entry) tetap
 - Penyebab deal terburuk -$4,33 di B: 3 deal Ekstrem yang masuk terlambat (ATR 7,75/8,8/9,51; 2023-2024) kena add-fund QuickBull lalu hard stop (rugi di 1,175x modal)
 - Perbaikan: deal TG-Calm yang masuk jam ke-2 dengan ATR >= 7 (batas Ekstrem yang sudah ada) TIDAK dapat add-fund QuickBull (konstanta TG_RISK_LATE_NOAF_ATR, field deal tg_noaf). Backtest: deal terburuk -$3,69; total $227,4 (B $229,7); koin TRAIN $121,4 / TEST $106,1; 2022-24 $105,3 / 2025-26 $122,1; tahun terlemah $25,15; rentetan rugi 4; lolos 8 dari 8 pemeriksaan terhadap aturan separuh modal
