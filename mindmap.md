@@ -120,6 +120,13 @@
 - Status: usulan strategi baru "KeltnerBreak-1D", tunggu izin Mas Budi
 
 ## Riwayat Patch
+### tg-late-noaf-ekstrem (HASH_PLACEHOLDER3)
+- 24/12: perintah Mas Budi ("deal terburuk sedapat mungkin sama dengan -3,7, harus bisa"), konfigurasi B (tg-risk-late-entry) tetap
+- Penyebab deal terburuk -$4,33 di B: 3 deal Ekstrem yang masuk terlambat (ATR 7,75/8,8/9,51; 2023-2024) kena add-fund QuickBull lalu hard stop (rugi di 1,175x modal)
+- Perbaikan: deal TG-Calm yang masuk jam ke-2 dengan ATR >= 7 (batas Ekstrem yang sudah ada) TIDAK dapat add-fund QuickBull (konstanta TG_RISK_LATE_NOAF_ATR, field deal tg_noaf). Backtest: deal terburuk -$3,69; total $227,4 (B $229,7); koin TRAIN $121,4 / TEST $106,1; 2022-24 $105,3 / 2025-26 $122,1; tahun terlemah $25,15; rentetan rugi 4; lolos 8 dari 8 pemeriksaan terhadap aturan separuh modal
+- Varian yang dicoba dan kalah: tanpa QuickBull di semua deal terlambat (total $212,8, TRAIN/TEST turun), ATR>=6 ($216,8), ATR>=8 (deal terburuk tetap -$4,33), QuickBull kecil 0,08 (deal terburuk -$3,98)
+- Snapshot: PRE_tg-late-noaf-ekstrem_20261224 (tag PRE-tg-late-noaf-ekstrem), AFTER_tg-late-noaf-ekstrem_20261224
+- Status: dikerjakan 24/12
 ### tg-risk-late-entry (1c0cf8c)
 - 24/12: perintah Mas Budi ("B") setelah uji 4 usulan (#1 mulai nol/masuk jam ke-2, #2 jarak ke puncak, #3 seperempat Ekstrem, #4 BTC turun). #3 tidak ada manfaat, #4 tidak bisa diuji (hanya 2 dari 439 deal BTC 7 hari <= -8%), gabungan keempatnya lebih buruk ($164,1 vs $192,8)
 - Mengganti half-risk-trend-add (TG_RISK_HALF_ENABLED=False, kode dibiarkan). TG-Calm koin berisiko (naik 7 hari >= 60% ATAU ATR >= 6%): (a) dilewati bila <= -92% di bawah puncak harian sepanjang masa; (b) selain itu TIDAK open saat sinyal; 2 jam setelah candle sinyal tutup, open modal penuh ($30, QuickBull seperti biasa) hanya bila harga >= harga saat sinyal (+0,0%), kalau tidak sinyal dibuang

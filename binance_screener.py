@@ -17134,7 +17134,7 @@ def thread2_monitor():
                 do_close = True; _ema20_forced_close = True
                 reason = _ema_reason
         # 08/12/2026 reclaim-addfund (lihat RECLAIM_AF_STRATS): deal live Hammer/Wyckoff yang sempat turun >= 3% lalu kembali ke harga beli -> +1x base
-        if not do_close and (strat in RECLAIM_AF_STRATS or strat in RECLAIM_AF_LIVE_EXTRA) and price > 0 and not d.get('tg_half'):   # 23/12/2026 half-risk-trend-add: no QuickBull for half-size deals
+        if not do_close and (strat in RECLAIM_AF_STRATS or strat in RECLAIM_AF_LIVE_EXTRA) and price > 0 and not d.get('tg_half') and not d.get('tg_noaf'):   # 23/12/2026 half-risk-trend-add: no QuickBull for half-size deals; 24/12/2026 tg-late-noaf-ekstrem: none for late-entered Ekstrem deals
             _af_go = False
             _af_dip, _af_fixed = RECLAIM_AF_LIVE_EXTRA.get(strat, (None, None))
             _bull_kn = RECLAIM_AF_BULL.get(strat)
@@ -31365,6 +31365,11 @@ TG_RISK_LATE_ENABLED = True
 TG_RISK_LATE_AFTER_SEC = 2 * 3600
 TG_RISK_LATE_GRACE_SEC = 1800     # restart/late check: if the 2h mark was missed by more than this, drop the signal instead of entering late
 TG_RISK_LATE_MIN_UP_PCT = 0.0
+# 24/12/2026 'tg-late-noaf-ekstrem' (Mas Budi: "deal terburuk sedapat mungkin sama dengan -3,7, harus bisa"): the 3 worst backtest deals of the late-entry rule (-$4,33, all
+# 2023-2024) were late-entered Ekstrem coins (ATR 7,75 / 8,8 / 9,51) that got the QuickBull add-fund and then hit the hard stop (loss on 1,175x the size). Without the add-fund for
+# late-entered deals with ATR >= 7 (the existing Ekstrem line, not a new fitted number) the worst deal is -$3,69 (same as the half-size rule), total $227,4 (vs $229,7), TRAIN $121,4, TEST $106,1,
+# 2022-24 $105,3, 2025-26 $122,1, weakest year $25,15, worst losing streak 4: passes all 8 checks against the half-size rule.
+TG_RISK_LATE_NOAF_ATR = 7.0
 TG_RISK_ATH_SKIP_PCT = -92.0
 TG_PENDING_FILE = os.path.join(DATA_DIR, "tg_pending_late.json")
 _tg_pending_lock = threading.Lock()
@@ -31476,6 +31481,8 @@ def _tg_open_deal(key, sym, rank, f, candle_open_ms, n_active, max_deals, btc_do
         **({"tg_half": True, "tg_half_done": False, "tg_entry0": entry_price, "tg_half_add_usd": round(float(target_usd), 2),
             "tg_r7": round(f.get('r7', 0.0), 1)} if _risky else {}),
         **({"tg_late": True, "tg_ref_price": float(late_ref), "tg_r7": round(f.get('r7', 0.0), 1)} if late_ref is not None else {}),
+        # 24/12/2026 'tg-late-noaf-ekstrem': a late-entered Ekstrem deal (ATR >= 7) gets NO QuickBull add-fund (see the REMARK at TG_RISK_LATE_NOAF_ATR)
+        **({"tg_noaf": True} if (late_ref is not None and atrp >= TG_RISK_LATE_NOAF_ATR) else {}),
     })
     if _risky:
         log(f"[T_TG] {sym} RISIKO (naik 7 hari {f.get('r7', 0):+.0f}%, ATR {atrp:.2f}%) -> modal separuh ${target_usd:.2f}; "
@@ -31489,7 +31496,7 @@ def _tg_open_deal(key, sym, rank, f, candle_open_ms, n_active, max_deals, btc_do
         f"Modal: ${target_usd:.0f} | exit: stop {hard_stop_pct(atrp, key)[2]:.1f}%, trailing aktif di "
         f"{get_arm_pct(atrp, key):.1f}%, tahan maks {hold_c} candle 4h ({hold_c * 4} jam)\n"
         + (f"Koin berisiko (naik 7 hari {f.get('r7', 0):+.0f}%, ATR {atrp:.1f}%): modal separuh; jam ke-2 tambah ${target_usd:.0f} bila harga >= +{TG_RISK_ADD_MIN_UP_PCT:g}%\n" if _risky else "")
-        + (f"Koin berisiko (naik 7 hari {f.get('r7', 0):+.0f}%, ATR {atrp:.1f}%): masuk TERLAMBAT 2 jam setelah sinyal; harga {_fmt_price(entry_price)} = {(entry_price / float(late_ref) - 1) * 100:+.2f}% dari harga saat sinyal ({_fmt_price(float(late_ref))})\n" if late_ref is not None else "")
+        + (f"Koin berisiko (naik 7 hari {f.get('r7', 0):+.0f}%, ATR {atrp:.1f}%{', tanpa add-fund QuickBull (Ekstrem)' if atrp >= TG_RISK_LATE_NOAF_ATR else ''}): masuk TERLAMBAT 2 jam setelah sinyal; harga {_fmt_price(entry_price)} = {(entry_price / float(late_ref) - 1) * 100:+.2f}% dari harga saat sinyal ({_fmt_price(float(late_ref))})\n" if late_ref is not None else "")
         + f"Slot terpakai: {n_active + 1}/{max_deals}",
         parse_mode=None)
     csv_log_open({
