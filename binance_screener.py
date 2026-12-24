@@ -23445,7 +23445,7 @@ refreshRuleWatchAi();
 <div class="container dash-section-start" data-tab="tahap2">
   <div class="section-title">Tahap 2 &mdash; peserta, aturan, dan performa</div>
 <div class="card" style="margin-bottom:14px"><div class="card-header"><h2>Peserta tahap 2 (Real/Live) &mdash; ringkasan</h2></div><div class="card-body" style="overflow-x:auto"><div style="font-size:12px;line-height:1.6">Diperbarui 13/12/2026. <b>Tahap 2 belum dinyalakan</b> (menunggu dana masuk; PCT_SIZING_ENABLED=False). Peserta Real/Live: <b>TrenKonfirmasi-4h (versi V4)</b> (base TETAP $30, maks 4 deal) <b>TG-CalmOverbought-4h</b> (base TETAP $30, maks 3 deal, sejak 16/12/2026) <b>Wyckoff-Spring-4h</b> (base TETAP $30, maks 3 deal, modal &times;2 HTF dimatikan, add-fund hanya candle 4h hijau &ge;+2% dalam 24 jam, aktif saat BTC Supertrend 1D turun, sejak 17/12/2026) dan <b>PanicBounce-4h</b> (base TETAP $30, maks 3 deal, tanpa add-fund, modal &times;2 HTF dimatikan, maks 1 deal terbuka dengan ATR &ge;6%, aktif saat BTC jatuh, sejak 20/12/2026), bukan 1,5% saldo. KeltnerBreak-12h, KeltnerBreak-1D dan TG-BTCSurge-4h dialihkan ke latihan (PT) pada 16/12/2026 karena belum punya satu pun deal Real/Live; mereka masuk Tahap 2 setelah terbukti.</div></div></div>
-<div class="card" style="margin-bottom:14px"><div class="card-header"><h2>1. Open deal</h2></div><div class="card-body" style="overflow-x:auto"><table style="border-collapse:collapse;width:100%;font-size:11px;margin:6px 0 14px 0"><thead><tr><th style="text-align:left;padding:5px 8px;border-bottom:1px solid var(--border);color:var(--muted);font-weight:600;white-space:nowrap">Strategi</th><th style="text-align:left;padding:5px 8px;border-bottom:1px solid var(--border);color:var(--muted);font-weight:600;white-space:nowrap">Syarat masuk</th><th style="text-align:left;padding:5px 8px;border-bottom:1px solid var(--border);color:var(--muted);font-weight:600;white-space:nowrap">Ukuran deal</th><th style="text-align:left;padding:5px 8px;border-bottom:1px solid var(--border);color:var(--muted);font-weight:600;white-space:nowrap">Maks deal (sekarang &rarr; tahap 2)</th></tr></thead><tbody><tr><td style="padding:5px 8px;border-bottom:1px solid var(--border);vertical-align:top">KeltnerBreak-12h</td><td style="padding:5px 8px;border-bottom:1px solid var(--border);vertical-align:top">Breakout Keltner 12h, saringan kualitas (RSI, jarak ke Keltner, BTC Supertrend 1D naik); Ekstrem (ATR &ge; 7%) maks 1</td><td style="padding:5px 8px;border-bottom:1px solid var(--border);vertical-align:top">PT (latihan): $6, bukan Real/Live</td><td style="padding:5px 8px;border-bottom:1px solid var(--border);vertical-align:top">PT, 5 slot latihan</td></tr><tr><td style="padding:5px 8px;border-bottom:1px solid var(--border);vertical-align:top">KeltnerBreak-1D</td><td style="padding:5px 8px;border-bottom:1px solid var(--border);vertical-align:top">Breakout Keltner 1D, ATR &lt; 7%, BTC Supertrend 1D naik, lewati breakout yang sudah &ge;3% di atas Keltner</td><td style="padding:5px 8px;border-bottom:1px solid var(--border);vertical-align:top">PT (latihan): $6</td><td style="padding:5px 8px;border-bottom:1px solid var(--border);vertical-align:top">PT, 5 slot latihan</td></tr><tr><td style="padding:5px 8px;border-bottom:1px solid var(--border);vertical-align:top">TrenKonfirmasi-4h V4</td><td style="padding:5px 8px;border-bottom:1px solid var(--border);vertical-align:top">ATR% &ge; median 100 candle, harga &ge; EMA20, RVol &ge; 1, RSI &lt; 75, EMA200 1D &ge; &minus;10%, bStock dikecualikan, <b>gerbang BTC 12H dan 1D hijau</b>, AI 2 babak. Tanpa gerbang ATR &gt; 2,4</td><td style="padding:5px 8px;border-bottom:1px solid var(--border);vertical-align:top">$30 flat</td><td style="padding:5px 8px;border-bottom:1px solid var(--border);vertical-align:top">3 &rarr; 4</td></tr><tr><td style="padding:5px 8px;border-bottom:1px solid var(--border);vertical-align:top">TG-BTCSurge-4h</td><td style="padding:5px 8px;border-bottom:1px solid var(--border);vertical-align:top">Top gainer 24 jam (10 besar, naik &ge;5%), BTC Supertrend 1D naik, BTC naik &ge;5% dalam 7 hari, ATR &lt; 3,2%</td><td style="padding:5px 8px;border-bottom:1px solid var(--border);vertical-align:top">PT (latihan): $6</td><td style="padding:5px 8px;border-bottom:1px solid var(--border);vertical-align:top">PT, 5 slot latihan</td></tr><tr><td style="padding:5px 8px;border-bottom:1px solid var(--border);vertical-align:top">TG-CalmOverbought-4h</td><td style="padding:5px 8px;border-bottom:1px solid var(--border);vertical-align:top">Top gainer 24 jam (10 besar), RSI &ge; 78, RVol &lt; 2,2, sumbu atas &ge; 21%; tanpa gerbang BTC, tanpa AI; Ekstrem (ATR &ge; 7%) maks 1</td><td style="padding:5px 8px;border-bottom:1px solid var(--border);vertical-align:top">$30; koin berisiko (naik 7 hari &ge; 60% atau ATR &ge; 6%): buka $15, jam ke-2 tambah $15 bila harga &ge; +0,5% (tanpa QuickBull)</td><td style="padding:5px 8px;border-bottom:1px solid var(--border);vertical-align:top">3 (sejak 16/12)</td></tr><tr><td style="padding:5px 8px;border-bottom:1px solid var(--border);vertical-align:top">Wyckoff-Spring-4h</td><td style="padding:5px 8px;border-bottom:1px solid var(--border);vertical-align:top">Spring Wyckoff: harga menembus support range 10 hari &le;3% lalu tutup hijau kembali di atasnya, dikonfirmasi test dalam 6 candle; BTC Supertrend 1D <b>turun</b>; ATR &lt; 7%; Ekstrem maks 1</td><td style="padding:5px 8px;border-bottom:1px solid var(--border);vertical-align:top">$30 (modal &times;2 HTF dimatikan)</td><td style="padding:5px 8px;border-bottom:1px solid var(--border);vertical-align:top">3 (sejak 17/12)</td></tr><tr><td style="padding:5px 8px;border-bottom:1px solid var(--border);vertical-align:top">PanicBounce-4h</td><td style="padding:5px 8px;border-bottom:1px solid var(--border);vertical-align:top">Pantulan panik: RSI 4h sebelumnya &lt; 25 lalu tutup hijau kembali di atas BB bawah; BTC Supertrend 1D <b>turun</b> dan BTC &le; &minus;10% dalam 7 hari; koin turun &le; &minus;10% dalam 24 jam; ATR &lt; 7%; maks 1 deal terbuka dengan ATR &ge; 6%</td><td style="padding:5px 8px;border-bottom:1px solid var(--border);vertical-align:top">$30 (modal &times;2 HTF dimatikan, tanpa add-fund)</td><td style="padding:5px 8px;border-bottom:1px solid var(--border);vertical-align:top">3 (sejak 20/12)</td></tr></tbody></table><div style="font-size:10px;color:var(--muted);line-height:1.5">Batas gabungan tahap 2: eksposur sebesar saldo. Real/Live di Tahap 2: TrenKonfirmasi-4h V4 (base $30, 4 slot) dan TG-CalmOverbought-4h (base $30, 3 slot, add-fund QuickBull $5,25). Tiga lainnya PT: aturan keluar latihan = hard stop, trailing, BTC-dump, QuickBear, batas tahan (tanpa add-fund, tanpa potong 48 jam dan pantau menit KeltnerBreak-12h). Eksposur gabungan dibatasi saldo. Batas Rugi Harian $17,5. Batas Ekstrem maks 1 deal berlaku di KeltnerBreak-1D, TrenKonfirmasi-4h, dan TG-BTCSurge-4h.</div></div></div>
+<div class="card" style="margin-bottom:14px"><div class="card-header"><h2>1. Open deal</h2></div><div class="card-body" style="overflow-x:auto"><table style="border-collapse:collapse;width:100%;font-size:11px;margin:6px 0 14px 0"><thead><tr><th style="text-align:left;padding:5px 8px;border-bottom:1px solid var(--border);color:var(--muted);font-weight:600;white-space:nowrap">Strategi</th><th style="text-align:left;padding:5px 8px;border-bottom:1px solid var(--border);color:var(--muted);font-weight:600;white-space:nowrap">Syarat masuk</th><th style="text-align:left;padding:5px 8px;border-bottom:1px solid var(--border);color:var(--muted);font-weight:600;white-space:nowrap">Ukuran deal</th><th style="text-align:left;padding:5px 8px;border-bottom:1px solid var(--border);color:var(--muted);font-weight:600;white-space:nowrap">Maks deal (sekarang &rarr; tahap 2)</th></tr></thead><tbody><tr><td style="padding:5px 8px;border-bottom:1px solid var(--border);vertical-align:top">KeltnerBreak-12h</td><td style="padding:5px 8px;border-bottom:1px solid var(--border);vertical-align:top">Breakout Keltner 12h, saringan kualitas (RSI, jarak ke Keltner, BTC Supertrend 1D naik); Ekstrem (ATR &ge; 7%) maks 1</td><td style="padding:5px 8px;border-bottom:1px solid var(--border);vertical-align:top">PT (latihan): $6, bukan Real/Live</td><td style="padding:5px 8px;border-bottom:1px solid var(--border);vertical-align:top">PT, 5 slot latihan</td></tr><tr><td style="padding:5px 8px;border-bottom:1px solid var(--border);vertical-align:top">KeltnerBreak-1D</td><td style="padding:5px 8px;border-bottom:1px solid var(--border);vertical-align:top">Breakout Keltner 1D, ATR &lt; 7%, BTC Supertrend 1D naik, lewati breakout yang sudah &ge;3% di atas Keltner</td><td style="padding:5px 8px;border-bottom:1px solid var(--border);vertical-align:top">PT (latihan): $6</td><td style="padding:5px 8px;border-bottom:1px solid var(--border);vertical-align:top">PT, 5 slot latihan</td></tr><tr><td style="padding:5px 8px;border-bottom:1px solid var(--border);vertical-align:top">TrenKonfirmasi-4h V4</td><td style="padding:5px 8px;border-bottom:1px solid var(--border);vertical-align:top">ATR% &ge; median 100 candle, harga &ge; EMA20, RVol &ge; 1, RSI &lt; 75, EMA200 1D &ge; &minus;10%, bStock dikecualikan, <b>gerbang BTC 12H dan 1D hijau</b>, AI 2 babak. Tanpa gerbang ATR &gt; 2,4</td><td style="padding:5px 8px;border-bottom:1px solid var(--border);vertical-align:top">$30 flat</td><td style="padding:5px 8px;border-bottom:1px solid var(--border);vertical-align:top">3 &rarr; 4</td></tr><tr><td style="padding:5px 8px;border-bottom:1px solid var(--border);vertical-align:top">TG-BTCSurge-4h</td><td style="padding:5px 8px;border-bottom:1px solid var(--border);vertical-align:top">Top gainer 24 jam (10 besar, naik &ge;5%), BTC Supertrend 1D naik, BTC naik &ge;5% dalam 7 hari, ATR &lt; 3,2%</td><td style="padding:5px 8px;border-bottom:1px solid var(--border);vertical-align:top">PT (latihan): $6</td><td style="padding:5px 8px;border-bottom:1px solid var(--border);vertical-align:top">PT, 5 slot latihan</td></tr><tr><td style="padding:5px 8px;border-bottom:1px solid var(--border);vertical-align:top">TG-CalmOverbought-4h</td><td style="padding:5px 8px;border-bottom:1px solid var(--border);vertical-align:top">Top gainer 24 jam (10 besar), RSI &ge; 78, RVol &lt; 2,2, sumbu atas &ge; 21%; tanpa gerbang BTC, tanpa AI; Ekstrem (ATR &ge; 7%) maks 1</td><td style="padding:5px 8px;border-bottom:1px solid var(--border);vertical-align:top">$30; koin berisiko (naik 7 hari &ge; 60% atau ATR &ge; 6%): dilewati bila &le; &minus;92% dari puncak, selain itu TIDAK open saat sinyal &mdash; 2 jam kemudian open $30 hanya bila harga &ge; harga saat sinyal</td><td style="padding:5px 8px;border-bottom:1px solid var(--border);vertical-align:top">3 (sejak 16/12)</td></tr><tr><td style="padding:5px 8px;border-bottom:1px solid var(--border);vertical-align:top">Wyckoff-Spring-4h</td><td style="padding:5px 8px;border-bottom:1px solid var(--border);vertical-align:top">Spring Wyckoff: harga menembus support range 10 hari &le;3% lalu tutup hijau kembali di atasnya, dikonfirmasi test dalam 6 candle; BTC Supertrend 1D <b>turun</b>; ATR &lt; 7%; Ekstrem maks 1</td><td style="padding:5px 8px;border-bottom:1px solid var(--border);vertical-align:top">$30 (modal &times;2 HTF dimatikan)</td><td style="padding:5px 8px;border-bottom:1px solid var(--border);vertical-align:top">3 (sejak 17/12)</td></tr><tr><td style="padding:5px 8px;border-bottom:1px solid var(--border);vertical-align:top">PanicBounce-4h</td><td style="padding:5px 8px;border-bottom:1px solid var(--border);vertical-align:top">Pantulan panik: RSI 4h sebelumnya &lt; 25 lalu tutup hijau kembali di atas BB bawah; BTC Supertrend 1D <b>turun</b> dan BTC &le; &minus;10% dalam 7 hari; koin turun &le; &minus;10% dalam 24 jam; ATR &lt; 7%; maks 1 deal terbuka dengan ATR &ge; 6%</td><td style="padding:5px 8px;border-bottom:1px solid var(--border);vertical-align:top">$30 (modal &times;2 HTF dimatikan, tanpa add-fund)</td><td style="padding:5px 8px;border-bottom:1px solid var(--border);vertical-align:top">3 (sejak 20/12)</td></tr></tbody></table><div style="font-size:10px;color:var(--muted);line-height:1.5">Batas gabungan tahap 2: eksposur sebesar saldo. Real/Live di Tahap 2: TrenKonfirmasi-4h V4 (base $30, 4 slot) dan TG-CalmOverbought-4h (base $30, 3 slot, add-fund QuickBull $5,25). Tiga lainnya PT: aturan keluar latihan = hard stop, trailing, BTC-dump, QuickBear, batas tahan (tanpa add-fund, tanpa potong 48 jam dan pantau menit KeltnerBreak-12h). Eksposur gabungan dibatasi saldo. Batas Rugi Harian $17,5. Batas Ekstrem maks 1 deal berlaku di KeltnerBreak-1D, TrenKonfirmasi-4h, dan TG-BTCSurge-4h.</div></div></div>
 <div class="card" style="margin-bottom:14px"><div class="card-header"><h2>2. Add-fund dan caranya</h2></div><div class="card-body" style="overflow-x:auto"><table style="border-collapse:collapse;width:100%;font-size:11px;margin:6px 0 14px 0"><thead><tr><th style="text-align:left;padding:5px 8px;border-bottom:1px solid var(--border);color:var(--muted);font-weight:600;white-space:nowrap">Strategi</th><th style="text-align:left;padding:5px 8px;border-bottom:1px solid var(--border);color:var(--muted);font-weight:600;white-space:nowrap">Ada?</th><th style="text-align:left;padding:5px 8px;border-bottom:1px solid var(--border);color:var(--muted);font-weight:600;white-space:nowrap">Cara</th><th style="text-align:left;padding:5px 8px;border-bottom:1px solid var(--border);color:var(--muted);font-weight:600;white-space:nowrap">Jumlah</th></tr></thead><tbody><tr><td style="padding:5px 8px;border-bottom:1px solid var(--border);vertical-align:top">KeltnerBreak-12h</td><td style="padding:5px 8px;border-bottom:1px solid var(--border);vertical-align:top">Ya</td><td style="padding:5px 8px;border-bottom:1px solid var(--border);vertical-align:top">Harga sempat turun di bawah EMA20 1 jam (atau 8% di bawah harga beli) lalu naik kembali, dan masih di bawah harga beli. Maks 1 kali</td><td style="padding:5px 8px;border-bottom:1px solid var(--border);vertical-align:top">Mengisi sampai total <b>$24</b> (dengan base $30 tidak menyala: modal sudah di atas $24)</td></tr><tr><td style="padding:5px 8px;border-bottom:1px solid var(--border);vertical-align:top">KeltnerBreak-1D</td><td style="padding:5px 8px;border-bottom:1px solid var(--border);vertical-align:top">Ya</td><td style="padding:5px 8px;border-bottom:1px solid var(--border);vertical-align:top">Turun &ge;1% lalu kembali ke harga beli</td><td style="padding:5px 8px;border-bottom:1px solid var(--border);vertical-align:top"><b>$5,25</b> sekali</td></tr><tr><td style="padding:5px 8px;border-bottom:1px solid var(--border);vertical-align:top">TrenKonfirmasi-4h V4</td><td style="padding:5px 8px;border-bottom:1px solid var(--border);vertical-align:top">Ya (sejak 16/12)</td><td style="padding:5px 8px;border-bottom:1px solid var(--border);vertical-align:top">Turun &ge;1,5% lalu QuickBull menyala (3 candle 3 menit hijau + candle berjalan hijau)</td><td style="padding:5px 8px;border-bottom:1px solid var(--border);vertical-align:top">$5,25 sekali</td></tr><tr><td style="padding:5px 8px;border-bottom:1px solid var(--border);vertical-align:top">TG-BTCSurge-4h</td><td style="padding:5px 8px;border-bottom:1px solid var(--border);vertical-align:top">Ya</td><td style="padding:5px 8px;border-bottom:1px solid var(--border);vertical-align:top">Turun &ge;1% lalu <b>QuickBull</b> menyala (bagian 6)</td><td style="padding:5px 8px;border-bottom:1px solid var(--border);vertical-align:top"><b>$5,25</b> sekali</td></tr></tbody></table></div></div>
 <div class="card" style="margin-bottom:14px"><div class="card-header"><h2>3. Armed trailing, hard stop, batas tahan</h2></div><div class="card-body" style="overflow-x:auto"><table style="border-collapse:collapse;width:100%;font-size:11px;margin:6px 0 14px 0"><thead><tr><th style="text-align:left;padding:5px 8px;border-bottom:1px solid var(--border);color:var(--muted);font-weight:600;white-space:nowrap">Strategi</th><th style="text-align:left;padding:5px 8px;border-bottom:1px solid var(--border);color:var(--muted);font-weight:600;white-space:nowrap">Arm: profit untuk mengaktifkan trailing (Tenang / Normal / Aktif / Volatil / Ekstrem)</th><th style="text-align:left;padding:5px 8px;border-bottom:1px solid var(--border);color:var(--muted);font-weight:600;white-space:nowrap">Hard stop (urutan sama)</th><th style="text-align:left;padding:5px 8px;border-bottom:1px solid var(--border);color:var(--muted);font-weight:600;white-space:nowrap">Batas tahan</th></tr></thead><tbody><tr><td style="padding:5px 8px;border-bottom:1px solid var(--border);vertical-align:top">KeltnerBreak-12h</td><td style="padding:5px 8px;border-bottom:1px solid var(--border);vertical-align:top">6 / 9 / 12 / 16,5 / 21% (6&times; tier)</td><td style="padding:5px 8px;border-bottom:1px solid var(--border);vertical-align:top">4,4 / 6,05 / 7,7 / 9,9 / 12,1%</td><td style="padding:5px 8px;border-bottom:1px solid var(--border);vertical-align:top">10 candle 12h (5 hari)</td></tr><tr><td style="padding:5px 8px;border-bottom:1px solid var(--border);vertical-align:top">KeltnerBreak-1D</td><td style="padding:5px 8px;border-bottom:1px solid var(--border);vertical-align:top">6 / 9 / 12 / 16,5 / 21% (6&times; tier)</td><td style="padding:5px 8px;border-bottom:1px solid var(--border);vertical-align:top">4,4 / 6,05 / 7,7 / 9,9 / 12,1%</td><td style="padding:5px 8px;border-bottom:1px solid var(--border);vertical-align:top">5 hari</td></tr><tr><td style="padding:5px 8px;border-bottom:1px solid var(--border);vertical-align:top">TrenKonfirmasi-4h V4</td><td style="padding:5px 8px;border-bottom:1px solid var(--border);vertical-align:top"><b>Tanpa trailing sejak 16/12</b>: keluar lewat QuickBear X=1% (bagian 5), hard stop, atau batas tahan</td><td style="padding:5px 8px;border-bottom:1px solid var(--border);vertical-align:top">6,0 / 8,25 / 10,5 / 10,8 / 10,8% (K1,5, batas atas 10,8%)</td><td style="padding:5px 8px;border-bottom:1px solid var(--border);vertical-align:top">15 candle 4h (60 jam)</td></tr><tr><td style="padding:5px 8px;border-bottom:1px solid var(--border);vertical-align:top">TG-BTCSurge-4h</td><td style="padding:5px 8px;border-bottom:1px solid var(--border);vertical-align:top">5 / 7,5 / 10 / 13,75 / 17,5% (5&times; tier)</td><td style="padding:5px 8px;border-bottom:1px solid var(--border);vertical-align:top">4,4 / 6,05 / 7,7 / 9,9 / 12,1%</td><td style="padding:5px 8px;border-bottom:1px solid var(--border);vertical-align:top">15 candle 4h (60 jam)</td></tr></tbody></table><div style="font-size:10px;color:var(--muted);line-height:1.5">Cara trailing (sama di semua): setelah armed, stop mengikuti puncak dengan jarak 0,5 / 1,0 / 1,5 / 2,0 / 1,5% menurut tier ATR. Begitu profit &ge; 1%, jarak berkurang 0,5 poin per tambahan 1% profit, minimal 0,4%.</div></div></div>
 <div class="card" style="margin-bottom:14px"><div class="card-header"><h2>4. Early exit dan caranya</h2></div><div class="card-body" style="overflow-x:auto"><table style="border-collapse:collapse;width:100%;font-size:11px;margin:6px 0 14px 0"><thead><tr><th style="text-align:left;padding:5px 8px;border-bottom:1px solid var(--border);color:var(--muted);font-weight:600;white-space:nowrap">Strategi</th><th style="text-align:left;padding:5px 8px;border-bottom:1px solid var(--border);color:var(--muted);font-weight:600;white-space:nowrap">Early exit</th></tr></thead><tbody><tr><td style="padding:5px 8px;border-bottom:1px solid var(--border);vertical-align:top">Semua</td><td style="padding:5px 8px;border-bottom:1px solid var(--border);vertical-align:top"><b>Rem banyak-deal-minus:</b> bila &ge;4 deal sedang &ge;3% di bawah entry, deal itu ditandai dan ditutup saat harga kembali +1% dari entry</td></tr><tr><td style="padding:5px 8px;border-bottom:1px solid var(--border);vertical-align:top">KeltnerBreak-12h</td><td style="padding:5px 8px;border-bottom:1px solid var(--border);vertical-align:top"><b>BTC-dump:</b> BTC turun &ge;2% dalam 8 jam dan deal belum armed, keluar. <b>Potong dini 48 jam:</b> belum armed dan masih rugi, keluar. <b>Pantau menit 5 dan 10:</b> harga &le; entry &minus;2%, keluar. <b>AI close</b> menyala (AI open dimatikan)</td></tr><tr><td style="padding:5px 8px;border-bottom:1px solid var(--border);vertical-align:top">KeltnerBreak-1D</td><td style="padding:5px 8px;border-bottom:1px solid var(--border);vertical-align:top">Hanya QuickBear</td></tr><tr><td style="padding:5px 8px;border-bottom:1px solid var(--border);vertical-align:top">TrenKonfirmasi-4h V4</td><td style="padding:5px 8px;border-bottom:1px solid var(--border);vertical-align:top"><b>AI close</b> dan AI keputusan mendekati batas tahan. <b>Batas absolut:</b> rugi &ge; hard stop + 5 poin memaksa deal diputuskan. AI open menyala. Tanpa impas</td></tr><tr><td style="padding:5px 8px;border-bottom:1px solid var(--border);vertical-align:top">TG-BTCSurge-4h</td><td style="padding:5px 8px;border-bottom:1px solid var(--border);vertical-align:top">Hanya QuickBear</td></tr></tbody></table></div></div>
@@ -31348,13 +31348,26 @@ TG_PRIORITY = ('tg_surge_4h', 'tg_calm_4h')   # a coin can only hold one deal; b
 # (total = normal base). If it is not, the deal stays at half size. QuickBull add-fund is OFF for these deals (as tested). Backtest 1 min 2022-2026, base $30:
 # normal size total $205,7, worst deal -$4,3; half + trend add at 2h >= +0,5% total $192,8 (35 of 167 deals topped up), worst deal -$3,7. It is a safety measure, NOT an
 # edge: no variant beat normal size at equal final size. Checked thresholds -0,5..2,0%: 0..1,0% is one flat plateau (3,7-4,0% profit per $1 added), 0,5% is the middle.
-TG_RISK_HALF_ENABLED = True
+TG_RISK_HALF_ENABLED = False   # 24/12/2026: SUPERSEDED by 'tg-risk-late-entry' below (Mas Budi picked B); code kept, switched off
 TG_RISK_R7_MIN = 60.0          # 7-day gain (42 closed 4h candles) in %
 TG_RISK_ATR_MIN = 6.0          # ATR14 of the 4h signal candle in %
 TG_RISK_SIZE_MULT = 0.5        # opening size vs normal base
 TG_RISK_ADD_AFTER_SEC = 2 * 3600
 TG_RISK_ADD_GRACE_SEC = 1800   # if the bot missed the 2h mark by more than this (restart), skip the top-up instead of adding late
 TG_RISK_ADD_MIN_UP_PCT = 0.5   # top up only when price >= entry x (1 + 0,5%)
+# 24/12/2026 'tg-risk-late-entry' (Mas Budi: "B"; backtest 1 min 2022-2026, 439 deals, base $30): for the same risky TG-Calm coins (7-day gain >= 60% OR ATR >= 6%):
+#   (a) SKIP the coin when it is <= -92% below its all-time high (daily highs of its whole history);
+#   (b) otherwise do NOT open at the signal. Remember the price, and 2 hours after the signal candle closed open the FULL normal deal (QuickBull add-fund as usual)
+#       only if the price is >= that remembered price (+0,0%); if not, the signal is dropped.
+# Backtest total $229,7 vs $192,8 (half + trend add) and $205,7 (old full size); weakest year $25,1 vs $15,2; worst deal -$4,3 vs -$3,7 (the one check it failed: a late
+# full-size deal that turns down loses full size). Not a robust-edge proof: the ATH level -92 and the 2h/0% rule were picked among many variants.
+TG_RISK_LATE_ENABLED = True
+TG_RISK_LATE_AFTER_SEC = 2 * 3600
+TG_RISK_LATE_GRACE_SEC = 1800     # restart/late check: if the 2h mark was missed by more than this, drop the signal instead of entering late
+TG_RISK_LATE_MIN_UP_PCT = 0.0
+TG_RISK_ATH_SKIP_PCT = -92.0
+TG_PENDING_FILE = os.path.join(DATA_DIR, "tg_pending_late.json")
+_tg_pending_lock = threading.Lock()
 _tg_last_candle = [(int(time.time()) // STRAT4H_SECONDS) * STRAT4H_SECONDS * 1000]
 
 
@@ -31380,7 +31393,7 @@ def tg_features(df):
 def tg_is_risky(key, f) -> bool:
     """23/12/2026 'half-risk-trend-add': TG-Calm coin already hot before the signal (7-day gain >= 60% or ATR >= 6%)."""
     try:
-        return bool(TG_RISK_HALF_ENABLED and key == 'tg_calm_4h'
+        return bool((TG_RISK_HALF_ENABLED or TG_RISK_LATE_ENABLED) and key == 'tg_calm_4h'
                     and (float(f.get('r7', 0) or 0) >= TG_RISK_R7_MIN or float(f.get('atr', 0) or 0) >= TG_RISK_ATR_MIN))
     except Exception:
         return False
@@ -31440,10 +31453,12 @@ def tg_rank_universe(ticker, now_ms, candle_open_ms):
     return [(i + 1, sym, f) for i, (sym, f) in enumerate(rows)]
 
 
-def _tg_open_deal(key, sym, rank, f, candle_open_ms, n_active, max_deals, btc_down, b7):
+def _tg_open_deal(key, sym, rank, f, candle_open_ms, n_active, max_deals, btc_down, b7, late_ref=None):
     name = TG_NAME_BY_KEY[key]
+    if TG_RISK_LATE_ENABLED and late_ref is None and tg_is_risky(key, f):   # 24/12/2026 'tg-risk-late-entry'
+        return _tg_risky_defer(key, sym, rank, f, candle_open_ms)
     signal_price = float(f['close']); atrp = float(f['atr'])
-    _risky = tg_is_risky(key, f)
+    _risky = bool(TG_RISK_HALF_ENABLED and late_ref is None and tg_is_risky(key, f))
     ok, target_usd, add_usd = open_deal_with_sizing(sym, 1, strategy=key, atr_pct=atrp, size_mult=(TG_RISK_SIZE_MULT if _risky else 1.0))
     if not ok:
         return False
@@ -31460,6 +31475,7 @@ def _tg_open_deal(key, sym, rank, f, candle_open_ms, n_active, max_deals, btc_do
         "add_usd": 0, "tf": "4h", "tg_rank": rank, "tg_r24": round(f['r24'], 1), "tg_rsi": round(f['rsi'], 1), "tg_rvol": round(f['rvol'], 2),
         **({"tg_half": True, "tg_half_done": False, "tg_entry0": entry_price, "tg_half_add_usd": round(float(target_usd), 2),
             "tg_r7": round(f.get('r7', 0.0), 1)} if _risky else {}),
+        **({"tg_late": True, "tg_ref_price": float(late_ref), "tg_r7": round(f.get('r7', 0.0), 1)} if late_ref is not None else {}),
     })
     if _risky:
         log(f"[T_TG] {sym} RISIKO (naik 7 hari {f.get('r7', 0):+.0f}%, ATR {atrp:.2f}%) -> modal separuh ${target_usd:.2f}; "
@@ -31473,6 +31489,7 @@ def _tg_open_deal(key, sym, rank, f, candle_open_ms, n_active, max_deals, btc_do
         f"Modal: ${target_usd:.0f} | exit: stop {hard_stop_pct(atrp, key)[2]:.1f}%, trailing aktif di "
         f"{get_arm_pct(atrp, key):.1f}%, tahan maks {hold_c} candle 4h ({hold_c * 4} jam)\n"
         + (f"Koin berisiko (naik 7 hari {f.get('r7', 0):+.0f}%, ATR {atrp:.1f}%): modal separuh; jam ke-2 tambah ${target_usd:.0f} bila harga >= +{TG_RISK_ADD_MIN_UP_PCT:g}%\n" if _risky else "")
+        + (f"Koin berisiko (naik 7 hari {f.get('r7', 0):+.0f}%, ATR {atrp:.1f}%): masuk TERLAMBAT 2 jam setelah sinyal; harga {_fmt_price(entry_price)} = {(entry_price / float(late_ref) - 1) * 100:+.2f}% dari harga saat sinyal ({_fmt_price(float(late_ref))})\n" if late_ref is not None else "")
         + f"Slot terpakai: {n_active + 1}/{max_deals}",
         parse_mode=None)
     csv_log_open({
@@ -31486,6 +31503,131 @@ def _tg_open_deal(key, sym, rank, f, candle_open_ms, n_active, max_deals, btc_do
     log(f"[T_TG] OPEN {name} {sym} @ {entry_price:.8g} (sinyal {signal_price:.8g}, peringkat {rank}, 24j {f['r24']:+.1f}%, RSI {f['rsi']:.1f}, "
         f"volume {f['rvol']:.1f}x, ATR {atrp:.2f}) modal ${target_usd:.2f}")
     return True
+
+
+def tg_ath_distance_pct(sym: str, price: float):
+    """Distance in % of `price` from the highest DAILY high over the coin's whole Binance history (None when it cannot be read)."""
+    try:
+        hi, start = 0.0, 0
+        for _ in range(8):
+            r = _binance_get("/api/v3/klines", params={'symbol': sym, 'interval': '1d', 'startTime': start, 'limit': 1000}, timeout=20)
+            if r is None:
+                return None
+            d = r.json()
+            if not isinstance(d, list) or not d:
+                break
+            hi = max(hi, max(float(x[2]) for x in d))
+            if len(d) < 1000:
+                break
+            start = int(d[-1][0]) + 1
+        if hi <= 0 or price <= 0:
+            return None
+        return (price / hi - 1) * 100
+    except Exception as e:
+        log(f"WARN [T_TG] gagal hitung jarak ke puncak {sym}: {e}")
+        return None
+
+
+def _tg_pending_load() -> dict:
+    try:
+        if os.path.exists(TG_PENDING_FILE):
+            with open(TG_PENDING_FILE) as fh:
+                d = json.load(fh)
+                return d if isinstance(d, dict) else {}
+    except Exception:
+        pass
+    return {}
+
+
+def _tg_pending_save(d: dict) -> None:
+    try:
+        tmp = TG_PENDING_FILE + ".tmp"
+        with open(tmp, "w") as fh:
+            json.dump(d, fh, default=_convert)
+        os.replace(tmp, TG_PENDING_FILE)
+    except Exception as e:
+        log(f"WARN [T_TG] gagal simpan {TG_PENDING_FILE}: {e}")
+
+
+def _tg_risky_defer(key, sym, rank, f, candle_open_ms) -> bool:
+    """24/12/2026 'tg-risk-late-entry': risky TG-Calm coin -> skip if <= -92% below its all-time high, otherwise wait 2 h and enter only if price >= the price now."""
+    name = TG_NAME_BY_KEY[key]
+    try:
+        price = get_price_now(sym)
+        if price <= 0:
+            price = float(f['close'])
+    except Exception:
+        price = float(f['close'])
+    ath = tg_ath_distance_pct(sym, price)
+    if ath is not None and ath <= TG_RISK_ATH_SKIP_PCT:
+        log(f"[T_TG] {sym} DILEWATI ({name}): koin berisiko (naik 7 hari {f.get('r7', 0):+.0f}%, ATR {float(f['atr']):.2f}%) dan {ath:.1f}% di bawah puncak sepanjang masa (batas {TG_RISK_ATH_SKIP_PCT:g}%)")
+        return False
+    due_ms = int(candle_open_ms) + TG_RISK_LATE_AFTER_SEC * 1000
+    with _tg_pending_lock:
+        pend = _tg_pending_load()
+        pend[sym] = {"key": key, "rank": rank, "f": {k_: (float(v_) if isinstance(v_, (int, float)) else v_) for k_, v_ in f.items()},
+                     "candle_open_ms": int(candle_open_ms), "ref_price": float(price), "due_ms": due_ms, "created": time.time()}
+        _tg_pending_save(pend)
+    due_txt = datetime.fromtimestamp(due_ms / 1000, tz=timezone(timedelta(hours=7))).strftime('%H:%M')
+    log(f"[T_TG] {sym} RISIKO ({name}): naik 7 hari {f.get('r7', 0):+.0f}%, ATR {float(f['atr']):.2f}%, jarak ke puncak "
+        f"{'?' if ath is None else f'{ath:.1f}%'} -> TIDAK open sekarang; cek jam {due_txt} WIB, open penuh hanya bila harga >= {price:.8g}")
+    try:
+        send_telegram(f"{name} | SINYAL BERISIKO DITUNDA\n{now_wib().strftime('%d/%m/%Y %H:%M')} WIB\nPair: {to_display_pair(sym)}\n"
+                      f"Naik 7 hari {f.get('r7', 0):+.0f}% | ATR {float(f['atr']):.1f}% | jarak ke puncak {'?' if ath is None else f'{ath:.0f}%'}\n"
+                      f"Tidak open sekarang. Jam {due_txt} WIB: open modal penuh hanya bila harga >= {_fmt_price(price)}", parse_mode=None)
+    except Exception:
+        pass
+    return False
+
+
+def tg_pending_check() -> None:
+    """24/12/2026 'tg-risk-late-entry': run every minute; handles the risky signals whose 2-hour mark has come."""
+    if not TG_RISK_LATE_ENABLED:
+        return
+    with _tg_pending_lock:
+        pend = _tg_pending_load()
+    if not pend:
+        return
+    now_ms = int(time.time() * 1000)
+    due = [s_ for s_, p_ in pend.items() if now_ms >= int(p_.get('due_ms', 0))]
+    if not due:
+        return
+    with _tg_pending_lock:
+        pend = _tg_pending_load()
+        taken = {s_: pend.pop(s_) for s_ in due if s_ in pend}
+        _tg_pending_save(pend)
+    cfg = load_strategy_config()
+    for sym, p in taken.items():
+        key = p.get('key', 'tg_calm_4h'); name = TG_NAME_BY_KEY.get(key, key)
+        try:
+            if now_ms - int(p['due_ms']) > TG_RISK_LATE_GRACE_SEC * 1000:
+                log(f"[T_TG] {sym} jam ke-2 terlewat > {TG_RISK_LATE_GRACE_SEC // 60} menit -- sinyal berisiko DIBUANG")
+                continue
+            if not is_strategy_enabled(key) or is_daily_loss_limit_breached():
+                log(f"[T_TG] {sym} jam ke-2: strategi nonaktif / batas rugi harian -- sinyal DIBUANG")
+                continue
+            with active_deals_lock:
+                if sym in active_deals:
+                    log(f"[T_TG] {sym} jam ke-2: sudah ada deal aktif -- sinyal DIBUANG")
+                    continue
+            if (is_cooldown_enabled(key) and cooldown_remaining(sym) > 0) or sizing_fail_remaining(sym) > 0:
+                log(f"[T_TG] {sym} jam ke-2: cooldown -- sinyal DIBUANG")
+                continue
+            price = get_price_now(sym)
+            ref = float(p['ref_price'])
+            up = (price / ref - 1) * 100 if (price > 0 and ref > 0) else -999.0
+            if up < TG_RISK_LATE_MIN_UP_PCT:
+                log(f"[T_TG] {sym} jam ke-2: harga {price:.8g} = {up:+.2f}% dari {ref:.8g} (< {TG_RISK_LATE_MIN_UP_PCT:+.1f}%) -- TIDAK open, sinyal dibuang")
+                continue
+            mx = pct_slot_cap(key, int(cfg.get(key, {}).get('max_deals', 3) or 3))
+            n_act = deal_count_by_strategy(key)
+            if n_act >= mx:
+                log(f"[T_TG] {sym} jam ke-2: slot {name} penuh ({n_act}/{mx}) -- sinyal DIBUANG")
+                continue
+            log(f"[T_TG] {sym} jam ke-2: harga {price:.8g} = {up:+.2f}% dari {ref:.8g} -> OPEN modal penuh")
+            _tg_open_deal(key, sym, p.get('rank', 0), p['f'], int(p['candle_open_ms']), n_act, mx, None, None, late_ref=ref)
+        except Exception as e:
+            log(f"WARN [T_TG] jam ke-2 {sym}: {e}")
 
 
 def thread_tg_scan(dry_run: bool = False) -> None:
@@ -31580,6 +31722,10 @@ def run_thread_tg() -> None:
             thread_tg_scan()
         except Exception as e:
             log(f"WARN T_TG error: {e}")
+        try:
+            tg_pending_check()   # 24/12/2026 'tg-risk-late-entry'
+        except Exception as e:
+            log(f"WARN T_TG pending error: {e}")
         time.sleep(60)
 
 
@@ -39450,7 +39596,15 @@ def run_web_dashboard():
                 _WHY_FIX_KB12H_GATE0_INTRABAR = "gerbang BTC Gate0 belum berlaku di jalur intrabar KeltnerBreak-12h -- deal ini kebuka saat gerbang closed-candle TERBLOKIR; sekarang berlaku di ketiga jalur (live 27/10/2026, commit 925b847)"
                 # 21/12/2026 (permintaan Mas Budi): RESOLV Wyckoff-Spring-4h, open 20/12 15:02 di 1,49x support, hard stop -10,15% dalam 12 menit.
                 _WHY_FIX_WK_SUPPORT_CAP = "Wyckoff-Spring-4h sekarang tidak open kalau harga > 1,25x support spring; RESOLV masuk di 1,49x (live 21/12/2026, commit 68439f5)"
-                _known_fixed_strat = {('RESOLV/USDT', '2026-12-20 15:15'): _WHY_FIX_WK_SUPPORT_CAP}   # badge next to the STRATEGY name (Mas Budi 21/12: "bukan coin, tapi strategi nya")
+                _WHY_FIX_TG_RISK = "TG-Calm: koin berisiko (naik 7 hari >= 60% atau ATR >= 6%) sekarang tidak open saat sinyal; dilewati bila <= -92% dari puncak, selain itu open modal penuh 2 jam kemudian hanya bila harga >= harga saat sinyal (live 24/12/2026)"
+                _WHY_FIX_TG_RISK_NOT_COVERED = "Catatan: VIRTUAL koin tenang (ATR 3,3%, naik 7 hari 22%) -- TIDAK termasuk koin berisiko, aturan baru TG-Calm tidak mengubah deal seperti ini (ditandai atas permintaan Mas Budi 24/12/2026)"
+                _known_fixed_strat = {('RESOLV/USDT', '2026-12-20 15:15'): _WHY_FIX_WK_SUPPORT_CAP,
+                                      ('HOME/USDT', '2026-12-22 19:08'): _WHY_FIX_TG_RISK,
+                                      ('VIRTUAL/USDT', '2026-12-21 15:27'): _WHY_FIX_TG_RISK_NOT_COVERED,
+                                      ('EDEN/USDT', '2026-12-10 09:14'): _WHY_FIX_TG_RISK,
+                                      ('INIT/USDT', '2026-12-10 17:01'): _WHY_FIX_TG_RISK,
+                                      ('EDEN/USDT', '2026-12-10 20:33'): _WHY_FIX_TG_RISK,
+                                      ('IOTX/USDT', '2026-12-10 07:48'): _WHY_FIX_TG_RISK}   # badge next to the STRATEGY name (Mas Budi 21/12: "bukan coin, tapi strategi nya")
                 _known_fixed = {
                     ('AVA/USDT',   '2026-10-16 14:02'): _WHY_FIX_EKSTREM_SIZING,
                     ('MAGIC/USDT', '2026-10-12 21:41'): _WHY_FIX_EKSTREM_SIZING,

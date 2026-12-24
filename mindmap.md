@@ -120,6 +120,14 @@
 - Status: usulan strategi baru "KeltnerBreak-1D", tunggu izin Mas Budi
 
 ## Riwayat Patch
+### tg-risk-late-entry (HASH_PLACEHOLDER2)
+- 24/12: perintah Mas Budi ("B") setelah uji 4 usulan (#1 mulai nol/masuk jam ke-2, #2 jarak ke puncak, #3 seperempat Ekstrem, #4 BTC turun). #3 tidak ada manfaat, #4 tidak bisa diuji (hanya 2 dari 439 deal BTC 7 hari <= -8%), gabungan keempatnya lebih buruk ($164,1 vs $192,8)
+- Mengganti half-risk-trend-add (TG_RISK_HALF_ENABLED=False, kode dibiarkan). TG-Calm koin berisiko (naik 7 hari >= 60% ATAU ATR >= 6%): (a) dilewati bila <= -92% di bawah puncak harian sepanjang masa; (b) selain itu TIDAK open saat sinyal; 2 jam setelah candle sinyal tutup, open modal penuh ($30, QuickBull seperti biasa) hanya bila harga >= harga saat sinyal (+0,0%), kalau tidak sinyal dibuang
+- Backtest 1 menit 439 deal, modal $30: total $229,7 (aturan separuh $192,8; modal penuh lama $205,7); tahun terlemah $25,1 vs $15,2; deal terburuk -$4,3 vs -$3,7 (SATU pemeriksaan yang gagal); koin TRAIN $121,8 vs $120,1, TEST $107,9 vs $72,7. Angka -92 dan aturan 2 jam/0% dipilih dari banyak varian: bukan bukti keunggulan pasti
+- File antrean tg_pending_late.json di volume data; fungsi tg_risky_defer / tg_pending_check / tg_ath_distance_pct; konstanta TG_RISK_LATE_*, TG_RISK_ATH_SKIP_PCT. Terlambat > 30 menit dari jam ke-2 (restart) = sinyal dibuang
+- Badge "Fixed" di kolom Strategi untuk HOME, VIRTUAL (tooltip jujur: tidak tercakup), EDEN x2, INIT, IOTX
+- Snapshot: PRE_tg-risk-late-entry_20261224 (tag PRE-tg-risk-late-entry), AFTER_tg-risk-late-entry_20261224
+- Status: dikerjakan 24/12
 ### half-risk-trend-add (dfa9518)
 - 23/12: perintah Mas Budi ("0,5%") setelah analisis 83 deal TG-Calm rugi >10% (semuanya hard stop; ciri: koin sudah naik tinggi dan liar SEBELUM sinyal)
 - TG-CalmOverbought-4h: koin berisiko (naik 7 hari >= 60% ATAU ATR14 4h >= 6%) dibuka dengan modal separuh ($15 dari $30). Jam ke-2 setelah open, kalau harga >= +0,5% di atas harga entry, ditambah separuh kedua ($15) satu kali; kalau tidak, tetap separuh. QuickBull add-fund MATI untuk deal ini
