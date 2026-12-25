@@ -120,7 +120,7 @@
 - Status: usulan strategi baru "KeltnerBreak-1D", tunggu izin Mas Budi
 
 ## Riwayat Patch
-### htf3d-log-text-fix (HASH)
+### htf3d-log-text-fix (8dda1bf)
 - 25/12: perintah Mas Budi ("BERSIHKAN"): teks log lama "DITOLAK HTF 3D filter (price<EMA50 atau MACD<0)" di jalur T1 dan T1c KeltnerBreak-12h diganti "(volume 3D < 0.7x MA20)" supaya sesuai kode yang berjalan (htf_filter_ok hanya cek volume 3D). Hanya teks log, perilaku tidak berubah
 - Snapshot: PRE_htf3d-log-text-fix_20261225 (tag PRE-htf3d-log-text-fix), AFTER_htf3d-log-text-fix_20261225
 ### tg-late-noaf-ekstrem (37651ff)
