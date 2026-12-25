@@ -24178,6 +24178,15 @@ function sendDealChat() {
         sb.disabled = false; sb.textContent = 'Kirim';
     });
 }
+// 25/12/2026 'deal-chat-enter-key' (Mas Budi): on a computer keyboard Enter = Kirim, Shift+Enter = new line.
+// On touch phones (no precise pointer) Enter stays a new line, because there is the Kirim button.
+document.getElementById('dealchat-input').addEventListener('keydown', function(ev) {
+    if (ev.key !== 'Enter' || ev.shiftKey || ev.isComposing) return;
+    var fine = window.matchMedia && window.matchMedia('(pointer: fine)').matches;
+    if (!fine) return;
+    ev.preventDefault();
+    sendDealChat();
+});
 </script>
 
 <script src="/dash.js?v=1786097338"></script>

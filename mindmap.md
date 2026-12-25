@@ -120,6 +120,9 @@
 - Status: usulan strategi baru "KeltnerBreak-1D", tunggu izin Mas Budi
 
 ## Riwayat Patch
+### deal-chat-enter-key (HASH)
+- 25/12: permintaan Mas Budi: tombol Enter di keyboard komputer sama dengan tombol Kirim di chat Diskusi; Shift+Enter = baris baru. Di HP layar sentuh Enter tetap baris baru (ada tombol Kirim). Hanya tampilan chat
+- Snapshot: PRE_deal-chat-enter-key_20261225 (tag PRE-deal-chat-enter-key), AFTER_deal-chat-enter-key_20261225
 ### deal-chat-time-on-top (15f4648)
 - 25/12: permintaan Mas Budi: pada jawaban AI di chat Diskusi, tanggal-jam ditaruh di ATAS isi jawaban, bukan di bawah (pesan Mas sendiri tetap di bawah). Hanya tampilan chat
 - Snapshot: PRE_deal-chat-time-on-top_20261225 (tag PRE-deal-chat-time-on-top), AFTER_deal-chat-time-on-top_20261225
