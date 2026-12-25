@@ -120,6 +120,9 @@
 - Status: usulan strategi baru "KeltnerBreak-1D", tunggu izin Mas Budi
 
 ## Riwayat Patch
+### deal-chat-scroll-lock (HASH)
+- 25/12: permintaan Mas Budi: saat panel Diskusi terbuka halaman dashboard di belakangnya dikunci (tidak bisa scroll, tanpa batang scroll luar), hanya isi chat yang bisa digulir; gulir chat tidak menembus ke halaman belakang (overscroll-behavior). Dibuka lagi saat panel ditutup. Hanya tampilan chat
+- Snapshot: PRE_deal-chat-scroll-lock_20261225 (tag PRE-deal-chat-scroll-lock), AFTER_deal-chat-scroll-lock_20261225
 ### deal-chat-enter-key (05003f5)
 - 25/12: permintaan Mas Budi: tombol Enter di keyboard komputer sama dengan tombol Kirim di chat Diskusi; Shift+Enter = baris baru. Di HP layar sentuh Enter tetap baris baru (ada tombol Kirim). Hanya tampilan chat
 - Snapshot: PRE_deal-chat-enter-key_20261225 (tag PRE-deal-chat-enter-key), AFTER_deal-chat-enter-key_20261225

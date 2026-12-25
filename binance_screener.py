@@ -24056,6 +24056,8 @@ refreshHuntingSignals();
 /* 25/12/2026 'deal-chat-font-size': HP 13px bubble / 14px input (14px+ avoids iOS auto-zoom); desktop 12px / 13px */
 .dc-bubble{font-size:11px}
 .dc-time{font-size:9px;opacity:.65;margin-top:4px}
+#dealchat-overlay{overscroll-behavior:contain}
+#dealchat-msgs{overscroll-behavior:contain}
 #dealchat-input{font-size:13px}
 @media (max-width:480px){.dc-bubble{font-size:12px}.dc-time{font-size:10px}#dealchat-input{font-size:14px}}
 </style>
@@ -24129,6 +24131,9 @@ function openDealChat(sym) {
     var box = document.getElementById('dealchat-msgs');
     box.innerHTML = '';
     document.getElementById('dealchat-overlay').style.display = 'block';
+    // 25/12/2026 'deal-chat-scroll-lock' (Mas Budi): lock the page behind while the chat is open; only the chat scrolls
+    document.documentElement.style.overflow = 'hidden';
+    document.body.style.overflow = 'hidden';
     var loading = _dealChatAdd('assistant', 'Memuat riwayat chat...');
     fetch('/api/deal_chat?symbol=' + encodeURIComponent(sym), {credentials: 'same-origin'})
         .then(function(r){ return r.json(); })
@@ -24145,6 +24150,8 @@ function openDealChat(sym) {
 }
 function closeDealChat() {
     document.getElementById('dealchat-overlay').style.display = 'none';
+    document.documentElement.style.overflow = '';
+    document.body.style.overflow = '';
     _dealChatSym = null;
 }
 function sendDealChat() {
