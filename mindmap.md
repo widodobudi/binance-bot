@@ -120,7 +120,7 @@
 - Status: usulan strategi baru "KeltnerBreak-1D", tunggu izin Mas Budi
 
 ## Riwayat Patch
-### tc4h-bbp-max-090 (HASH)
+### tc4h-bbp-max-090 (8f4919d)
 - 25/12: permintaan Mas Budi ("ok, kondisi BB %B <= 0.90"): TrenKonfirmasi-4h (Real/Live) hanya boleh open kalau BB%b candle 4h berjalan <= 0,90 (TC4H_BBP_MAX_ENABLED/TC4H_BBP_MAX); koin yang lolos syarat wajib tetapi BB%b di atas 0,90 dicatat satu kali per candle di log ("DIBLOKIR BB%b") dan masuk hitungan penghalang scan. Pemicu: PUMP open 08:41 dengan BB%b 1,00 lalu turun; NIGHT (0,70) dan BMT (0,72) lolos. Backtest 1.365 sinyal V4: rata-rata per deal rugi 0,133% -> rugi 0,055%, 47% deal terbuang, peluang kebetulan sekitar 29% (petunjuk, bukan bukti kuat). Deal PUMP 25/12 08:41 ditandai "Fixed" di kolom Strategi (dicocokkan lewat jam open, _known_fixed_strat_open). Jalur re-entry impas TrenKonfirmasi-4h tidak diubah
 - Snapshot: PRE_tc4h-bbp-max-090_20261225 (tag PRE-tc4h-bbp-max-090), AFTER_tc4h-bbp-max-090_20261225
 ### deal-entry-base-display (e8b60ca)
