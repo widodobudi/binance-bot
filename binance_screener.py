@@ -24534,7 +24534,10 @@ refreshHuntingSignals();
     <div style="display:flex;align-items:center;justify-content:space-between;padding:10px 12px;border-bottom:1px solid var(--border,#2a2d3e)">
       <div><b id="dealchat-title" style="font-size:13px">Diskusi</b>
         <div style="font-size:10px;color:var(--muted,#8892a4)">Asisten AI hanya membaca &amp; berdiskusi. Tidak bisa menutup atau mengubah deal.</div></div>
-      <button type="button" onclick="closeDealChat()" style="background:transparent;color:var(--text,#e2e8f0);border:1px solid var(--border,#2a2d3e);border-radius:4px;padding:4px 10px;font-size:12px;cursor:pointer">Tutup</button>
+      <div style="display:flex;gap:6px">
+        <button type="button" id="dealchat-clear" onclick="clearDealChat()" title="Hapus seluruh riwayat chat deal ini" style="background:transparent;color:#ff8a98;border:1px solid var(--border,#2a2d3e);border-radius:4px;padding:4px 10px;font-size:12px;cursor:pointer">Hapus chat</button>
+        <button type="button" onclick="closeDealChat()" style="background:transparent;color:var(--text,#e2e8f0);border:1px solid var(--border,#2a2d3e);border-radius:4px;padding:4px 10px;font-size:12px;cursor:pointer">Tutup</button>
+      </div>
     </div>
     <div id="dealchat-msgs" style="flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:10px 12px"></div>
     <div id="dealchat-err" style="display:none;color:#ff4f6a;font-size:11px;padding:0 12px 4px"></div>
@@ -24615,6 +24618,28 @@ function openDealChat(sym) {
             d.messages.forEach(function(m){ _dealChatAdd(m.role, m.content, m.ts); });
         })
         .catch(function(e){ box.innerHTML = ''; _dealChatErr('Gagal memuat riwayat: koneksi bermasalah.'); });
+}
+function clearDealChat() {
+    // 25/12/2026 'deal-chat-clear' (Mas Budi: "adakan tombol clear chat"): hapus seluruh riwayat chat deal ini (di server dan di layar)
+    if (!_dealChatSym || _dealChatBusy) return;
+    if (!confirm('Hapus seluruh riwayat chat deal ini? Tidak bisa dikembalikan.')) return;
+    var sym = _dealChatSym;
+    _dealChatErr('');
+    fetch('/api/deal_chat', {
+        method: 'POST', credentials: 'same-origin', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({symbol: sym, action: 'clear'})
+    }).then(function(r){ return r.json(); }).then(function(d) {
+        if (_dealChatSym !== sym) return;
+        if (d.ok) {
+            var box = document.getElementById('dealchat-msgs');
+            box.innerHTML = '';
+            _dealChatAdd('assistant', 'Riwayat chat sudah dihapus. Silakan mulai pertanyaan baru tentang deal ' + String(sym).replace('USDT', '/USDT') + ' ini.');
+        } else {
+            _dealChatErr(d.error || 'Gagal menghapus riwayat chat.');
+        }
+    }).catch(function(e) {
+        _dealChatErr('Gagal menghapus: koneksi bermasalah. Coba lagi.');
+    });
 }
 function closeDealChat() {
     document.getElementById('dealchat-overlay').style.display = 'none';
@@ -37187,7 +37212,10 @@ def run_web_dashboard():
             try:
                 if request.method == "POST":
                     data = request.get_json(force=True, silent=True) or {}
-                    res, code = deal_chat_handle(data.get("symbol", ""), data.get("message", ""))
+                    if str(data.get("action", "")) == "clear":   # 25/12/2026 'deal-chat-clear'
+                        res, code = deal_chat_clear(data.get("symbol", ""))
+                    else:
+                        res, code = deal_chat_handle(data.get("symbol", ""), data.get("message", ""))
                 else:
                     res, code = deal_chat_history(request.args.get("symbol", ""))
                 return jsonify(res), code
@@ -41806,6 +41834,28 @@ def deal_chat_handle(symbol: str, message: str) -> tuple:
     except Exception as e:
         log(f"WARN deal_chat_handle: {type(e).__name__}: {str(e)[:150]}")
         return {"ok": False, "error": "Asisten sedang tidak bisa menjawab. Coba lagi sebentar lagi. (" + str(e)[:120] + ")"}, 500
+
+
+def deal_chat_clear(symbol: str) -> tuple:
+    """25/12/2026 'deal-chat-clear': hapus riwayat chat SATU deal aktif (berkas deal_chats/<SYMBOL>__<opened_at>.json). Tidak menyentuh deal/order."""
+    try:
+        symbol = str(symbol or "").upper().replace("/", "").strip()
+        with active_deals_lock:
+            deal = dict(active_deals.get(symbol, {}))
+        if not deal:
+            return {"ok": False, "error": f"{symbol} tidak ada di deal aktif."}, 404
+        opened_at = str(deal.get("opened_at") or deal.get("opened_at_wib") or "")
+        removed = False
+        with _deal_chat_lock:
+            p = _deal_chat_path(symbol, opened_at)
+            if os.path.exists(p):
+                os.remove(p)
+                removed = True
+        _deal_chat_rate.pop(symbol, None)
+        log(f"[DEAL-CHAT] riwayat chat {symbol} dihapus atas permintaan (berkas ada: {removed})")
+        return {"ok": True, "removed": removed}, 200
+    except Exception as e:
+        return {"ok": False, "error": "Gagal menghapus riwayat chat: " + str(e)[:120]}, 500
 
 
 def deal_chat_history(symbol: str) -> tuple:
