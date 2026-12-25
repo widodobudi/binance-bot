@@ -120,7 +120,7 @@
 - Status: usulan strategi baru "KeltnerBreak-1D", tunggu izin Mas Budi
 
 ## Riwayat Patch
-### deal-chat-time-on-top (HASH)
+### deal-chat-time-on-top (15f4648)
 - 25/12: permintaan Mas Budi: pada jawaban AI di chat Diskusi, tanggal-jam ditaruh di ATAS isi jawaban, bukan di bawah (pesan Mas sendiri tetap di bawah). Hanya tampilan chat
 - Snapshot: PRE_deal-chat-time-on-top_20261225 (tag PRE-deal-chat-time-on-top), AFTER_deal-chat-time-on-top_20261225
 ### deal-chat-timestamps (b711886)
