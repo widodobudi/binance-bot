@@ -120,7 +120,7 @@
 - Status: usulan strategi baru "KeltnerBreak-1D", tunggu izin Mas Budi
 
 ## Riwayat Patch
-### proof-tab-v2 (HASH)
+### proof-tab-v2 (ff55159)
 - 25/12: pasang ulang tab PROOF setelah crash 19:46 (lihat rollback-proof-tab). Perbaikan: seluruh blok PROOF (konstanta, fungsi catat/pelacak/catatan 2 jam) DIPINDAH ke SESUDAH baris DATA_DIR, jadi tidak ada lagi NameError tingkat modul. Isi fungsional sama dengan proof-tab (tab PROOF, /api/proof dilindungi login, catatan tiap 2 jam, pelacak harga 1/4/24/48 jam, gerbang BB%b dicek setelah semua syarat wajib lain). Pemeriksaan baru sebelum push: (1) pemeriksa urutan nama tingkat modul (order_check.py; terbukti menandai baris 937-938 DATA_DIR pada versi yang crash, 0 masalah pada versi sehat dan versi baru), (2) modul bot SUNGGUHAN dimuat di folder percobaan (kunci palsu, internet diputus) dan fungsi PROOF dijalankan: IMPORT_OK, dedup, payload, serialisasi JSON
 - Snapshot: PRE_proof-tab-v2_20261225 (tag PRE-proof-tab-v2), AFTER_proof-tab-v2_20261225
 ### rollback-proof-tab (HASH)
