@@ -120,7 +120,7 @@
 - Status: usulan strategi baru "KeltnerBreak-1D", tunggu izin Mas Budi
 
 ## Riwayat Patch
-### deal-chat-timestamps (HASH)
+### deal-chat-timestamps (b711886)
 - 25/12: permintaan Mas Budi: chat Diskusi menampilkan tanggal dan jam (WIB) di bawah tiap pesan Mas dan tiap jawaban AI (jawaban baru membawa field ts dari server, pesan baru Mas memakai jam browser zona Jakarta); huruf diperkecil (jawaban 11px, kotak ketik 13px; layar 480px ke bawah 12px/14px). Hanya fitur chat
 - Snapshot: PRE_deal-chat-timestamps_20261225 (tag PRE-deal-chat-timestamps), AFTER_deal-chat-timestamps_20261225
 ### deal-chat-strip-markdown (47c4660)
