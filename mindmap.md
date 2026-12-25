@@ -120,6 +120,9 @@
 - Status: usulan strategi baru "KeltnerBreak-1D", tunggu izin Mas Budi
 
 ## Riwayat Patch
+### htf3d-log-text-fix (HASH)
+- 25/12: perintah Mas Budi ("BERSIHKAN"): teks log lama "DITOLAK HTF 3D filter (price<EMA50 atau MACD<0)" di jalur T1 dan T1c KeltnerBreak-12h diganti "(volume 3D < 0.7x MA20)" supaya sesuai kode yang berjalan (htf_filter_ok hanya cek volume 3D). Hanya teks log, perilaku tidak berubah
+- Snapshot: PRE_htf3d-log-text-fix_20261225 (tag PRE-htf3d-log-text-fix), AFTER_htf3d-log-text-fix_20261225
 ### tg-late-noaf-ekstrem (37651ff)
 - 24/12: perintah Mas Budi ("deal terburuk sedapat mungkin sama dengan -3,7, harus bisa"), konfigurasi B (tg-risk-late-entry) tetap
 - Penyebab deal terburuk -$4,33 di B: 3 deal Ekstrem yang masuk terlambat (ATR 7,75/8,8/9,51; 2023-2024) kena add-fund QuickBull lalu hard stop (rugi di 1,175x modal)

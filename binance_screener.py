@@ -15313,7 +15313,7 @@ def thread1_scan():
             # HTF 3D filter
             if HTF_FILTER_ENABLED and not htf_filter_ok(sym):
                 count_blocker(scan_blockers, "HTF 3D", True)
-                log(f"  [T1] {sym} lolos 12h tapi DITOLAK HTF 3D filter (price<EMA50 atau MACD<0)")
+                log(f"  [T1] {sym} lolos 12h tapi DITOLAK HTF 3D filter (volume 3D < {HTF_VOL_MULT}x MA20)")
                 det = entry_detail(df)
                 if det is not None:
                     n_pass, total, fails = det
@@ -17778,7 +17778,7 @@ def thread1c_scan_intrabar():
             continue
         # HTF 3D filter
         if HTF_FILTER_ENABLED and not htf_filter_ok(sym):
-            log(f"  [T1c] {sym} lolos intrabar tapi DITOLAK HTF 3D filter (price<EMA50 atau MACD<0)")
+            log(f"  [T1c] {sym} lolos intrabar tapi DITOLAK HTF 3D filter (volume 3D < {HTF_VOL_MULT}x MA20)")
             continue
         # LOLOS syarat teknikal -> babak 1: AI individual (notify=False), TAHAN dulu
         atrp         = float(r12['atr_pct']) if not pd.isna(r12.get('atr_pct')) else 3.0
