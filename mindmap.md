@@ -120,7 +120,7 @@
 - Status: usulan strategi baru "KeltnerBreak-1D", tunggu izin Mas Budi
 
 ## Riwayat Patch
-### deal-chat-truncation-fix (HASH)
+### deal-chat-truncation-fix (bc48e4f)
 - 25/12: Mas Budi melihat jawaban chat Diskusi berhenti dengan huruf "d" di akhir: batas jawaban 900 token terlampaui. DEAL_CHAT_MAX_TOKENS dinaikkan ke 2000, prompt diminta menjawab ringkas (di bawah 200 kata) dan tanpa tabel/tanda markdown (layar menampilkan teks polos), dan kalau tetap terpotong (stop_reason max_tokens) ditambahkan catatan "Ketik 'lanjutkan'". Hanya fitur chat, tidak menyentuh trading
 - Snapshot: PRE_deal-chat-truncation-fix_20261225 (tag PRE-deal-chat-truncation-fix), AFTER_deal-chat-truncation-fix_20261225
 ### deal-chat (f9839e3)
