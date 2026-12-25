@@ -24083,7 +24083,9 @@ function _dealChatAdd(role, text) {
     b.className = 'dc-bubble';
     b.style.cssText = 'max-width:88%;padding:8px 10px;border-radius:10px;line-height:1.45;white-space:pre-wrap;word-wrap:break-word;overflow-wrap:anywhere;' +
         (role === 'user' ? 'background:#1f6feb;color:#fff' : 'background:var(--bg,#0f1117);border:1px solid var(--border,#2a2d3e)');
-    b.textContent = text;
+    // 25/12/2026 'deal-chat-strip-markdown': the AI still writes **bold** / # headings / `code` although told not to;
+    // this screen shows plain text, so strip the markers (also cleans old saved answers).
+    b.textContent = role === 'user' ? text : String(text).split('**').join('').replace(/^ {0,3}#{1,6} +/gm, '').split('`').join('');
     wrap.appendChild(b);
     box.appendChild(wrap);
     box.scrollTop = box.scrollHeight;
@@ -24107,7 +24109,7 @@ function openDealChat(sym) {
         .then(function(d) {
             if (_dealChatSym !== sym) return;
             box.innerHTML = '';
-            if (!d.ok) { _dealChatErr(d.error || 'Gagal memuat riwayat.'); return; }
+            if (!d.ok) { _dealChatErr(d.error || 'Server sedang dimulai ulang atau sibuk (biasanya karena baru ada pembaruan). Tutup panel ini lalu buka lagi dalam satu menit.'); return; }
             if (!d.messages.length) {
                 _dealChatAdd('assistant', 'Halo Mas Budi. Tanyakan apa saja tentang deal ' + String(sym).replace('USDT', '/USDT') + ' ini, misalnya kenapa deal ini dibuka, atau apa arti angka-angkanya.');
             }
@@ -41062,6 +41064,8 @@ def deal_chat_handle(symbol: str, message: str) -> tuple:
                 fixed.append(dict(m))
         system = DEAL_CHAT_SYSTEM_PROMPT + f"\n\nWaktu sekarang (WIB): {wib}\n\n" + _deal_chat_build_context(symbol, deal)
         reply, used_model = _deal_chat_ai(system, fixed)
+        # 25/12/2026 'deal-chat-strip-markdown': remove markdown markers (the chat screen is plain text)
+        reply = re.sub(r"(?m)^\s{0,3}#{1,6}\s+", "", reply.replace("**", "").replace("`", ""))
         with _deal_chat_lock:
             hist = _deal_chat_load(symbol, opened_at)
             hist.append({"role": "user", "content": message, "ts": wib})

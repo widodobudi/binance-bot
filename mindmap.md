@@ -120,6 +120,9 @@
 - Status: usulan strategi baru "KeltnerBreak-1D", tunggu izin Mas Budi
 
 ## Riwayat Patch
+### deal-chat-strip-markdown (HASH)
+- 25/12: Mas Budi melihat tanda ** tetap tampil di chat Diskusi walau AI sudah dilarang memakainya. Tanda markdown (**, # judul, tanda kutip terbalik) sekarang dibuang otomatis di server (jawaban baru) dan di layar (jawaban lama di riwayat). Pesan gagal memuat riwayat (biasanya karena server sedang restart saat deploy) diganti penjelasan yang lebih jelas. Hanya fitur chat
+- Snapshot: PRE_deal-chat-strip-markdown_20261225 (tag PRE-deal-chat-strip-markdown), AFTER_deal-chat-strip-markdown_20261225
 ### deal-chat-font-size (b0b01e1)
 - 25/12: Mas Budi menilai huruf chat Diskusi terlalu besar di komputer. Ukuran dibuat responsif lewat CSS: HP jawaban 13px dan kotak ketik 14px (14px ke atas mencegah perbesaran otomatis di iPhone), layar lebar (768px ke atas) jawaban 12px dan kotak ketik 13px. Hanya tampilan chat
 - Snapshot: PRE_deal-chat-font-size_20261225 (tag PRE-deal-chat-font-size), AFTER_deal-chat-font-size_20261225
