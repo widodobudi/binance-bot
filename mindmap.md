@@ -120,6 +120,9 @@
 - Status: usulan strategi baru "KeltnerBreak-1D", tunggu izin Mas Budi
 
 ## Riwayat Patch
+### proof-backfill (HASH)
+- 25/12: permintaan Mas Budi ("tampilkan semua coins itu di menu tsb"): 8 kejadian blokir BB%b sebelum tab PROOF merekam (17:22-19:13 WIB: REDUSDT 0,91, SUPERUSDT 1,14, NIGHTUSDT 0,93, AEROUSDT 1,17, DASHUSDT 0,94, BATUSDT 1,20 dan 1,00, HOMEUSDT 0,92; data dari log Railway) dimasukkan SEKALI ke proof_events.json lewat proof_backfill_history() (dipanggil di awal thread pelacak; penanda proof_backfill_done.json; harga saat blokir dari kline 1 menit publik; indikator lain kosong; event ditandai backfill). Baris catatan 2 jam lama dihapus dan dibuat ulang (jendela 15:30-17:30 berisi 1 koin, 17:30-19:30 berisi 7). Diuji dengan modul bot sungguhan di folder percobaan: kegagalan sebagian lalu ulang, tanpa duplikat, idempoten, payload JSON, digest ulang. Tidak menyentuh trading
+- Snapshot: PRE_proof-backfill_20261225 (tag PRE-proof-backfill), AFTER_proof-backfill_20261225
 ### proof-tab-v2 (ff55159)
 - 25/12: pasang ulang tab PROOF setelah crash 19:46 (lihat rollback-proof-tab). Perbaikan: seluruh blok PROOF (konstanta, fungsi catat/pelacak/catatan 2 jam) DIPINDAH ke SESUDAH baris DATA_DIR, jadi tidak ada lagi NameError tingkat modul. Isi fungsional sama dengan proof-tab (tab PROOF, /api/proof dilindungi login, catatan tiap 2 jam, pelacak harga 1/4/24/48 jam, gerbang BB%b dicek setelah semua syarat wajib lain). Pemeriksaan baru sebelum push: (1) pemeriksa urutan nama tingkat modul (order_check.py; terbukti menandai baris 937-938 DATA_DIR pada versi yang crash, 0 masalah pada versi sehat dan versi baru), (2) modul bot SUNGGUHAN dimuat di folder percobaan (kunci palsu, internet diputus) dan fungsi PROOF dijalankan: IMPORT_OK, dedup, payload, serialisasi JSON
 - Snapshot: PRE_proof-tab-v2_20261225 (tag PRE-proof-tab-v2), AFTER_proof-tab-v2_20261225

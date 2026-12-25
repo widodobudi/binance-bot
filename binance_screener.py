@@ -1657,8 +1657,83 @@ def proof_build_payload(max_events=500):
     }
 
 
+# 25/12/2026 'proof-backfill' (Mas Budi: "tampilkan semua coins itu di menu tsb"): 8 kejadian blokir BB%b 17:22-19:13 WIB, sebelum tab PROOF merekam.
+# Data dari log Railway ("... lolos syarat wajib tetapi DIBLOKIR BB%b x > 0.9"); waktu detik dari log, harga saat blokir diambil dari kline 1 menit PUBLIK
+# pada menit itu. Indikator lain tidak ada di log (diisi kosong). Dijalankan SEKALI (penanda proof_backfill_done.json), idempoten per event.
+PROOF_BACKFILL_FILE = os.path.join(DATA_DIR, "proof_backfill_done.json")
+_PROOF_BACKFILL_EVENTS = [
+    ('2026-12-25 17:22:23', 'REDUSDT', 0.91), ('2026-12-25 17:32:24', 'SUPERUSDT', 1.14),
+    ('2026-12-25 17:52:27', 'NIGHTUSDT', 0.93), ('2026-12-25 18:02:29', 'AEROUSDT', 1.17),
+    ('2026-12-25 18:32:47', 'DASHUSDT', 0.94), ('2026-12-25 18:52:50', 'BATUSDT', 1.20),
+    ('2026-12-25 18:52:51', 'HOMEUSDT', 0.92), ('2026-12-25 19:13:04', 'BATUSDT', 1.00),
+]
+
+
+def _proof_price_at(symbol, epoch):
+    """Harga penutupan menit itu (kline 1m PUBLIK) atau None."""
+    r = _binance_get("/api/v3/klines", params={'symbol': symbol, 'interval': '1m', 'startTime': int(epoch // 60) * 60000, 'limit': 1}, timeout=15)
+    if r is None: return None
+    try:
+        data = r.json()
+        return float(data[0][4]) if isinstance(data, list) and data else None
+    except Exception:
+        return None
+
+
+def proof_backfill_history(fetch_price=None, force=False):
+    """Masukkan kejadian blokir sebelum tab PROOF ada. Return jumlah event baru. Tidak pernah raise. Kalau harga satu koin gagal diambil,
+    berhenti tanpa menulis penanda (dicoba lagi saat bot mulai berikutnya; event yang sudah masuk dilewati)."""
+    try:
+        if os.path.exists(PROOF_BACKFILL_FILE) and not force:
+            return 0
+        fetch_price = fetch_price or _proof_price_at
+        added = 0
+        for ts_wib, sym, bbp in _PROOF_BACKFILL_EVENTS:
+            epoch = datetime.strptime(ts_wib, '%Y-%m-%d %H:%M:%S').replace(tzinfo=_PROOF_WIB).timestamp()
+            candle_ms = int(epoch // 14400) * 14400 * 1000
+            eid = f"blocked:{sym}:{candle_ms}"
+            with _PROOF_LOCK:
+                _proof_load_events()
+                if eid in _proof_ids:
+                    continue
+            price = fetch_price(sym, epoch)
+            if not price:
+                log(f"WARN [PROOF] backfill {sym}: harga menit {ts_wib} belum bisa diambil, dicoba lagi nanti")
+                return added
+            ev = {
+                'id': eid, 'kind': 'blocked', 'ts_epoch': epoch, 'ts_wib': ts_wib,
+                'symbol': sym, 'strategy_key': PROOF_STRATEGY_KEY, 'strategy_label': PROOF_STRATEGY_LABEL,
+                'filter_id': PROOF_FILTER_ID, 'filter_label': PROOF_FILTER_LABEL,
+                'value': round(float(bbp), 4), 'threshold': TC4H_BBP_MAX,
+                'price_at_block': float(price), 'candle_open_ms': int(candle_ms), 'backfill': True,
+                'indicators': {k: None for k in ('atr_pct', 'atr_median100', 'rvol', 'bb_pct', 'gap_ema20_pct', 'rsi', 'gap_ema20_accel')},
+                'outcomes': {'p1h': None, 'p4h': None, 'p24h': None, 'p48h': None, 'hi': None, 'lo': None, 'hilo_ts': 0, 'final': False},
+            }
+            with _PROOF_LOCK:
+                _proof_load_events().append(ev)
+                _proof_ids.add(eid)
+                _proof_save_events()
+            added += 1
+        with _PROOF_LOCK:
+            digs = _proof_load_digests()
+            digs.clear()                                   # baris catatan lama (dibuat saat event ini belum ada) dibuat ulang oleh thread catatan 2 jam
+            _proof_atomic_write(PROOF_DIGESTS_FILE, digs)
+        _proof_atomic_write(PROOF_BACKFILL_FILE, {'done_wib': _proof_wib_str(time.time()), 'added': added})
+        try: log(f"[PROOF] Backfill selesai: {added} kejadian blokir BB%b (17:22-19:13 WIB) dimasukkan dari log; catatan 2 jam dibuat ulang")
+        except Exception: pass
+        return added
+    except Exception as e:
+        try: log(f"WARN [PROOF] backfill gagal: {e}")
+        except Exception: pass
+        return 0
+
+
 def run_thread_proof_outcomes():
     time.sleep(60)
+    try:
+        proof_backfill_history()
+    except Exception:
+        pass
     while True:
         try:
             proof_update_outcomes()
