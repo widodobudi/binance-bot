@@ -19501,6 +19501,18 @@ def thread_trendconfirm_scan():
     # Ranking: skor (syarat sekunder) dulu, lalu kekuatan sinyal (gap-EMA20 makin besar makin kuat)
     candidates.sort(key=lambda x: (x[3], x[4].get('gap_ema20_pct', 0)), reverse=True)
     log(f"[T_TRENDCONFIRM] {len(candidates)} kandidat. Buka deal terbaik (slot {n_active}/{TRENDCONFIRM_MAX_DEALS})...")
+    # 25/12/2026 'tc4h-log-candidate-detail' (Mas Budi: "angka tepat tiap syarat untuk PUMP tidak tercatat di log"): log the exact
+    # numbers of the 4 mandatory conditions for each top candidate (pure logging; failure here must never affect the scan).
+    try:
+        for _c in candidates[:TRENDCONFIRM_BATCH_POOL_SIZE]:
+            _d = _c[4]
+            _acc = _d.get('gap_ema20_accel')
+            log(f"  [T_TRENDCONFIRM] detail {_c[0]}: skor={_c[3]} | ATR% {_d.get('atr_pct', 0):.2f} (median100 {_d.get('atr_median100', 0):.2f}, syarat >= median) | "
+                f"gap EMA20 {_d.get('gap_ema20_pct', 0):.2f}% (syarat >= 0) | RVOL {_d.get('rvol', 0):.2f}x (syarat >= {TRENDCONFIRM_RVOL_MIN:g}) | "
+                f"RSI {_d.get('rsi', 0):.1f} (syarat < {TRENDCONFIRM_RSI_MAX:g}) | BB%b {_d.get('bb_pct', 0):.2f} (sekunder >= {TRENDCONFIRM_BB_PCT_SECONDARY:g}) | "
+                f"akselerasi gap EMA20 {('%.2f' % _acc) if _acc is not None else '-'} poin")
+    except Exception as _e:
+        log(f"WARN [T_TRENDCONFIRM] detail log gagal: {_e}")
 
     # ============ BABAK 1: AI individual per-kandidat (notify=False), kumpulkan yg lolos ============
     # (03/09/2026, permintaan Mas Budi) -- dievaluasi s/d TRENDCONFIRM_BATCH_POOL_SIZE kandidat
@@ -41672,6 +41684,11 @@ def ai_decision_open(symbol: str, strategy: str, indicators: dict, n_active: int
     # 05/10/2026 (permintaan Mas Budi, ukur kualitas keputusan per model): provider yg benar2
     # memutuskan dicatat di baris ini (anthropic / alibaba=Qwen / gemini), supaya bisa dipisah saat analisis.
     log(f"[AI] OPEN decision {symbol}: {first_line} → {'BUKA' if decision else 'SKIP'} | provider={AI_LAST_PROVIDER}")
+    # 25/12/2026 'ai-reason-to-runtime-log' (Mas Budi): the full AI reasoning also goes to the Railway runtime log (pure logging).
+    try:
+        log(f"[AI] ALASAN {symbol} ({strategy}) {'BUKA' if decision else 'SKIP'}: " + (" | ".join(x.strip() for x in reasoning.splitlines() if x.strip())[:2000] or "(tidak ada)"))
+    except Exception as _e:
+        log(f"WARN [AI] alasan gagal dicatat: {_e}")
     try:   # 28/11/2026 'ai-skip-outcome-log': pure logging, failure here must never affect the decision
         ai_skip_record(symbol, strategy, indicators, 'OPEN' if decision else 'SKIP', AI_LAST_PROVIDER)
     except Exception as _e:
@@ -42013,6 +42030,11 @@ def ai_decision_batch_rank(candidates: list, strategy_label: str, max_approve: i
     picked_syms = picked_syms[:max_approve]
 
     log(f"[AI] BATCH rank {strategy_label}: {len(picked_syms)}/{len(candidates)} diloloskan → {picked_syms} | provider={AI_LAST_PROVIDER}")
+    # 25/12/2026 'ai-reason-to-runtime-log' (Mas Budi): full batch reasoning also to the Railway runtime log (pure logging).
+    try:
+        log(f"[AI] ALASAN BATCH {strategy_label}: " + (" | ".join(x.strip() for x in reasoning.splitlines() if x.strip())[:2000] or "(tidak ada)"))
+    except Exception as _e:
+        log(f"WARN [AI] alasan batch gagal dicatat: {_e}")
     log_ai_decision(
         f"[{now_wib().strftime('%Y-%m-%d %H:%M:%S')} WIB] AI-BATCH-ANALYSIS | {strategy_label}\n"
         f"Dievaluasi: {len(candidates)} kandidat | Diloloskan: {len(picked_syms)}\n"
