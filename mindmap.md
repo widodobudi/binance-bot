@@ -120,7 +120,7 @@
 - Status: usulan strategi baru "KeltnerBreak-1D", tunggu izin Mas Budi
 
 ## Riwayat Patch
-### proof-backfill (HASH)
+### proof-backfill (daf3078)
 - 25/12: permintaan Mas Budi ("tampilkan semua coins itu di menu tsb"): 8 kejadian blokir BB%b sebelum tab PROOF merekam (17:22-19:13 WIB: REDUSDT 0,91, SUPERUSDT 1,14, NIGHTUSDT 0,93, AEROUSDT 1,17, DASHUSDT 0,94, BATUSDT 1,20 dan 1,00, HOMEUSDT 0,92; data dari log Railway) dimasukkan SEKALI ke proof_events.json lewat proof_backfill_history() (dipanggil di awal thread pelacak; penanda proof_backfill_done.json; harga saat blokir dari kline 1 menit publik; indikator lain kosong; event ditandai backfill). Baris catatan 2 jam lama dihapus dan dibuat ulang (jendela 15:30-17:30 berisi 1 koin, 17:30-19:30 berisi 7). Diuji dengan modul bot sungguhan di folder percobaan: kegagalan sebagian lalu ulang, tanpa duplikat, idempoten, payload JSON, digest ulang. Tidak menyentuh trading
 - Snapshot: PRE_proof-backfill_20261225 (tag PRE-proof-backfill), AFTER_proof-backfill_20261225
 ### proof-tab-v2 (ff55159)
