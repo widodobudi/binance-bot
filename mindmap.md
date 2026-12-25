@@ -120,6 +120,9 @@
 - Status: usulan strategi baru "KeltnerBreak-1D", tunggu izin Mas Budi
 
 ## Riwayat Patch
+### deal-chat-font-size (HASH)
+- 25/12: Mas Budi menilai huruf chat Diskusi terlalu besar di komputer. Ukuran dibuat responsif lewat CSS: HP jawaban 13px dan kotak ketik 14px (14px ke atas mencegah perbesaran otomatis di iPhone), layar lebar (768px ke atas) jawaban 12px dan kotak ketik 13px. Hanya tampilan chat
+- Snapshot: PRE_deal-chat-font-size_20261225 (tag PRE-deal-chat-font-size), AFTER_deal-chat-font-size_20261225
 ### deal-chat-truncation-fix (bc48e4f)
 - 25/12: Mas Budi melihat jawaban chat Diskusi berhenti dengan huruf "d" di akhir: batas jawaban 900 token terlampaui. DEAL_CHAT_MAX_TOKENS dinaikkan ke 2000, prompt diminta menjawab ringkas (di bawah 200 kata) dan tanpa tabel/tanda markdown (layar menampilkan teks polos), dan kalau tetap terpotong (stop_reason max_tokens) ditambahkan catatan "Ketik 'lanjutkan'". Hanya fitur chat, tidak menyentuh trading
 - Snapshot: PRE_deal-chat-truncation-fix_20261225 (tag PRE-deal-chat-truncation-fix), AFTER_deal-chat-truncation-fix_20261225

@@ -24052,6 +24052,12 @@ refreshHuntingSignals();
 
 <!-- 25/12/2026: Diskusi deal (chat AI per deal aktif). Panel ini DI LUAR tabel supaya tidak ikut
      ter-render ulang saat tabel Active Deals refresh. Tombol "Diskusi" ada di tiap baris (onclick inline). -->
+<style>
+/* 25/12/2026 'deal-chat-font-size': HP 13px bubble / 14px input (14px+ avoids iOS auto-zoom); desktop 12px / 13px */
+.dc-bubble{font-size:13px}
+#dealchat-input{font-size:14px}
+@media (min-width:768px){.dc-bubble{font-size:12px}#dealchat-input{font-size:13px}}
+</style>
 <div id="dealchat-overlay" style="display:none;position:fixed;left:0;top:0;right:0;bottom:0;background:rgba(0,0,0,.6);z-index:10000">
   <div id="dealchat-sheet" style="position:absolute;left:0;right:0;bottom:0;max-width:640px;margin:0 auto;height:85vh;background:var(--surface,#1a1d2e);color:var(--text,#e2e8f0);border:1px solid var(--border,#2a2d3e);border-radius:12px 12px 0 0;display:flex;flex-direction:column;font-family:var(--font,monospace)">
     <div style="display:flex;align-items:center;justify-content:space-between;padding:10px 12px;border-bottom:1px solid var(--border,#2a2d3e)">
@@ -24062,7 +24068,7 @@ refreshHuntingSignals();
     <div id="dealchat-msgs" style="flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:10px 12px"></div>
     <div id="dealchat-err" style="display:none;color:#ff4f6a;font-size:11px;padding:0 12px 4px"></div>
     <div style="display:flex;gap:6px;padding:8px 12px;border-top:1px solid var(--border,#2a2d3e)">
-      <textarea id="dealchat-input" rows="2" maxlength="2000" placeholder="Tulis pertanyaan tentang deal ini..." style="flex:1;resize:none;background:var(--bg,#0f1117);color:var(--text,#e2e8f0);border:1px solid var(--border,#2a2d3e);border-radius:6px;padding:6px;font-size:14px;font-family:inherit"></textarea>
+      <textarea id="dealchat-input" rows="2" maxlength="2000" placeholder="Tulis pertanyaan tentang deal ini..." style="flex:1;resize:none;background:var(--bg,#0f1117);color:var(--text,#e2e8f0);border:1px solid var(--border,#2a2d3e);border-radius:6px;padding:6px;font-family:inherit"></textarea>
       <button type="button" id="dealchat-send" onclick="sendDealChat()" style="background:#1f9d6b;color:#fff;border:none;border-radius:6px;padding:0 14px;font-size:13px;cursor:pointer">Kirim</button>
     </div>
   </div>
@@ -24074,7 +24080,8 @@ function _dealChatAdd(role, text) {
     var wrap = document.createElement('div');
     wrap.style.cssText = 'display:flex;margin:6px 0;justify-content:' + (role === 'user' ? 'flex-end' : 'flex-start');
     var b = document.createElement('div');
-    b.style.cssText = 'max-width:88%;padding:8px 10px;border-radius:10px;font-size:13px;line-height:1.45;white-space:pre-wrap;word-wrap:break-word;overflow-wrap:anywhere;' +
+    b.className = 'dc-bubble';
+    b.style.cssText = 'max-width:88%;padding:8px 10px;border-radius:10px;line-height:1.45;white-space:pre-wrap;word-wrap:break-word;overflow-wrap:anywhere;' +
         (role === 'user' ? 'background:#1f6feb;color:#fff' : 'background:var(--bg,#0f1117);border:1px solid var(--border,#2a2d3e)');
     b.textContent = text;
     wrap.appendChild(b);
