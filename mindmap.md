@@ -120,6 +120,9 @@
 - Status: usulan strategi baru "KeltnerBreak-1D", tunggu izin Mas Budi
 
 ## Riwayat Patch
+### deal-chat-time-on-top (HASH)
+- 25/12: permintaan Mas Budi: pada jawaban AI di chat Diskusi, tanggal-jam ditaruh di ATAS isi jawaban, bukan di bawah (pesan Mas sendiri tetap di bawah). Hanya tampilan chat
+- Snapshot: PRE_deal-chat-time-on-top_20261225 (tag PRE-deal-chat-time-on-top), AFTER_deal-chat-time-on-top_20261225
 ### deal-chat-timestamps (b711886)
 - 25/12: permintaan Mas Budi: chat Diskusi menampilkan tanggal dan jam (WIB) di bawah tiap pesan Mas dan tiap jawaban AI (jawaban baru membawa field ts dari server, pesan baru Mas memakai jam browser zona Jakarta); huruf diperkecil (jawaban 11px, kotak ketik 13px; layar 480px ke bawah 12px/14px). Hanya fitur chat
 - Snapshot: PRE_deal-chat-timestamps_20261225 (tag PRE-deal-chat-timestamps), AFTER_deal-chat-timestamps_20261225

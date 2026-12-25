@@ -24105,7 +24105,12 @@ function _dealChatAdd(role, text, tsText) {
         var tm = document.createElement('div');
         tm.className = 'dc-time';
         tm.textContent = tt;
-        b.appendChild(tm);
+        if (role === 'assistant') {   // 25/12/2026 'deal-chat-time-on-top': time ABOVE the AI reply (Mas Budi's preference)
+            tm.style.cssText = 'margin:0 0 4px 0';
+            b.insertBefore(tm, b.firstChild);
+        } else {
+            b.appendChild(tm);
+        }
     }
     wrap.appendChild(b);
     box.appendChild(wrap);
