@@ -120,7 +120,7 @@
 - Status: usulan strategi baru "KeltnerBreak-1D", tunggu izin Mas Budi
 
 ## Riwayat Patch
-### deal-entry-base-display (HASH)
+### deal-entry-base-display (e8b60ca)
 - 25/12: permintaan Mas Budi: pada deal yang sudah kena add-fund, tabel Active Deals menampilkan harga Entry awal di atas harga Average. Dulu entry awal tertimpa oleh rata-rata dan tidak disimpan; sekarang send_add_funds() menyimpan field entry_base (add-fund pertama saja) sebelum menimpa. PUMP yang sudah add-fund sebelum patch diisi sekali saat load dari log pembukaan (0,003200). Deal tanpa entry_base tampil seperti biasa. Logika add-fund/trailing/order tidak diubah
 - Snapshot: PRE_deal-entry-base-display_20261225 (tag PRE-deal-entry-base-display), AFTER_deal-entry-base-display_20261225
 ### deal-chat-scroll-lock (7fd4af1)
