@@ -928,6 +928,358 @@ TRENDCONFIRM_BB_PCT_SECONDARY= 0.65      # syarat SEKUNDER (skor/ranking, bukan 
 TC4H_BBP_MAX_ENABLED = True
 TC4H_BBP_MAX = 0.90
 _tc4h_bbp_logged = set()   # (symbol, candle_open_ms) yang sudah dicatat diblokir (supaya log tidak berulang tiap 10 menit)
+
+# ══════════════════════════════════════════════════════════════════════════════
+# 25/12/2026 patch 'proof-tab': tab PROOF = log bukti filter BB%b <= 0,90 TrenKonfirmasi-4h (3 hari simulasi).
+# HANYA mencatat (tidak mengubah keputusan scan/order). Semua fungsi aman-exception, tanpa panggilan jaringan di thread scan.
+# File (DATA_DIR): proof_events.json (event diblokir 'blocked' + lolos 'lolos'), proof_digests.json (baris catatan tiap 2 jam).
+# ══════════════════════════════════════════════════════════════════════════════
+PROOF_EVENTS_FILE = os.path.join(DATA_DIR, "proof_events.json")
+PROOF_DIGESTS_FILE = os.path.join(DATA_DIR, "proof_digests.json")
+PROOF_FILTER_ID = "tc4h_bbp_max"
+PROOF_FILTER_LABEL = "BB%b sama atau di bawah 0,90"
+PROOF_STRATEGY_KEY = "trend_confirm_4h"
+PROOF_STRATEGY_LABEL = "TrenKonfirmasi-4h"
+PROOF_DIGEST_HOURS = 2                      # satu baris catatan per 2 jam, jam 01:30, 03:30, ... 23:30 WIB
+PROOF_HORIZONS = {'p1h': 3600, 'p4h': 14400, 'p24h': 86400, 'p48h': 172800}
+PROOF_MAX_EVENTS = 6000                     # batas simpanan (event paling lama dibuang)
+PROOF_OUTCOME_MAX_PER_CYCLE = 10            # maksimal 10 simbol per siklus 5 menit
+PROOF_OUTCOME_INTERVAL = 300
+PROOF_CATCHUP_MAX_ROWS = 84                 # catch-up setelah restart paling banyak 7 hari
+_PROOF_WIB = timezone(timedelta(hours=7))
+_PROOF_LOCK = threading.RLock()
+_proof_events = None        # list of dict (dimuat lazy dari file)
+_proof_ids = set()
+_proof_digests = None       # list of dict
+
+
+def _proof_atomic_write(path, obj):
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(obj, f, ensure_ascii=False)
+    os.replace(tmp, path)
+
+
+def _proof_load_events():
+    global _proof_events, _proof_ids
+    with _PROOF_LOCK:
+        if _proof_events is None:
+            data = []
+            try:
+                if os.path.exists(PROOF_EVENTS_FILE):
+                    with open(PROOF_EVENTS_FILE, "r", encoding="utf-8") as f:
+                        data = json.load(f)
+                    if not isinstance(data, list): data = []
+            except Exception:
+                data = []
+            _proof_events = data
+            _proof_ids = set(e.get('id') for e in data)
+        return _proof_events
+
+
+def _proof_save_events():
+    with _PROOF_LOCK:
+        evs = _proof_load_events()
+        if len(evs) > PROOF_MAX_EVENTS:
+            del evs[:len(evs) - PROOF_MAX_EVENTS]
+        _proof_atomic_write(PROOF_EVENTS_FILE, evs)
+
+
+def _proof_load_digests():
+    global _proof_digests
+    with _PROOF_LOCK:
+        if _proof_digests is None:
+            data = []
+            try:
+                if os.path.exists(PROOF_DIGESTS_FILE):
+                    with open(PROOF_DIGESTS_FILE, "r", encoding="utf-8") as f:
+                        data = json.load(f)
+                    if not isinstance(data, list): data = []
+            except Exception:
+                data = []
+            _proof_digests = data
+        return _proof_digests
+
+
+def _proof_wib_str(epoch):
+    return datetime.fromtimestamp(epoch, _PROOF_WIB).strftime('%Y-%m-%d %H:%M:%S')
+
+
+def _proof_add_event(kind, sym, candle_open_ms, bbp, price, detail):
+    """Simpan 1 event per (kind, symbol, candle). Return True kalau baru. Tidak pernah raise."""
+    try:
+        eid = f"{kind}:{sym}:{int(candle_open_ms)}"
+        with _PROOF_LOCK:
+            evs = _proof_load_events()
+            if eid in _proof_ids:
+                return False
+            now_ts = time.time()
+            d = detail or {}
+            def _f(k):
+                v = d.get(k)
+                try:
+                    return None if v is None else round(float(v), 4)
+                except Exception:
+                    return None
+            ev = {
+                'id': eid, 'kind': kind, 'ts_epoch': now_ts, 'ts_wib': _proof_wib_str(now_ts),
+                'symbol': sym, 'strategy_key': PROOF_STRATEGY_KEY, 'strategy_label': PROOF_STRATEGY_LABEL,
+                'filter_id': PROOF_FILTER_ID, 'filter_label': PROOF_FILTER_LABEL,
+                'value': round(float(bbp), 4), 'threshold': TC4H_BBP_MAX,
+                'price_at_block': float(price) if price else None,
+                'candle_open_ms': int(candle_open_ms),
+                'indicators': {k: _f(k) for k in ('atr_pct', 'atr_median100', 'rvol', 'bb_pct', 'gap_ema20_pct', 'rsi', 'gap_ema20_accel')},
+                'outcomes': {'p1h': None, 'p4h': None, 'p24h': None, 'p48h': None, 'hi': None, 'lo': None, 'hilo_ts': 0, 'final': False},
+            }
+            if kind == 'lolos':
+                ev['deal_opened'] = False
+                ev['deal_ts_wib'] = None
+            evs.append(ev)
+            _proof_ids.add(eid)
+            _proof_save_events()
+        return True
+    except Exception as e:
+        try: log(f"WARN [PROOF] catat event gagal: {e}")
+        except Exception: pass
+        return False
+
+
+def proof_record_block(sym, candle_open_ms, bbp, price, detail):
+    """Dipanggil dari gerbang BB%b saat kandidat DIBLOKIR. Murah (dedup di memori), tanpa jaringan, tidak pernah raise."""
+    try:
+        if not PROOF_STRATEGY_KEY: return
+        _proof_add_event('blocked', sym, candle_open_ms, bbp, price, detail)
+    except Exception:
+        pass
+
+
+def proof_record_pass(sym, candle_open_ms, bbp, price, detail):
+    """Dipanggil saat kandidat LOLOS gerbang BB%b (pembanding). Tidak pernah raise."""
+    try:
+        if bbp is None: return
+        _proof_add_event('lolos', sym, candle_open_ms, bbp, price, detail)
+    except Exception:
+        pass
+
+
+def proof_mark_deal_opened(sym, candle_open_ms):
+    """Tandai event 'lolos' bahwa deal untuk koin itu benar-benar dibuka TrenKonfirmasi-4h. Tidak pernah raise."""
+    try:
+        eid = f"lolos:{sym}:{int(candle_open_ms)}"
+        with _PROOF_LOCK:
+            for ev in reversed(_proof_load_events()):
+                if ev.get('id') == eid:
+                    if not ev.get('deal_opened'):
+                        ev['deal_opened'] = True
+                        ev['deal_ts_wib'] = _proof_wib_str(time.time())
+                        _proof_save_events()
+                    break
+    except Exception:
+        pass
+
+
+def _proof_fetch_klines(symbol, start_ms):
+    """Kline 15m PUBLIK dari start_ms (maks 200 batang = ~50 jam). Return list atau None."""
+    r = _binance_get("/api/v3/klines", params={'symbol': symbol, 'interval': '15m', 'startTime': int(start_ms), 'limit': 200}, timeout=15)
+    if r is None: return None
+    try:
+        data = r.json()
+        return data if isinstance(data, list) else None
+    except Exception:
+        return None
+
+
+def proof_update_outcomes(now_ts=None, fetch=None, max_events=None):
+    """Isi p1h/p4h/p24h/p48h + hi/lo untuk event yang horizonnya sudah lewat. Return jumlah event diproses."""
+    now_ts = time.time() if now_ts is None else now_ts
+    fetch = fetch or _proof_fetch_klines
+    max_events = PROOF_OUTCOME_MAX_PER_CYCLE if max_events is None else max_events
+    with _PROOF_LOCK:
+        evs = list(_proof_load_events())
+    todo = []
+    for ev in evs:
+        o = ev.get('outcomes') or {}
+        if o.get('final'): continue
+        t0 = ev.get('ts_epoch') or 0
+        need = any(o.get(k) is None and now_ts >= t0 + sec + 900 for k, sec in PROOF_HORIZONS.items())
+        if not need and now_ts - (o.get('hilo_ts') or 0) >= 3600 and now_ts >= t0 + 900:
+            need = True
+        if need:
+            todo.append((o.get('hilo_ts') or 0, ev))
+    todo.sort(key=lambda x: x[0])
+    done = 0
+    for _, ev in todo[:max_events]:
+        try:
+            t0 = ev['ts_epoch']
+            start_ms = int(t0 // 900) * 900 * 1000
+            kl = fetch(ev['symbol'], start_ms)
+            if not kl: continue
+            end_ms = min(now_ts, t0 + PROOF_HORIZONS['p48h']) * 1000
+            hi = lo = None
+            for k in kl:
+                if float(k[0]) >= end_ms: continue
+                h, l = float(k[2]), float(k[3])
+                hi = h if hi is None else max(hi, h)
+                lo = l if lo is None else min(lo, l)
+            with _PROOF_LOCK:
+                o = ev['outcomes']
+                for key, sec in PROOF_HORIZONS.items():
+                    if o.get(key) is not None: continue
+                    th = (t0 + sec) * 1000
+                    if now_ts * 1000 < th + 900000: continue
+                    best = None
+                    for k in kl:
+                        if float(k[6]) < th: best = k
+                        else: break
+                    if best is not None and th - float(best[6]) <= 1800000:
+                        o[key] = float(best[4])
+                if hi is not None:
+                    o['hi'], o['lo'] = hi, lo
+                o['hilo_ts'] = now_ts
+                if now_ts >= t0 + PROOF_HORIZONS['p48h'] + 900 and o.get('p48h') is not None:
+                    o['final'] = True
+            done += 1
+        except Exception as e:
+            try: log(f"WARN [PROOF] outcome {ev.get('symbol')} gagal: {e}")
+            except Exception: pass
+    if done:
+        try:
+            with _PROOF_LOCK: _proof_save_events()
+        except Exception: pass
+    return done
+
+
+def _proof_latest_period_end(now_dt):
+    """Akhir jendela catatan terakhir yang sudah lewat (jam ganjil :30 WIB), now_dt = datetime WIB naive."""
+    t = (now_dt - timedelta(minutes=30)).replace(minute=0, second=0, microsecond=0)
+    if t.hour % 2 == 0:
+        t -= timedelta(hours=1)
+    return t + timedelta(minutes=30)
+
+
+def _proof_dt_epoch(dt):
+    return dt.replace(tzinfo=_PROOF_WIB).timestamp()
+
+
+def _proof_make_digest(end_dt):
+    start_dt = end_dt - timedelta(hours=PROOF_DIGEST_HOURS)
+    s_ep, e_ep = _proof_dt_epoch(start_dt), _proof_dt_epoch(end_dt)
+    with _PROOF_LOCK:
+        evs = [e for e in _proof_load_events() if s_ep <= (e.get('ts_epoch') or 0) < e_ep]
+    blocked = sorted([e for e in evs if e.get('kind') == 'blocked'], key=lambda e: e['ts_epoch'])
+    passed = [e for e in evs if e.get('kind') == 'lolos']
+    coins, seen = [], set()
+    for e in blocked:
+        coins.append({'time': e['ts_wib'][11:16], 'symbol': e['symbol'], 'strategy_label': e.get('strategy_label'), 'value': e.get('value')})
+        seen.add(e['symbol'])
+    deals = [{'symbol': e['symbol'], 'strategy_label': e.get('strategy_label'), 'bb': e.get('value')} for e in passed if e.get('deal_opened')]
+    return {
+        'period_start': start_dt.strftime('%Y-%m-%d %H:%M'), 'period_end': end_dt.strftime('%Y-%m-%d %H:%M'),
+        'n_blocked': len(blocked), 'n_unique_coins': len(seen),
+        'first_coin': coins[0]['symbol'] if coins else None, 'last_coin': coins[-1]['symbol'] if coins else None,
+        'coins': coins, 'n_passed': len(passed), 'deals_opened': deals,
+        'note': '' if blocked else 'tidak ada koin diblokir',
+        'written_wib': _proof_wib_str(time.time()),
+    }
+
+
+def proof_write_due_digests(now_dt=None):
+    """Tulis semua baris catatan yang belum ada (termasuk catch-up setelah restart), tanpa duplikat. Return baris baru."""
+    now_dt = now_dt or now_wib()
+    latest_end = _proof_latest_period_end(now_dt)
+    with _PROOF_LOCK:
+        digs = _proof_load_digests()
+        have = set(d.get('period_end') for d in digs)
+        evs = _proof_load_events()
+        step = timedelta(hours=PROOF_DIGEST_HOURS)
+        if digs:
+            last_end = max(datetime.strptime(d['period_end'], '%Y-%m-%d %H:%M') for d in digs)
+            nxt = last_end + step
+        elif evs:
+            first_dt = datetime.fromtimestamp(min(e['ts_epoch'] for e in evs), _PROOF_WIB).replace(tzinfo=None)
+            nxt = _proof_latest_period_end(first_dt) + step   # first window end after the earliest event
+        else:
+            nxt = latest_end
+        nxt = max(nxt, latest_end - step * (PROOF_CATCHUP_MAX_ROWS - 1))
+        new_rows = []
+        while nxt <= latest_end:
+            key = nxt.strftime('%Y-%m-%d %H:%M')
+            if key not in have:
+                row = _proof_make_digest(nxt)
+                digs.append(row); have.add(key); new_rows.append(row)
+            nxt += step
+        if new_rows:
+            digs.sort(key=lambda d: d['period_end'])
+            _proof_atomic_write(PROOF_DIGESTS_FILE, digs)
+    for row in new_rows:
+        try:
+            if row['n_blocked']:
+                lst = ", ".join(f"{c['symbol']}({str(c['value']).replace('.', ',')})" for c in row['coins'])
+            else:
+                lst = "tidak ada koin diblokir"
+            dl = ", ".join(d['symbol'] for d in row['deals_opened']) or "-"
+            log(f"[PROOF] Catatan 2 jam | periode {row['period_start']} s/d {row['period_end']} WIB | diblokir {row['n_blocked']} ({row['n_unique_coins']} koin) | koin: {lst} | lolos {row['n_passed']} | deal dibuka: {dl}")
+        except Exception:
+            pass
+    return new_rows
+
+
+def _proof_stats(evs):
+    """Ringkasan statistik satu kelompok event (persen dihitung terhadap price_at_block)."""
+    out = {'n': len(evs), 'n_coins': len(set(e['symbol'] for e in evs))}
+    def pct(e, key):
+        p0, v = e.get('price_at_block'), (e.get('outcomes') or {}).get(key)
+        return None if not p0 or v is None else (v / p0 - 1) * 100.0
+    for key in ('p1h', 'p4h', 'p24h', 'p48h'):
+        vals = [x for x in (pct(e, key) for e in evs) if x is not None]
+        out['avg_' + key] = round(sum(vals) / len(vals), 3) if vals else None
+        out['up_' + key] = round(100.0 * sum(1 for x in vals if x > 0) / len(vals), 1) if vals else None
+        out['n_' + key] = len(vals)
+    for key, name in (('hi', 'peak'), ('lo', 'trough')):
+        vals = [x for x in (pct(e, key) for e in evs) if x is not None]
+        out['avg_' + name] = round(sum(vals) / len(vals), 3) if vals else None
+    return out
+
+
+def proof_build_payload(max_events=500):
+    with _PROOF_LOCK:
+        evs = list(_proof_load_events())
+        digs = list(_proof_load_digests())
+    blocked = [e for e in evs if e.get('kind') == 'blocked']
+    lolos = [e for e in evs if e.get('kind') == 'lolos']
+    blocked.sort(key=lambda e: e['ts_epoch'], reverse=True)
+    lolos.sort(key=lambda e: e['ts_epoch'], reverse=True)
+    digs.sort(key=lambda d: d['period_end'], reverse=True)
+    return {
+        'ok': True, 'now_wib': now_wib().strftime('%Y-%m-%d %H:%M:%S'),
+        'filter': {'id': PROOF_FILTER_ID, 'label': PROOF_FILTER_LABEL, 'strategy_label': PROOF_STRATEGY_LABEL,
+                   'threshold': TC4H_BBP_MAX, 'enabled': bool(TC4H_BBP_MAX_ENABLED)},
+        'summary': {'blocked': _proof_stats(blocked), 'lolos': _proof_stats(lolos),
+                    'verdict': 'Vonis diisi pada hari ke-3 setelah simulasi.'},
+        'events': blocked[:max_events], 'lolos': lolos[:max_events], 'digests': digs[:200],
+    }
+
+
+def run_thread_proof_outcomes():
+    time.sleep(60)
+    while True:
+        try:
+            proof_update_outcomes()
+        except Exception as e:
+            try: log(f"WARN [PROOF] outcome tracker error: {e}")
+            except Exception: pass
+        time.sleep(PROOF_OUTCOME_INTERVAL)
+
+
+def run_thread_proof_digest():
+    time.sleep(45)
+    while True:
+        try:
+            proof_write_due_digests()
+        except Exception as e:
+            try: log(f"WARN [PROOF] catatan 2 jam error: {e}")
+            except Exception: pass
+        time.sleep(60)
 # 27/09/2026 (KEPUTUSAN Mas Budi, setelah backtest simulasi portofolio 2022-2026: 175 pair, 38.262 sinyal, batas 3 slot,
 # antrean sinyal 4 jam, modal $30/deal): GERBANG WAJIB ATR% > 2.4 (ATR% = ATR14/close*100 candle 4h sinyal, definisi sama
 # dgn compute_indicators_4h). Hasil: total $1.929 -> $2.204 (+14%), menang di SEMUA tahun 2022-2026 (+$60/+$74/+$26/+$70/+$45),
@@ -19498,15 +19850,6 @@ def thread_trendconfirm_scan():
             if (not TC4H_V4_MODE) and float(detail.get('atr_pct', 0.0)) <= TRENDCONFIRM_ATR_MIN_PCT:   # V4 (13/12/2026): gerbang ATR>2,4 baru dipasang 27/09, tidak ada di V4
                 count_blocker(scan_blockers_tc, f"ATR% <= {TRENDCONFIRM_ATR_MIN_PCT:g} (filter 27/09)", True)
                 continue
-            # 25/12/2026 'tc4h-bbp-max-090': gerbang BB%b <= TC4H_BBP_MAX (lihat REMARK di TC4H_BBP_MAX_ENABLED)
-            _bbp = detail.get('bb_pct')
-            if TC4H_BBP_MAX_ENABLED and _bbp is not None and float(_bbp) > TC4H_BBP_MAX:
-                count_blocker(scan_blockers_tc, f"BB%b > {TC4H_BBP_MAX:g} (filter 25/12)", True)
-                _kbb = (sym, candle_open_ms)
-                if _kbb not in _tc4h_bbp_logged:
-                    _tc4h_bbp_logged.add(_kbb)
-                    log(f"  [T_TRENDCONFIRM] {sym} lolos syarat wajib tetapi DIBLOKIR BB%b {float(_bbp):.2f} > {TC4H_BBP_MAX:g} (filter BB%b 25/12/2026)")
-                continue
             # 15/09/2026 (permintaan Mas Budi, insiden IOTA/USDT -8.06%, DIPERCEPAT dari
             # rencana awal "tunggu 13 sampel" -- lihat TRENDCONFIRM_EMA200_1D_MIN_PCT):
             # blokir kandidat yg harganya sudah terlalu dalam di bawah EMA200(1D).
@@ -19514,7 +19857,20 @@ def thread_trendconfirm_scan():
             if pct_ema200_1d is not None and pct_ema200_1d < TRENDCONFIRM_EMA200_1D_MIN_PCT:
                 count_blocker(scan_blockers_tc, f"EMA200(1D) terlalu dalam ({pct_ema200_1d:+.1f}%)", True)
                 continue
+            # 25/12/2026 'tc4h-bbp-max-090': gerbang BB%b <= TC4H_BBP_MAX (lihat REMARK di TC4H_BBP_MAX_ENABLED).
+            # Dicek SETELAH semua syarat wajib lain (termasuk EMA200 1D) supaya koin yang tercatat "diblokir BB%b" (log dan tab PROOF) benar-benar
+            # koin yang HANYA gagal karena BB%b -- bukti filter tidak tercampur koin yang toh ditolak syarat lain.
+            _bbp = detail.get('bb_pct')
+            if TC4H_BBP_MAX_ENABLED and _bbp is not None and float(_bbp) > TC4H_BBP_MAX:
+                count_blocker(scan_blockers_tc, f"BB%b > {TC4H_BBP_MAX:g} (filter 25/12)", True)
+                _kbb = (sym, candle_open_ms)
+                proof_record_block(sym, candle_open_ms, _bbp, float(df.iloc[-1]['close']), detail)   # 25/12 'proof-tab': log only, never raises
+                if _kbb not in _tc4h_bbp_logged:
+                    _tc4h_bbp_logged.add(_kbb)
+                    log(f"  [T_TRENDCONFIRM] {sym} lolos syarat wajib tetapi DIBLOKIR BB%b {float(_bbp):.2f} > {TC4H_BBP_MAX:g} (filter BB%b 25/12/2026)")
+                continue
             r = df.iloc[-1]
+            if TC4H_BBP_MAX_ENABLED: proof_record_pass(sym, candle_open_ms, _bbp, float(r['close']), detail)   # 25/12 'proof-tab': log only
             candidates.append((sym, float(r['close']), float(r['atr_pct']), score, detail, df))
         except Exception as e:
             log(f"  [T_TRENDCONFIRM] error {sym}: {e}")
@@ -19620,6 +19976,7 @@ def thread_trendconfirm_scan():
 
         ok, target_usd, add_usd = open_deal_with_sizing(sym, score, strategy="trend_confirm_4h", atr_pct=atrp)
         if not ok: continue
+        proof_mark_deal_opened(sym, candle_open_ms)   # 25/12 'proof-tab': log only, never raises
 
         try:
             entry_price = get_price_now(sym)
@@ -22428,6 +22785,7 @@ var b=document.getElementById('theme-toggle-btn');if(b)b.textContent=l?'☾ Gela
   <button type="button" class="dash-tab-btn" data-tab="tools" onclick="selectDashTab('tools')" style="background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:6px;padding:6px 14px;font-size:12px;cursor:pointer;font-family:var(--font)">TOOLS</button>
   <button type="button" class="dash-tab-btn" data-tab="pajak" onclick="selectDashTab('pajak')" style="background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:6px;padding:6px 14px;font-size:12px;cursor:pointer;font-family:var(--font)">PAJAK</button>
   <button type="button" class="dash-tab-btn" data-tab="tahap2" onclick="selectDashTab('tahap2')" style="background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:6px;padding:6px 14px;font-size:12px;cursor:pointer;font-family:var(--font)">TAHAP 2</button>
+  <button type="button" class="dash-tab-btn" data-tab="proof" onclick="selectDashTab('proof');if(window.proofLoad)proofLoad()" style="background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:6px;padding:6px 14px;font-size:12px;cursor:pointer;font-family:var(--font)">PROOF</button>
 </div>
 <script>
 function selectDashTab(tab) {
@@ -26680,6 +27038,211 @@ window.addEventListener('load', function(){ restoreCtFilters(); loadClosedTrades
             </div>
         </div>
     </div>
+</div>
+<!-- ═══════════════ PROOF (BUKTI FILTER BB%b TRENKONFIRMASI-4H, patch 'proof-tab' 25/12/2026) ═══════════════ -->
+<div class="container dash-section-start" data-tab="proof">
+    <div class="card">
+        <div class="card-header" onclick="toggleCard(this)"><h2>PROOF: BUKTI FILTER <span class="card-toggle">&#9660;</span></h2></div>
+        <div class="card-body" style="font-size:11px">
+            <div style="color:var(--muted);margin-bottom:10px;line-height:1.5">
+                Catatan koin yang DIBLOKIR gerbang BB%b sama atau di bawah 0,90 pada TrenKonfirmasi-4h, beserta pergerakan harganya sesudah diblokir,
+                untuk menilai apakah filter ini benar. Hanya pencatatan: tidak ada notifikasi, tidak memengaruhi trading.
+            </div>
+            <div style="display:flex;gap:8px;align-items:center;margin-bottom:10px;flex-wrap:wrap">
+                <button type="button" onclick="proofLoad()" style="background:var(--accent);color:#000;border:none;border-radius:4px;padding:5px 12px;font-size:11px;cursor:pointer;font-weight:600">Segarkan</button>
+                <span id="proof-status" style="color:var(--muted)"></span>
+            </div>
+            <div id="proof-cards" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px"></div>
+            <div style="font-weight:600;margin:10px 0 4px">Catatan 2 jam</div>
+            <div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse">
+                <thead><tr style="text-align:left;color:var(--muted);border-bottom:1px solid var(--border)">
+                    <th style="padding:5px 6px">Periode (WIB)</th><th style="padding:5px 6px">Diblokir</th><th style="padding:5px 6px">Dari koin sampai koin</th>
+                    <th style="padding:5px 6px">Daftar koin (BB%b)</th><th style="padding:5px 6px">Kandidat lolos</th><th style="padding:5px 6px">Deal dibuka</th>
+                </tr></thead>
+                <tbody id="proof-digest-tbody"><tr><td colspan="6" style="padding:8px;color:var(--muted)">Memuat...</td></tr></tbody>
+            </table></div>
+            <div style="font-weight:600;margin:14px 0 4px">Koin yang diblokir (detail)</div>
+            <div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;white-space:nowrap">
+                <thead><tr style="text-align:left;color:var(--muted);border-bottom:1px solid var(--border)">
+                    <th style="padding:5px 6px">Waktu blokir (WIB)</th><th style="padding:5px 6px">Koin</th><th style="padding:5px 6px">Strategi</th><th style="padding:5px 6px">Filter</th>
+                    <th style="padding:5px 6px">BB%b</th><th style="padding:5px 6px">Harga saat blokir</th><th style="padding:5px 6px">1 jam</th><th style="padding:5px 6px">4 jam</th>
+                    <th style="padding:5px 6px">24 jam</th><th style="padding:5px 6px">48 jam</th><th style="padding:5px 6px">Puncak</th><th style="padding:5px 6px">Lembah</th><th style="padding:5px 6px">Hasil simulasi</th>
+                </tr></thead>
+                <tbody id="proof-events-tbody"><tr><td colspan="13" style="padding:8px;color:var(--muted)">Memuat...</td></tr></tbody>
+            </table></div>
+            <div style="font-weight:600;margin:14px 0 4px">Pembanding: kandidat yang LOLOS gerbang</div>
+            <div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;white-space:nowrap">
+                <thead><tr style="text-align:left;color:var(--muted);border-bottom:1px solid var(--border)">
+                    <th style="padding:5px 6px">Waktu (WIB)</th><th style="padding:5px 6px">Koin</th><th style="padding:5px 6px">BB%b</th><th style="padding:5px 6px">Harga</th>
+                    <th style="padding:5px 6px">Deal dibuka</th><th style="padding:5px 6px">1 jam</th><th style="padding:5px 6px">4 jam</th><th style="padding:5px 6px">24 jam</th>
+                    <th style="padding:5px 6px">48 jam</th><th style="padding:5px 6px">Puncak</th><th style="padding:5px 6px">Lembah</th>
+                </tr></thead>
+                <tbody id="proof-pass-tbody"><tr><td colspan="11" style="padding:8px;color:var(--muted)">Memuat...</td></tr></tbody>
+            </table></div>
+        </div>
+    </div>
+    <script>
+    var _proofTimer = null;
+    function proofNum(x, d) { return (x === null || x === undefined) ? '-' : Number(x).toFixed(d).replace('.', ','); }
+    function proofPrice(p) {
+        if (p === null || p === undefined) return '-';
+        return String(parseFloat(Number(p).toPrecision(6))).replace('.', ',');
+    }
+    function proofPctVal(price0, v) {
+        if (!price0 || v === null || v === undefined) return null;
+        return (v / price0 - 1) * 100;
+    }
+    function proofPctText(x) {
+        if (x === null || x === undefined) return '-';
+        if (Math.abs(x) < 0.005) return '0,00%';
+        return (x > 0 ? 'naik ' : 'turun ') + Math.abs(x).toFixed(2).replace('.', ',') + '%';
+    }
+    function proofCell(tr, text, color) {
+        var td = document.createElement('td');
+        td.style.padding = '4px 6px';
+        td.textContent = text;
+        if (color) td.style.color = color;
+        tr.appendChild(td);
+        return td;
+    }
+    function proofPctCell(tr, price0, v) {
+        var x = proofPctVal(price0, v);
+        proofCell(tr, proofPctText(x), x === null ? 'var(--muted)' : (x > 0 ? '#2ecc71' : (x < 0 ? '#e74c3c' : null)));
+    }
+    function proofEmptyRow(tbody, cols, text) {
+        var tr = document.createElement('tr');
+        var td = document.createElement('td');
+        td.colSpan = cols; td.style.padding = '8px'; td.style.color = 'var(--muted)'; td.textContent = text;
+        tr.appendChild(td); tbody.appendChild(tr);
+    }
+    function proofCard(parent, title, lines) {
+        var box = document.createElement('div');
+        box.style.cssText = 'background:var(--surface);border:1px solid var(--border);border-radius:6px;padding:8px 10px;min-width:200px;flex:1 1 220px';
+        var h = document.createElement('div');
+        h.style.cssText = 'font-weight:600;margin-bottom:4px';
+        h.textContent = title;
+        box.appendChild(h);
+        lines.forEach(function(t) {
+            var d = document.createElement('div');
+            d.style.color = 'var(--muted)';
+            d.textContent = t;
+            box.appendChild(d);
+        });
+        parent.appendChild(box);
+    }
+    function proofRenderCards(data) {
+        var host = document.getElementById('proof-cards');
+        host.textContent = '';
+        var s = (data.summary || {}).blocked || {};
+        var f = data.filter || {};
+        function avg(k) { return s['avg_' + k] === null || s['avg_' + k] === undefined ? '-' : proofPctText(s['avg_' + k]); }
+        function up(k) { return s['up_' + k] === null || s['up_' + k] === undefined ? '-' : proofNum(s['up_' + k], 1) + '% dari ' + s['n_' + k] + ' koin'; }
+        proofCard(host, 'Filter: ' + (f.strategy_label || '') + ', ' + (f.label || ''), [
+            'Diblokir: ' + (s.n || 0) + ' kejadian, ' + (s.n_coins || 0) + ' koin unik',
+            'Rata-rata sesudah 1 jam: ' + avg('p1h'),
+            'Rata-rata sesudah 4 jam: ' + avg('p4h'),
+            'Rata-rata sesudah 24 jam: ' + avg('p24h'),
+            'Yang naik sesudah 1 jam: ' + up('p1h'),
+            'Yang naik sesudah 4 jam: ' + up('p4h'),
+            'Yang naik sesudah 24 jam: ' + up('p24h'),
+            'Rata-rata puncak sesudah blokir: ' + (s.avg_peak === null || s.avg_peak === undefined ? '-' : proofPctText(s.avg_peak)),
+            'Rata-rata lembah sesudah blokir: ' + (s.avg_trough === null || s.avg_trough === undefined ? '-' : proofPctText(s.avg_trough))
+        ]);
+        var l = (data.summary || {}).lolos || {};
+        proofCard(host, 'Pembanding: kandidat yang lolos', [
+            'Lolos: ' + (l.n || 0) + ' kejadian, ' + (l.n_coins || 0) + ' koin unik',
+            'Rata-rata sesudah 1 jam: ' + (l.avg_p1h === null || l.avg_p1h === undefined ? '-' : proofPctText(l.avg_p1h)),
+            'Rata-rata sesudah 4 jam: ' + (l.avg_p4h === null || l.avg_p4h === undefined ? '-' : proofPctText(l.avg_p4h)),
+            'Rata-rata sesudah 24 jam: ' + (l.avg_p24h === null || l.avg_p24h === undefined ? '-' : proofPctText(l.avg_p24h))
+        ]);
+        proofCard(host, 'Vonis', ['Diisi pada hari ke-3 setelah simulasi.']);
+    }
+    function proofRenderDigests(rows) {
+        var tb = document.getElementById('proof-digest-tbody');
+        tb.textContent = '';
+        if (!rows || !rows.length) { proofEmptyRow(tb, 6, 'Belum ada catatan 2 jam.'); return; }
+        rows.forEach(function(d) {
+            var tr = document.createElement('tr');
+            tr.style.borderBottom = '1px solid var(--border)';
+            proofCell(tr, d.period_start + ' s/d ' + d.period_end.substring(11));
+            proofCell(tr, d.n_blocked ? (d.n_blocked + ' (' + d.n_unique_coins + ' koin)') : '0');
+            proofCell(tr, d.n_blocked ? (d.first_coin + ' sampai ' + d.last_coin) : 'tidak ada koin diblokir');
+            var lst = (d.coins || []).map(function(c) { return c.symbol + ' (' + proofNum(c.value, 2) + ')'; }).join(', ');
+            proofCell(tr, lst || '-');
+            proofCell(tr, String(d.n_passed || 0));
+            var dl = (d.deals_opened || []).map(function(c) { return c.symbol + ' (' + proofNum(c.bb, 2) + ')'; }).join(', ');
+            proofCell(tr, dl || '-');
+            tb.appendChild(tr);
+        });
+    }
+    function proofRenderEvents(rows) {
+        var tb = document.getElementById('proof-events-tbody');
+        tb.textContent = '';
+        if (!rows || !rows.length) { proofEmptyRow(tb, 13, 'Belum ada koin yang diblokir.'); return; }
+        rows.forEach(function(e) {
+            var o = e.outcomes || {};
+            var tr = document.createElement('tr');
+            tr.style.borderBottom = '1px solid var(--border)';
+            proofCell(tr, e.ts_wib);
+            proofCell(tr, e.symbol);
+            proofCell(tr, e.strategy_label || '-');
+            proofCell(tr, e.filter_label || '-');
+            proofCell(tr, proofNum(e.value, 2));
+            proofCell(tr, proofPrice(e.price_at_block));
+            proofPctCell(tr, e.price_at_block, o.p1h);
+            proofPctCell(tr, e.price_at_block, o.p4h);
+            proofPctCell(tr, e.price_at_block, o.p24h);
+            proofPctCell(tr, e.price_at_block, o.p48h);
+            proofPctCell(tr, e.price_at_block, o.hi);
+            proofPctCell(tr, e.price_at_block, o.lo);
+            proofCell(tr, 'diisi hari ke-3', 'var(--muted)');
+            tb.appendChild(tr);
+        });
+    }
+    function proofRenderPass(rows) {
+        var tb = document.getElementById('proof-pass-tbody');
+        tb.textContent = '';
+        if (!rows || !rows.length) { proofEmptyRow(tb, 11, 'Belum ada kandidat lolos yang tercatat.'); return; }
+        rows.forEach(function(e) {
+            var o = e.outcomes || {};
+            var tr = document.createElement('tr');
+            tr.style.borderBottom = '1px solid var(--border)';
+            proofCell(tr, e.ts_wib);
+            proofCell(tr, e.symbol);
+            proofCell(tr, proofNum(e.value, 2));
+            proofCell(tr, proofPrice(e.price_at_block));
+            proofCell(tr, e.deal_opened ? ('ya (' + (e.deal_ts_wib || '') + ')') : 'tidak', e.deal_opened ? '#2ecc71' : 'var(--muted)');
+            proofPctCell(tr, e.price_at_block, o.p1h);
+            proofPctCell(tr, e.price_at_block, o.p4h);
+            proofPctCell(tr, e.price_at_block, o.p24h);
+            proofPctCell(tr, e.price_at_block, o.p48h);
+            proofPctCell(tr, e.price_at_block, o.hi);
+            proofPctCell(tr, e.price_at_block, o.lo);
+            tb.appendChild(tr);
+        });
+    }
+    function proofLoad() {
+        var st = document.getElementById('proof-status');
+        if (st) st.textContent = 'Memuat...';
+        fetch('/api/proof', {credentials: 'same-origin'}).then(function(r) { return r.json(); }).then(function(data) {
+            if (!data || !data.ok) { if (st) st.textContent = 'Gagal memuat: ' + ((data && data.error) || 'tidak diketahui'); return; }
+            proofRenderCards(data);
+            proofRenderDigests(data.digests);
+            proofRenderEvents(data.events);
+            proofRenderPass(data.lolos);
+            if (st) st.textContent = 'Diperbarui ' + data.now_wib + ' WIB (otomatis tiap 60 detik)';
+        }).catch(function(err) { if (st) st.textContent = 'Gagal memuat: ' + err; });
+    }
+    window.proofLoad = proofLoad;
+    document.addEventListener('DOMContentLoaded', function() {
+        setTimeout(proofLoad, 1500);
+        if (_proofTimer) clearInterval(_proofTimer);
+        _proofTimer = setInterval(function() {
+            var host = document.getElementById('proof-cards');
+            if (host && host.offsetParent !== null) proofLoad();
+        }, 60000);
+    });
+    </script>
 </div>
 <div class="container dash-section-start" data-tab="control" style="margin-top:12px">
     <div class="card">
@@ -36553,6 +37116,15 @@ def run_web_dashboard():
             except Exception as e:
                 return jsonify({"ok": False, "error": "Gagal: " + str(e)[:120]}), 500
 
+        # 25/12/2026 (patch 'proof-tab'): data tab PROOF (bukti filter BB%b TrenKonfirmasi-4h). READ-ONLY, login dashboard
+        # sama seperti semua /api/* (before_request; tanpa login -> 401). Tidak masuk daftar pengecualian.
+        @app.route("/api/proof", methods=["GET"])
+        def api_proof():
+            try:
+                return jsonify(proof_build_payload())
+            except Exception as e:
+                return jsonify({"ok": False, "error": "Gagal: " + str(e)[:120]}), 500
+
         @app.route("/resend_open_notification", methods=["POST"])
         def resend_open_notification():
             symbol = str((request.get_json(force=True, silent=True) or {}).get("symbol", "")).upper().replace("/", "")
@@ -43491,6 +44063,10 @@ if __name__ == '__main__':
     t_addfund_cond = threading.Thread(target=run_thread_addfund_conditional, daemon=True, name="T-AddFundCond")
     threads.append(t_addfund_cond)
     n_threads += 1
+    # 25/12/2026 (patch 'proof-tab'): pelacak hasil harga + catatan 2 jam untuk tab PROOF (hanya mencatat, tidak memengaruhi trading).
+    for _proof_fn, _proof_name in ((run_thread_proof_outcomes, "T-ProofOutcomes"), (run_thread_proof_digest, "T-ProofDigest")):
+        threads.append(threading.Thread(target=_proof_fn, daemon=True, name=_proof_name))
+        n_threads += 1
 
     for t in threads: t.start()
     # Delay kecil agar banner startup selesai sebelum thread mulai print
