@@ -120,7 +120,7 @@
 - Status: usulan strategi baru "KeltnerBreak-1D", tunggu izin Mas Budi
 
 ## Riwayat Patch
-### proof-tab (HASH)
+### proof-tab (7294276)
 - 25/12 (revisi saat deploy): gerbang BB%b dipindah ke SETELAH semua syarat wajib lain (termasuk EMA200 1D) supaya koin yang tercatat diblokir BB%b benar-benar hanya gagal karena BB%b; perilaku live sama (keduanya memblokir). Catatan: kejadian blokir sebelum tab PROOF terpasang (17:22 sampai 19:13 WIB, sekitar 8 koin) hanya ada di log Railway, belum masuk tab
 - 25/12: permintaan Mas Budi: tab baru PROOF di dashboard sebagai catatan bukti filter BB%b sama atau di bawah 0,90 TrenKonfirmasi-4h selama 3 hari. Hanya mencatat (tanpa Telegram/email, tidak mengubah keputusan trading): setiap koin yang DIBLOKIR gerbang dicatat (koin, strategi, filter, nilai BB%b, harga saat blokir, indikator) ke proof_events.json, begitu juga kandidat yang LOLOS (pembanding, plus penanda deal benar-benar dibuka). Thread T-ProofOutcomes (tiap 5 menit, maks 10 koin per siklus, kline 15m publik) mengisi harga sesudah 1/4/24/48 jam serta puncak dan lembah. Thread T-ProofDigest menulis baris "Catatan 2 jam" ke proof_digests.json jam 01:30, 03:30, ... 23:30 WIB (12 baris per hari, baris kosong tetap ditulis, catch-up setelah restart tanpa duplikat) dan satu baris log "[PROOF] Catatan 2 jam" per baris. Endpoint GET /api/proof (login dashboard). Kolom Hasil simulasi dan kartu Vonis diisi hari ke-3.
 - Snapshot: PRE_proof-tab_20261225_194052 (tag PRE-proof-tab), AFTER_proof-tab_20261225
