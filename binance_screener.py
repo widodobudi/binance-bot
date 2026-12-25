@@ -40827,7 +40827,7 @@ def _gemini_ai_call(prompt: str) -> str:
 # DATA_DIR/deal_chats/*.json. Auth: sama dgn semua endpoint dashboard (before_request login).
 # ══════════════════════════════════════════════════════════════════════════════
 DEAL_CHAT_MODEL = "claude-sonnet-5-6"        # coba dulu; kalau error -> AI_DECISION_MODEL_BABAK1 (Haiku)
-DEAL_CHAT_MAX_TOKENS = 900
+DEAL_CHAT_MAX_TOKENS = 2000                  # 25/12/2026: was 900 -> answers were cut mid-word (Mas Budi saw a stray "d" at the end)
 DEAL_CHAT_MAX_MSG_CHARS = 2000
 DEAL_CHAT_RATE_PER_HOUR = 30
 DEAL_CHAT_MODEL_HISTORY = 40                 # pesan terakhir yg dikirim ke model
@@ -40849,7 +40849,9 @@ DEAL_CHAT_SYSTEM_PROMPT = (
     "6. Kamu HANYA BISA MEMBACA dan berdiskusi. Kamu tidak bisa menutup, membeli, menjual, membatalkan, atau mengubah apa pun "
     "di deal atau bot. Kalau diminta, jelaskan bahwa kamu tidak bisa dan Mas Budi harus melakukannya sendiri lewat dashboard.\n"
     "7. Kamu BUKAN sesi Claude di VS Code dan tidak punya ingatan tentang percakapan lain; hanya tahu isi chat ini dan konteks di bawah.\n"
-    "8. Beri pandangan yang jujur dan seimbang, bukan janji hasil. Ini bukan nasihat keuangan yang pasti."
+    "8. Beri pandangan yang jujur dan seimbang, bukan janji hasil. Ini bukan nasihat keuangan yang pasti.\n"
+    "9. Jawab ringkas, kira-kira di bawah 200 kata kecuali Mas Budi minta rinci. Layar chat menampilkan teks polos: "
+    "JANGAN pakai tabel markdown, tanda ** atau #; pakai kalimat pendek dan daftar bernomor sederhana."
 )
 
 
@@ -40991,7 +40993,10 @@ def _deal_chat_http(system: str, messages: list, model: str, api_key: str) -> st
         raise RuntimeError(f"HTTP {e.code}: {em or e.reason}")
     for block in (rb.get("content", []) or []):
         if isinstance(block, dict) and block.get("type") == "text" and block.get("text"):
-            return block["text"].strip()
+            txt = block["text"].strip()
+            if rb.get("stop_reason") == "max_tokens":   # 25/12/2026: tell the user instead of silently cutting
+                txt += "\n\n(Jawaban terpotong karena terlalu panjang. Ketik 'lanjutkan' untuk melanjutkan.)"
+            return txt
     raise RuntimeError("Respons AI tidak berisi teks")
 
 
