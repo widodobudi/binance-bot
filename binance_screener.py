@@ -920,6 +920,14 @@ TRENDCONFIRM_RSI_MAX          = 75.0     # syarat wajib BARU (03/09/2026, koreks
                                           # 5 dari 6 strategi lain SEMUA punya RSI_MAX, ini yg
                                           # ketinggalan waktu strategi baru ini dibangun.
 TRENDCONFIRM_BB_PCT_SECONDARY= 0.65      # syarat SEKUNDER (skor/ranking, bukan gerbang wajib)
+# 25/12/2026 'tc4h-bbp-max-090' (Mas Budi: "ok, kondisi BB %B <= 0.90"): GERBANG WAJIB tambahan TrenKonfirmasi-4h -- deal hanya boleh dibuka kalau
+# BB%b (candle 4h yang sedang berjalan, sama dengan yang dinilai syarat lain) <= 0,90. Dipicu PUMP/USDT (open 25/12 08:41, BB%b 1,00, langsung turun);
+# NIGHT (0,70) dan BMT (0,72) lolos dengan jarak aman. Backtest 1.365 sinyal V4 (candle tutup, tanpa AI): BB%b <= 0,90 -> 725 deal, rata-rata rugi 0,055%/deal
+# (tanpa batas: rugi 0,133%), TRAIN untung 0,098% / TEST rugi 0,238%; membuang 640 deal (47%); peluang kebetulan sekitar 29% -> petunjuk, BUKAN bukti kuat
+# (batas 0,95 hampir tidak mengubah hasil). Matikan dengan TC4H_BBP_MAX_ENABLED = False.
+TC4H_BBP_MAX_ENABLED = True
+TC4H_BBP_MAX = 0.90
+_tc4h_bbp_logged = set()   # (symbol, candle_open_ms) yang sudah dicatat diblokir (supaya log tidak berulang tiap 10 menit)
 # 27/09/2026 (KEPUTUSAN Mas Budi, setelah backtest simulasi portofolio 2022-2026: 175 pair, 38.262 sinyal, batas 3 slot,
 # antrean sinyal 4 jam, modal $30/deal): GERBANG WAJIB ATR% > 2.4 (ATR% = ATR14/close*100 candle 4h sinyal, definisi sama
 # dgn compute_indicators_4h). Hasil: total $1.929 -> $2.204 (+14%), menang di SEMUA tahun 2022-2026 (+$60/+$74/+$26/+$70/+$45),
@@ -19489,6 +19497,15 @@ def thread_trendconfirm_scan():
             # panggilan EMA200(1D) & AI supaya tidak buang API call utk kandidat yg pasti ditolak.
             if (not TC4H_V4_MODE) and float(detail.get('atr_pct', 0.0)) <= TRENDCONFIRM_ATR_MIN_PCT:   # V4 (13/12/2026): gerbang ATR>2,4 baru dipasang 27/09, tidak ada di V4
                 count_blocker(scan_blockers_tc, f"ATR% <= {TRENDCONFIRM_ATR_MIN_PCT:g} (filter 27/09)", True)
+                continue
+            # 25/12/2026 'tc4h-bbp-max-090': gerbang BB%b <= TC4H_BBP_MAX (lihat REMARK di TC4H_BBP_MAX_ENABLED)
+            _bbp = detail.get('bb_pct')
+            if TC4H_BBP_MAX_ENABLED and _bbp is not None and float(_bbp) > TC4H_BBP_MAX:
+                count_blocker(scan_blockers_tc, f"BB%b > {TC4H_BBP_MAX:g} (filter 25/12)", True)
+                _kbb = (sym, candle_open_ms)
+                if _kbb not in _tc4h_bbp_logged:
+                    _tc4h_bbp_logged.add(_kbb)
+                    log(f"  [T_TRENDCONFIRM] {sym} lolos syarat wajib tetapi DIBLOKIR BB%b {float(_bbp):.2f} > {TC4H_BBP_MAX:g} (filter BB%b 25/12/2026)")
                 continue
             # 15/09/2026 (permintaan Mas Budi, insiden IOTA/USDT -8.06%, DIPERCEPAT dari
             # rencana awal "tunggu 13 sampel" -- lihat TRENDCONFIRM_EMA200_1D_MIN_PCT):
@@ -39794,6 +39811,10 @@ def run_web_dashboard():
                 _WHY_FIX_WK_SUPPORT_CAP = "Wyckoff-Spring-4h sekarang tidak open kalau harga > 1,25x support spring; RESOLV masuk di 1,49x (live 21/12/2026, commit 68439f5)"
                 _WHY_FIX_TG_RISK = "TG-Calm: koin berisiko (naik 7 hari >= 60% atau ATR >= 6%) sekarang tidak open saat sinyal; dilewati bila <= -92% dari puncak, selain itu open modal penuh 2 jam kemudian hanya bila harga >= harga saat sinyal (live 24/12/2026)"
                 _WHY_FIX_TG_RISK_NOT_COVERED = "Catatan: VIRTUAL koin tenang (ATR 3,3%, naik 7 hari 22%) -- TIDAK termasuk koin berisiko, aturan baru TG-Calm tidak mengubah deal seperti ini (ditandai atas permintaan Mas Budi 24/12/2026)"
+                # 25/12/2026 (Mas Budi: "strategi nya kamu tandai Fixed kan?"): PUMP/USDT TrenKonfirmasi-4h, open 25/12 08:41 dengan BB%b 1,00. Dicocokkan lewat JAM OPEN
+                # (deal masih berjalan saat patch, jam closenya belum diketahui) -- lihat _fixed_strat_note_of().
+                _WHY_FIX_TC4H_BBP = "TrenKonfirmasi-4h sekarang tidak open kalau BB%b di atas 0,90; PUMP dibuka dengan BB%b 1,00 (live 25/12/2026)"
+                _known_fixed_strat_open = {('PUMP/USDT', '2026-12-25 08:41'): _WHY_FIX_TC4H_BBP}
                 _known_fixed_strat = {('RESOLV/USDT', '2026-12-20 15:15'): _WHY_FIX_WK_SUPPORT_CAP,
                                       ('HOME/USDT', '2026-12-22 19:08'): _WHY_FIX_TG_RISK,
                                       ('VIRTUAL/USDT', '2026-12-21 15:27'): _WHY_FIX_TG_RISK_NOT_COVERED,
@@ -39823,7 +39844,9 @@ def run_web_dashboard():
                     ('TREE/USDT',  '2026-10-24 10:44'): _WHY_FIX_KB12H_GATE0_INTRABAR,
                 }
                 def _fixed_strat_note_of(r):
-                    return _known_fixed_strat.get(((r.get('symbol') or ''), (r.get('close_time_wib') or '')[:16]), '')
+                    _sy = (r.get('symbol') or '')
+                    return (_known_fixed_strat.get((_sy, (r.get('close_time_wib') or '')[:16]), '')
+                            or _known_fixed_strat_open.get((_sy, (r.get('open_time_wib') or '')[:16]), ''))
                 def _fixed_note_of(r):
                     return _known_fixed.get(((r.get('symbol') or ''), (r.get('close_time_wib') or '')[:16]), '')
                 show_hidden = request.args.get("show_hidden", "") in ("1", "true", "True")
