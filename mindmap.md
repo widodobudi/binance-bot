@@ -120,7 +120,7 @@
 - Status: usulan strategi baru "KeltnerBreak-1D", tunggu izin Mas Budi
 
 ## Riwayat Patch
-### tc4h-log-candidate-detail (HASH)
+### tc4h-log-candidate-detail (50d1b71)
 - 25/12: permintaan Mas Budi (angka tiap syarat PUMP dan alasan AI tidak ada di log Railway): (1) TrenKonfirmasi-4h mencatat per kandidat teratas angka tepat 4 syarat wajib (ATR% vs median, gap EMA20, RVOL, RSI, BB%b, akselerasi); (2) alasan lengkap AI (keputusan OPEN individual dan AI batch rank) ikut ditulis ke log runtime satu baris (maks 2000 karakter), sebelumnya hanya di ai_decisions_log.txt. Hanya logging, perilaku tidak berubah
 - Snapshot: PRE_tc4h-log-candidate-detail_20261225 (tag PRE-tc4h-log-candidate-detail), AFTER_tc4h-log-candidate-detail_20261225
 ### htf3d-log-text-fix (8dda1bf)
