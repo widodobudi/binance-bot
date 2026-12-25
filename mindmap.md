@@ -120,7 +120,7 @@
 - Status: usulan strategi baru "KeltnerBreak-1D", tunggu izin Mas Budi
 
 ## Riwayat Patch
-### deal-chat-clear (HASH)
+### deal-chat-clear (0bcbce9)
 - 25/12: permintaan Mas Budi ("adakan tombol clear chat"): tombol "Hapus chat" di header panel Diskusi (konfirmasi dulu); POST /api/deal_chat dengan action "clear" memanggil deal_chat_clear() yang menghapus berkas riwayat chat SATU deal aktif (deal_chats/<SYMBOL>__<opened_at>.json) dan mengosongkan batas laju pesan; layar dikosongkan dengan salam baru. Tidak menyentuh deal/order. Diuji dengan modul bot sungguhan di folder percobaan (hapus, hapus ulang, simbol tidak dikenal, simbol aneh) dan pemeriksa urutan nama
 - Snapshot: PRE_deal-chat-clear_20261225 (tag PRE-deal-chat-clear), AFTER_deal-chat-clear_20261225
 ### proof-backfill (daf3078)
