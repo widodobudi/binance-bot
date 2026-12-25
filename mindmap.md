@@ -120,7 +120,7 @@
 - Status: usulan strategi baru "KeltnerBreak-1D", tunggu izin Mas Budi
 
 ## Riwayat Patch
-### deal-chat-strip-markdown (HASH)
+### deal-chat-strip-markdown (47c4660)
 - 25/12: Mas Budi melihat tanda ** tetap tampil di chat Diskusi walau AI sudah dilarang memakainya. Tanda markdown (**, # judul, tanda kutip terbalik) sekarang dibuang otomatis di server (jawaban baru) dan di layar (jawaban lama di riwayat). Pesan gagal memuat riwayat (biasanya karena server sedang restart saat deploy) diganti penjelasan yang lebih jelas. Hanya fitur chat
 - Snapshot: PRE_deal-chat-strip-markdown_20261225 (tag PRE-deal-chat-strip-markdown), AFTER_deal-chat-strip-markdown_20261225
 ### deal-chat-font-size (b0b01e1)
