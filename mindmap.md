@@ -120,7 +120,7 @@
 - Status: usulan strategi baru "KeltnerBreak-1D", tunggu izin Mas Budi
 
 ## Riwayat Patch
-### deal-chat-scroll-lock (HASH)
+### deal-chat-scroll-lock (7fd4af1)
 - 25/12: permintaan Mas Budi: saat panel Diskusi terbuka halaman dashboard di belakangnya dikunci (tidak bisa scroll, tanpa batang scroll luar), hanya isi chat yang bisa digulir; gulir chat tidak menembus ke halaman belakang (overscroll-behavior). Dibuka lagi saat panel ditutup. Hanya tampilan chat
 - Snapshot: PRE_deal-chat-scroll-lock_20261225 (tag PRE-deal-chat-scroll-lock), AFTER_deal-chat-scroll-lock_20261225
 ### deal-chat-enter-key (05003f5)
