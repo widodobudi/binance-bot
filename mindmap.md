@@ -120,6 +120,9 @@
 - Status: usulan strategi baru "KeltnerBreak-1D", tunggu izin Mas Budi
 
 ## Riwayat Patch
+### deal-chat-timestamps (HASH)
+- 25/12: permintaan Mas Budi: chat Diskusi menampilkan tanggal dan jam (WIB) di bawah tiap pesan Mas dan tiap jawaban AI (jawaban baru membawa field ts dari server, pesan baru Mas memakai jam browser zona Jakarta); huruf diperkecil (jawaban 11px, kotak ketik 13px; layar 480px ke bawah 12px/14px). Hanya fitur chat
+- Snapshot: PRE_deal-chat-timestamps_20261225 (tag PRE-deal-chat-timestamps), AFTER_deal-chat-timestamps_20261225
 ### deal-chat-strip-markdown (47c4660)
 - 25/12: Mas Budi melihat tanda ** tetap tampil di chat Diskusi walau AI sudah dilarang memakainya. Tanda markdown (**, # judul, tanda kutip terbalik) sekarang dibuang otomatis di server (jawaban baru) dan di layar (jawaban lama di riwayat). Pesan gagal memuat riwayat (biasanya karena server sedang restart saat deploy) diganti penjelasan yang lebih jelas. Hanya fitur chat
 - Snapshot: PRE_deal-chat-strip-markdown_20261225 (tag PRE-deal-chat-strip-markdown), AFTER_deal-chat-strip-markdown_20261225

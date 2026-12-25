@@ -24054,9 +24054,10 @@ refreshHuntingSignals();
      ter-render ulang saat tabel Active Deals refresh. Tombol "Diskusi" ada di tiap baris (onclick inline). -->
 <style>
 /* 25/12/2026 'deal-chat-font-size': HP 13px bubble / 14px input (14px+ avoids iOS auto-zoom); desktop 12px / 13px */
-.dc-bubble{font-size:13px}
-#dealchat-input{font-size:14px}
-@media (min-width:768px){.dc-bubble{font-size:12px}#dealchat-input{font-size:13px}}
+.dc-bubble{font-size:11px}
+.dc-time{font-size:9px;opacity:.65;margin-top:4px}
+#dealchat-input{font-size:13px}
+@media (max-width:480px){.dc-bubble{font-size:12px}.dc-time{font-size:10px}#dealchat-input{font-size:14px}}
 </style>
 <div id="dealchat-overlay" style="display:none;position:fixed;left:0;top:0;right:0;bottom:0;background:rgba(0,0,0,.6);z-index:10000">
   <div id="dealchat-sheet" style="position:absolute;left:0;right:0;bottom:0;max-width:640px;margin:0 auto;height:85vh;background:var(--surface,#1a1d2e);color:var(--text,#e2e8f0);border:1px solid var(--border,#2a2d3e);border-radius:12px 12px 0 0;display:flex;flex-direction:column;font-family:var(--font,monospace)">
@@ -24075,7 +24076,19 @@ refreshHuntingSignals();
 </div>
 <script>
 var _dealChatSym = null, _dealChatBusy = false;
-function _dealChatAdd(role, text) {
+function _dcFmt(ts) {
+    // ts "YYYY-MM-DD HH:MM:SS" (WIB, from the server) -> "DD/MM HH:MM:SS WIB"
+    var m = /^([0-9]{4})-([0-9]{2})-([0-9]{2}) ([0-9]{2}:[0-9]{2}:[0-9]{2})/.exec(String(ts || ''));
+    return m ? (m[3] + '/' + m[2] + ' ' + m[4] + ' WIB') : '';
+}
+function _dcNow() {
+    try {
+        var p = new Intl.DateTimeFormat('en-GB', {timeZone: 'Asia/Jakarta', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false}).formatToParts(new Date());
+        var g = {}; p.forEach(function(x){ g[x.type] = x.value; });
+        return g.day + '/' + g.month + ' ' + g.hour + ':' + g.minute + ':' + g.second + ' WIB';
+    } catch (e) { return ''; }
+}
+function _dealChatAdd(role, text, tsText) {
     var box = document.getElementById('dealchat-msgs');
     var wrap = document.createElement('div');
     wrap.style.cssText = 'display:flex;margin:6px 0;justify-content:' + (role === 'user' ? 'flex-end' : 'flex-start');
@@ -24086,6 +24099,14 @@ function _dealChatAdd(role, text) {
     // 25/12/2026 'deal-chat-strip-markdown': the AI still writes **bold** / # headings / `code` although told not to;
     // this screen shows plain text, so strip the markers (also cleans old saved answers).
     b.textContent = role === 'user' ? text : String(text).split('**').join('').replace(/^ {0,3}#{1,6} +/gm, '').split('`').join('');
+    // 25/12/2026 'deal-chat-timestamps': date + time (WIB) under every message that has one
+    var tt = tsText && tsText.length > 12 && tsText.charAt(4) === '-' ? _dcFmt(tsText) : (tsText || '');
+    if (tt) {
+        var tm = document.createElement('div');
+        tm.className = 'dc-time';
+        tm.textContent = tt;
+        b.appendChild(tm);
+    }
     wrap.appendChild(b);
     box.appendChild(wrap);
     box.scrollTop = box.scrollHeight;
@@ -24113,7 +24134,7 @@ function openDealChat(sym) {
             if (!d.messages.length) {
                 _dealChatAdd('assistant', 'Halo Mas Budi. Tanyakan apa saja tentang deal ' + String(sym).replace('USDT', '/USDT') + ' ini, misalnya kenapa deal ini dibuka, atau apa arti angka-angkanya.');
             }
-            d.messages.forEach(function(m){ _dealChatAdd(m.role, m.content); });
+            d.messages.forEach(function(m){ _dealChatAdd(m.role, m.content, m.ts); });
         })
         .catch(function(e){ box.innerHTML = ''; _dealChatErr('Gagal memuat riwayat: koneksi bermasalah.'); });
 }
@@ -24132,7 +24153,7 @@ function sendDealChat() {
     document.getElementById('dealchat-send').disabled = true;
     document.getElementById('dealchat-send').textContent = '...';
     inp.value = '';
-    _dealChatAdd('user', text);
+    _dealChatAdd('user', text, _dcNow());
     var wait = _dealChatAdd('assistant', 'Sedang mengetik...');
     fetch('/api/deal_chat', {
         method: 'POST', credentials: 'same-origin', headers: {'Content-Type': 'application/json'},
@@ -24140,7 +24161,7 @@ function sendDealChat() {
     }).then(function(r){ return r.json(); }).then(function(d) {
         if (wait.parentNode) wait.parentNode.removeChild(wait);
         if (_dealChatSym !== sym) return;
-        if (d.ok) { _dealChatAdd('assistant', d.reply); }
+        if (d.ok) { _dealChatAdd('assistant', d.reply, d.ts || _dcNow()); }
         else { _dealChatErr(d.error || 'Gagal mengirim pesan.'); inp.value = text; }
     }).catch(function(e) {
         if (wait.parentNode) wait.parentNode.removeChild(wait);
@@ -41069,9 +41090,10 @@ def deal_chat_handle(symbol: str, message: str) -> tuple:
         with _deal_chat_lock:
             hist = _deal_chat_load(symbol, opened_at)
             hist.append({"role": "user", "content": message, "ts": wib})
-            hist.append({"role": "assistant", "content": reply, "ts": now_wib().strftime("%Y-%m-%d %H:%M:%S"), "model": used_model})
+            a_ts = now_wib().strftime("%Y-%m-%d %H:%M:%S")
+            hist.append({"role": "assistant", "content": reply, "ts": a_ts, "model": used_model})
             _deal_chat_save(symbol, opened_at, hist)
-        return {"ok": True, "reply": reply, "model": used_model}, 200
+        return {"ok": True, "reply": reply, "model": used_model, "ts": a_ts}, 200
     except Exception as e:
         log(f"WARN deal_chat_handle: {type(e).__name__}: {str(e)[:150]}")
         return {"ok": False, "error": "Asisten sedang tidak bisa menjawab. Coba lagi sebentar lagi. (" + str(e)[:120] + ")"}, 500
