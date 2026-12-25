@@ -23176,6 +23176,7 @@ refreshRuleWatchAi();
           modal dgn Closed Deals) ditambahkan juga di sini -- lihat REMARK lengkap di
           openActiveDealChartModal() (dash.js). -->
           <button type="button" onclick="openActiveDealChartModal('{{ sym }}','{{ _sm.get(d.get('strategy',''),d.get('strategy','-')) }}','{{ d.get('opened_at','') }}',{{ d.get('entry_price',0) }},{{ d.get('last_price',0) }},'{{ d.get('strategy','') }}')" title="Chart candle + marker Entry/Average, harga sekarang (di dalam dashboard, deal masih berjalan)" style="margin-top:4px;background:var(--yellow);color:#1a1300;border:none;border-radius:4px;padding:3px 8px;font-size:10px;cursor:pointer;font-family:var(--font);white-space:nowrap">Chart Deal</button>
+          <button type="button" onclick="openDealChat('{{ sym }}')" title="Diskusi dengan asisten AI tentang deal ini (hanya membaca, tidak bisa mengubah apa pun)" style="margin-top:4px;background:#1f9d6b;color:#fff;border:none;border-radius:4px;padding:3px 8px;font-size:10px;cursor:pointer;font-family:var(--font);white-space:nowrap">Diskusi</button>
           <button type="button" onclick="refreshDealRow('{{ sym }}')" id="rrbtn-{{ sym }}" title="Refresh cuma baris ini (harga, profit, selisih wallet, status tier) -- tidak reload semua deal" style="margin-top:4px;background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:4px;padding:3px 8px;font-size:10px;cursor:pointer;font-family:var(--font);white-space:nowrap">&#8635; Refresh</button></td>
         <td style="white-space:nowrap">
           <div style="font-size:9px;color:var(--muted);margin-bottom:2px">{{ "Average" if d.get("add_fund_sent") else "Entry" }}</div>
@@ -24048,6 +24049,101 @@ refreshHuntingSignals();
 </script>
 </div>
 {% endif %}
+
+<!-- 25/12/2026: Diskusi deal (chat AI per deal aktif). Panel ini DI LUAR tabel supaya tidak ikut
+     ter-render ulang saat tabel Active Deals refresh. Tombol "Diskusi" ada di tiap baris (onclick inline). -->
+<div id="dealchat-overlay" style="display:none;position:fixed;left:0;top:0;right:0;bottom:0;background:rgba(0,0,0,.6);z-index:10000">
+  <div id="dealchat-sheet" style="position:absolute;left:0;right:0;bottom:0;max-width:640px;margin:0 auto;height:85vh;background:var(--surface,#1a1d2e);color:var(--text,#e2e8f0);border:1px solid var(--border,#2a2d3e);border-radius:12px 12px 0 0;display:flex;flex-direction:column;font-family:var(--font,monospace)">
+    <div style="display:flex;align-items:center;justify-content:space-between;padding:10px 12px;border-bottom:1px solid var(--border,#2a2d3e)">
+      <div><b id="dealchat-title" style="font-size:13px">Diskusi</b>
+        <div style="font-size:10px;color:var(--muted,#8892a4)">Asisten AI hanya membaca &amp; berdiskusi. Tidak bisa menutup atau mengubah deal.</div></div>
+      <button type="button" onclick="closeDealChat()" style="background:transparent;color:var(--text,#e2e8f0);border:1px solid var(--border,#2a2d3e);border-radius:4px;padding:4px 10px;font-size:12px;cursor:pointer">Tutup</button>
+    </div>
+    <div id="dealchat-msgs" style="flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:10px 12px"></div>
+    <div id="dealchat-err" style="display:none;color:#ff4f6a;font-size:11px;padding:0 12px 4px"></div>
+    <div style="display:flex;gap:6px;padding:8px 12px;border-top:1px solid var(--border,#2a2d3e)">
+      <textarea id="dealchat-input" rows="2" maxlength="2000" placeholder="Tulis pertanyaan tentang deal ini..." style="flex:1;resize:none;background:var(--bg,#0f1117);color:var(--text,#e2e8f0);border:1px solid var(--border,#2a2d3e);border-radius:6px;padding:6px;font-size:14px;font-family:inherit"></textarea>
+      <button type="button" id="dealchat-send" onclick="sendDealChat()" style="background:#1f9d6b;color:#fff;border:none;border-radius:6px;padding:0 14px;font-size:13px;cursor:pointer">Kirim</button>
+    </div>
+  </div>
+</div>
+<script>
+var _dealChatSym = null, _dealChatBusy = false;
+function _dealChatAdd(role, text) {
+    var box = document.getElementById('dealchat-msgs');
+    var wrap = document.createElement('div');
+    wrap.style.cssText = 'display:flex;margin:6px 0;justify-content:' + (role === 'user' ? 'flex-end' : 'flex-start');
+    var b = document.createElement('div');
+    b.style.cssText = 'max-width:88%;padding:8px 10px;border-radius:10px;font-size:13px;line-height:1.45;white-space:pre-wrap;word-wrap:break-word;overflow-wrap:anywhere;' +
+        (role === 'user' ? 'background:#1f6feb;color:#fff' : 'background:var(--bg,#0f1117);border:1px solid var(--border,#2a2d3e)');
+    b.textContent = text;
+    wrap.appendChild(b);
+    box.appendChild(wrap);
+    box.scrollTop = box.scrollHeight;
+    return wrap;
+}
+function _dealChatErr(msg) {
+    var e = document.getElementById('dealchat-err');
+    e.textContent = msg || '';
+    e.style.display = msg ? 'block' : 'none';
+}
+function openDealChat(sym) {
+    _dealChatSym = sym;
+    _dealChatErr('');
+    document.getElementById('dealchat-title').textContent = 'Diskusi ' + String(sym).replace('USDT', '/USDT');
+    var box = document.getElementById('dealchat-msgs');
+    box.innerHTML = '';
+    document.getElementById('dealchat-overlay').style.display = 'block';
+    var loading = _dealChatAdd('assistant', 'Memuat riwayat chat...');
+    fetch('/api/deal_chat?symbol=' + encodeURIComponent(sym), {credentials: 'same-origin'})
+        .then(function(r){ return r.json(); })
+        .then(function(d) {
+            if (_dealChatSym !== sym) return;
+            box.innerHTML = '';
+            if (!d.ok) { _dealChatErr(d.error || 'Gagal memuat riwayat.'); return; }
+            if (!d.messages.length) {
+                _dealChatAdd('assistant', 'Halo Mas Budi. Tanyakan apa saja tentang deal ' + String(sym).replace('USDT', '/USDT') + ' ini, misalnya kenapa deal ini dibuka, atau apa arti angka-angkanya.');
+            }
+            d.messages.forEach(function(m){ _dealChatAdd(m.role, m.content); });
+        })
+        .catch(function(e){ box.innerHTML = ''; _dealChatErr('Gagal memuat riwayat: koneksi bermasalah.'); });
+}
+function closeDealChat() {
+    document.getElementById('dealchat-overlay').style.display = 'none';
+    _dealChatSym = null;
+}
+function sendDealChat() {
+    if (_dealChatBusy || !_dealChatSym) return;
+    var inp = document.getElementById('dealchat-input');
+    var text = inp.value.trim();
+    if (!text) return;
+    var sym = _dealChatSym;
+    _dealChatBusy = true;
+    _dealChatErr('');
+    document.getElementById('dealchat-send').disabled = true;
+    document.getElementById('dealchat-send').textContent = '...';
+    inp.value = '';
+    _dealChatAdd('user', text);
+    var wait = _dealChatAdd('assistant', 'Sedang mengetik...');
+    fetch('/api/deal_chat', {
+        method: 'POST', credentials: 'same-origin', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({symbol: sym, message: text})
+    }).then(function(r){ return r.json(); }).then(function(d) {
+        if (wait.parentNode) wait.parentNode.removeChild(wait);
+        if (_dealChatSym !== sym) return;
+        if (d.ok) { _dealChatAdd('assistant', d.reply); }
+        else { _dealChatErr(d.error || 'Gagal mengirim pesan.'); inp.value = text; }
+    }).catch(function(e) {
+        if (wait.parentNode) wait.parentNode.removeChild(wait);
+        _dealChatErr('Gagal mengirim: koneksi bermasalah atau sesi login habis. Coba muat ulang halaman.');
+        inp.value = text;
+    }).then(function() {
+        _dealChatBusy = false;
+        var sb = document.getElementById('dealchat-send');
+        sb.disabled = false; sb.textContent = 'Kirim';
+    });
+}
+</script>
 
 <script src="/dash.js?v=1786097338"></script>
 <script>
@@ -36359,6 +36455,21 @@ def run_web_dashboard():
             )
             return redirect("/")
 
+        # 25/12/2026 (permintaan Mas Budi): chat diskusi per deal aktif (tombol "Diskusi"). READ-ONLY,
+        # dilindungi login dashboard yang sama (dashboard_login_required via before_request; /api/*
+        # tanpa login -> 401). Logika di deal_chat_handle()/deal_chat_history().
+        @app.route("/api/deal_chat", methods=["GET", "POST"])
+        def api_deal_chat():
+            try:
+                if request.method == "POST":
+                    data = request.get_json(force=True, silent=True) or {}
+                    res, code = deal_chat_handle(data.get("symbol", ""), data.get("message", ""))
+                else:
+                    res, code = deal_chat_history(request.args.get("symbol", ""))
+                return jsonify(res), code
+            except Exception as e:
+                return jsonify({"ok": False, "error": "Gagal: " + str(e)[:120]}), 500
+
         @app.route("/resend_open_notification", methods=["POST"])
         def resend_open_notification():
             symbol = str((request.get_json(force=True, silent=True) or {}).get("symbol", "")).upper().replace("/", "")
@@ -40707,6 +40818,262 @@ def _gemini_ai_call(prompt: str) -> str:
     with _urllib_req.urlopen(req, timeout=AI_DECISION_TIMEOUT) as resp:
         body = _json.loads(resp.read())
     return body["candidates"][0]["content"]["parts"][0]["text"].strip()
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+# DEAL CHAT (25/12/2026, permintaan Mas Budi: tombol "Diskusi" per deal aktif di tab MONITOR,
+# bisa dibuka dari HP walau notebook mati). READ-ONLY: hanya memanggil API Anthropic (tidak ada
+# panggilan exchange, tidak ada aksi trading). Riwayat chat disimpan per-deal di
+# DATA_DIR/deal_chats/*.json. Auth: sama dgn semua endpoint dashboard (before_request login).
+# ══════════════════════════════════════════════════════════════════════════════
+DEAL_CHAT_MODEL = "claude-sonnet-5-6"        # coba dulu; kalau error -> AI_DECISION_MODEL_BABAK1 (Haiku)
+DEAL_CHAT_MAX_TOKENS = 900
+DEAL_CHAT_MAX_MSG_CHARS = 2000
+DEAL_CHAT_RATE_PER_HOUR = 30
+DEAL_CHAT_MODEL_HISTORY = 40                 # pesan terakhir yg dikirim ke model
+DEAL_CHAT_STORE_MAX = 200                    # batas pesan tersimpan per deal
+DEAL_CHAT_CONTEXT_CAP = 12000                # batas karakter konteks (system prompt)
+DEAL_CHAT_DIR = os.path.join(DATA_DIR, "deal_chats")
+_deal_chat_lock = threading.Lock()
+_deal_chat_rate = {}                         # {symbol: [timestamp, ...]}
+
+DEAL_CHAT_SYSTEM_PROMPT = (
+    "Kamu adalah asisten diskusi untuk Mas Budi tentang SATU deal trading yang sedang berjalan di bot "
+    "pacific-grace (data deal ada di bagian KONTEKS DEAL di bawah). Aturan wajib:\n"
+    "1. Pakai bahasa Indonesia yang sederhana dan jelas; Mas Budi bukan orang teknis. Jawab ringkas, langsung ke inti.\n"
+    "2. Setiap angka yang kamu sebut harus dijelaskan dasarnya dengan kata-kata biasa (rumusnya apa, dari data mana).\n"
+    "3. JANGAN pernah memakai simbol + atau - untuk arti naik atau turun. Tulis kata naik, turun, bertambah, berkurang. "
+    "Untuk nilai riil tulis 'untung X%' atau 'rugi X%' atau 'minus X%'.\n"
+    "4. Jangan pernah menulis 'uang asli'; tulis 'Real/Live'.\n"
+    "5. Kalau sebuah data tidak ada atau tidak kamu ketahui, katakan terus terang. Jangan mengarang angka, alasan, atau kejadian.\n"
+    "6. Kamu HANYA BISA MEMBACA dan berdiskusi. Kamu tidak bisa menutup, membeli, menjual, membatalkan, atau mengubah apa pun "
+    "di deal atau bot. Kalau diminta, jelaskan bahwa kamu tidak bisa dan Mas Budi harus melakukannya sendiri lewat dashboard.\n"
+    "7. Kamu BUKAN sesi Claude di VS Code dan tidak punya ingatan tentang percakapan lain; hanya tahu isi chat ini dan konteks di bawah.\n"
+    "8. Beri pandangan yang jujur dan seimbang, bukan janji hasil. Ini bukan nasihat keuangan yang pasti."
+)
+
+
+def _deal_chat_safe_name(symbol: str, opened_at: str) -> str:
+    raw = f"{symbol}__{opened_at or 'na'}"
+    return re.sub(r"[^A-Za-z0-9_.-]", "_", raw)[:120] + ".json"
+
+
+def _deal_chat_path(symbol: str, opened_at: str) -> str:
+    return os.path.join(DEAL_CHAT_DIR, _deal_chat_safe_name(symbol, opened_at))
+
+
+def _deal_chat_load(symbol: str, opened_at: str) -> list:
+    try:
+        p = _deal_chat_path(symbol, opened_at)
+        if os.path.exists(p):
+            with open(p, "r", encoding="utf-8") as f:
+                data = json.load(f)
+            msgs = data.get("messages", []) if isinstance(data, dict) else []
+            return [m for m in msgs if isinstance(m, dict) and m.get("role") in ("user", "assistant")]
+    except Exception as e:
+        log(f"WARN deal_chat load: {type(e).__name__}")
+    return []
+
+
+def _deal_chat_save(symbol: str, opened_at: str, msgs: list):
+    os.makedirs(DEAL_CHAT_DIR, exist_ok=True)
+    p = _deal_chat_path(symbol, opened_at)
+    tmp = p + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump({"symbol": symbol, "opened_at": opened_at, "messages": msgs[-DEAL_CHAT_STORE_MAX:]},
+                  f, ensure_ascii=False)
+    os.replace(tmp, p)
+
+
+def _deal_chat_rate_ok(symbol: str) -> bool:
+    """True kalau masih di bawah DEAL_CHAT_RATE_PER_HOUR pesan/jam utk deal ini (dan mencatat 1 pemakaian)."""
+    now = time.time()
+    with _deal_chat_lock:
+        lst = [t for t in _deal_chat_rate.get(symbol, []) if now - t < 3600]
+        if len(lst) >= DEAL_CHAT_RATE_PER_HOUR:
+            _deal_chat_rate[symbol] = lst
+            return False
+        lst.append(now)
+        _deal_chat_rate[symbol] = lst
+        return True
+
+
+def _deal_chat_ai_log_tail(symbol: str, max_blocks: int = 4, per_block: int = 2200) -> str:
+    """Ambil entri OPEN-DECISION / AI-BATCH-ANALYSIS terbaru utk symbol ini dari ekor ai_decisions_log.txt
+    (baca <=600KB terakhir saja). Return teks, atau '' kalau tidak ada/tidak terbaca."""
+    try:
+        if not os.path.exists(AI_DECISIONS_LOG):
+            return ""
+        size = os.path.getsize(AI_DECISIONS_LOG)
+        with open(AI_DECISIONS_LOG, "rb") as f:
+            if size > 600000:
+                f.seek(size - 600000)
+            content = f.read().decode("utf-8", errors="replace")
+        sep = "─" * 36
+        base = symbol.upper()
+        pair = to_display_pair(base)
+        out = []
+        for b in content.split(sep):
+            b = b.strip()
+            if not b or ("OPEN-DECISION" not in b and "AI-BATCH-ANALYSIS" not in b):
+                continue
+            bu = b.upper()
+            if base in bu or pair.upper() in bu:
+                out.append(b)
+        return "\n\n".join(x[:per_block] for x in out[-max_blocks:])
+    except Exception as e:
+        log(f"WARN deal_chat ai_log_tail: {type(e).__name__}")
+        return ""
+
+
+def _deal_chat_build_context(symbol: str, deal: dict) -> str:
+    """Susun konteks kompak (<= DEAL_CHAT_CONTEXT_CAP karakter) utk system prompt."""
+    parts = []
+    # 1) data deal: hanya nilai skalar, buang kunci yg mengandung secret/key/token
+    rows = []
+    for k, v in deal.items():
+        kl = str(k).lower()
+        if any(w in kl for w in ("secret", "token", "apikey", "api_key", "password")):
+            continue
+        if isinstance(v, (str, int, float, bool)):
+            sv = str(v)
+            if len(sv) > 200:
+                sv = sv[:200] + "..."
+            rows.append(f"{k}: {sv}")
+        elif isinstance(v, (list, dict)):
+            try:
+                sv = json.dumps(v, ensure_ascii=False, default=str)
+            except Exception:
+                sv = "(tidak terbaca)"
+            rows.append(f"{k}: {sv[:200]}{'...' if len(sv) > 200 else ''}")
+    # profit % dihitung sendiri dari data deal (supaya jelas dasarnya)
+    try:
+        ep = float(deal.get("entry_price", 0) or 0)
+        lp = float(deal.get("last_price", 0) or 0)
+        if ep > 0 and lp > 0:
+            rows.append(f"[dihitung] selisih harga sekarang vs entry/average = {(lp / ep - 1) * 100:.2f}% "
+                        f"(rumus: harga sekarang dibagi harga entry dikurangi 1, belum termasuk fee)")
+    except Exception:
+        pass
+    parts.append("KONTEKS DEAL (" + symbol + ", dari memori bot saat ini):\n" + "\n".join(rows)[:5000])
+    # 2) keputusan AI dari log
+    tail = _deal_chat_ai_log_tail(symbol)
+    if tail:
+        parts.append("RIWAYAT KEPUTUSAN AI UNTUK KOIN INI (ai_decisions_log.txt, terbaru di bawah):\n" + tail)
+    else:
+        parts.append("RIWAYAT KEPUTUSAN AI UNTUK KOIN INI: TIDAK TERSEDIA (tidak ditemukan di log).")
+    # 3) syarat entry strategi
+    parts.append("RINGKASAN SYARAT ENTRY STRATEGI: TIDAK TERSEDIA di chat ini; angka syarat yang lolos hanya ada jika "
+                 "tercantum di riwayat keputusan AI di atas. Jangan mengarang syaratnya.")
+    ctx = "\n\n".join(parts)
+    return ctx[:DEAL_CHAT_CONTEXT_CAP]
+
+
+def _deal_chat_http(system: str, messages: list, model: str, api_key: str) -> str:
+    """Satu panggilan HTTP ke Anthropic Messages API (dengan system prompt + riwayat chat). Tidak mencatat
+    key maupun isi prompt ke log."""
+    body = {"model": model, "max_tokens": DEAL_CHAT_MAX_TOKENS, "system": system, "messages": messages}
+    req = _urllib_req.Request(
+        "https://api.anthropic.com/v1/messages",
+        data=json.dumps(body).encode(),
+        headers={"Content-Type": "application/json", "x-api-key": api_key,
+                 "anthropic-version": "2023-06-01"},
+        method="POST")
+    try:
+        with _urllib_req.urlopen(req, timeout=60) as resp:
+            rb = json.loads(resp.read())
+    except _urllib_err.HTTPError as e:
+        try:
+            eb = e.read().decode("utf-8", errors="replace")
+            em = json.loads(eb).get("error", {}).get("message", "")
+        except Exception:
+            em = ""
+        raise RuntimeError(f"HTTP {e.code}: {em or e.reason}")
+    for block in (rb.get("content", []) or []):
+        if isinstance(block, dict) and block.get("type") == "text" and block.get("text"):
+            return block["text"].strip()
+    raise RuntimeError("Respons AI tidak berisi teks")
+
+
+def _deal_chat_ai(system: str, messages: list) -> tuple:
+    """Return (teks, model_dipakai). Coba DEAL_CHAT_MODEL, lalu Haiku; tiap model coba akun utama lalu
+    cadangan (ANTHROPIC_API_KEY_2) hanya kalau error kredit."""
+    if not ANTHROPIC_API_KEY:
+        raise RuntimeError("ANTHROPIC_API_KEY belum di-set di server")
+    last_err = "unknown"
+    for model in (DEAL_CHAT_MODEL, AI_DECISION_MODEL_BABAK1):
+        try:
+            try:
+                return _deal_chat_http(system, messages, model, ANTHROPIC_API_KEY), model
+            except RuntimeError as e:
+                m = str(e).lower()
+                if ("credit" in m or "billing" in m or "insufficient" in m) and ANTHROPIC_API_KEY_2:
+                    return _deal_chat_http(system, messages, model, ANTHROPIC_API_KEY_2), model
+                raise
+        except Exception as e:
+            last_err = str(e)[:200]
+            log(f"WARN deal_chat AI model={model}: {last_err[:120]}")
+    raise RuntimeError(last_err)
+
+
+def deal_chat_handle(symbol: str, message: str) -> tuple:
+    """Proses 1 pesan chat. Return (dict_json, http_status). Tidak pernah melempar exception."""
+    try:
+        symbol = str(symbol or "").upper().replace("/", "").strip()
+        message = str(message or "").strip()
+        if not symbol:
+            return {"ok": False, "error": "Simbol koin kosong."}, 400
+        if not message:
+            return {"ok": False, "error": "Pesan kosong."}, 400
+        if len(message) > DEAL_CHAT_MAX_MSG_CHARS:
+            return {"ok": False, "error": f"Pesan terlalu panjang (maksimal {DEAL_CHAT_MAX_MSG_CHARS} karakter)."}, 400
+        with active_deals_lock:
+            deal = dict(active_deals.get(symbol, {}))
+        if not deal:
+            return {"ok": False, "error": f"{symbol} tidak ada di deal aktif."}, 404
+        opened_at = str(deal.get("opened_at") or deal.get("opened_at_wib") or "")
+        if not _deal_chat_rate_ok(symbol):
+            return {"ok": False, "error": f"Batas {DEAL_CHAT_RATE_PER_HOUR} pesan per jam untuk deal ini tercapai. Coba lagi nanti."}, 429
+        with _deal_chat_lock:
+            hist = _deal_chat_load(symbol, opened_at)
+        wib = now_wib().strftime("%Y-%m-%d %H:%M:%S")
+        model_msgs = [{"role": m["role"], "content": str(m.get("content", ""))} for m in hist[-DEAL_CHAT_MODEL_HISTORY:]]
+        model_msgs.append({"role": "user", "content": message})
+        # API Anthropic mewajibkan pesan pertama = user dan peran selang-seling
+        while model_msgs and model_msgs[0]["role"] != "user":
+            model_msgs.pop(0)
+        fixed = []
+        for m in model_msgs:
+            if fixed and fixed[-1]["role"] == m["role"]:
+                fixed[-1]["content"] += "\n" + m["content"]
+            else:
+                fixed.append(dict(m))
+        system = DEAL_CHAT_SYSTEM_PROMPT + f"\n\nWaktu sekarang (WIB): {wib}\n\n" + _deal_chat_build_context(symbol, deal)
+        reply, used_model = _deal_chat_ai(system, fixed)
+        with _deal_chat_lock:
+            hist = _deal_chat_load(symbol, opened_at)
+            hist.append({"role": "user", "content": message, "ts": wib})
+            hist.append({"role": "assistant", "content": reply, "ts": now_wib().strftime("%Y-%m-%d %H:%M:%S"), "model": used_model})
+            _deal_chat_save(symbol, opened_at, hist)
+        return {"ok": True, "reply": reply, "model": used_model}, 200
+    except Exception as e:
+        log(f"WARN deal_chat_handle: {type(e).__name__}: {str(e)[:150]}")
+        return {"ok": False, "error": "Asisten sedang tidak bisa menjawab. Coba lagi sebentar lagi. (" + str(e)[:120] + ")"}, 500
+
+
+def deal_chat_history(symbol: str) -> tuple:
+    try:
+        symbol = str(symbol or "").upper().replace("/", "").strip()
+        with active_deals_lock:
+            deal = dict(active_deals.get(symbol, {}))
+        if not deal:
+            return {"ok": False, "error": f"{symbol} tidak ada di deal aktif."}, 404
+        opened_at = str(deal.get("opened_at") or deal.get("opened_at_wib") or "")
+        with _deal_chat_lock:
+            hist = _deal_chat_load(symbol, opened_at)
+        return {"ok": True, "symbol": symbol, "messages": hist[-DEAL_CHAT_STORE_MAX:]}, 200
+    except Exception as e:
+        return {"ok": False, "error": "Gagal membaca riwayat chat: " + str(e)[:120]}, 500
 
 
 def _ai_call(prompt: str, model: str = None) -> str:

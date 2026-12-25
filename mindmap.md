@@ -120,6 +120,9 @@
 - Status: usulan strategi baru "KeltnerBreak-1D", tunggu izin Mas Budi
 
 ## Riwayat Patch
+### deal-chat (HASH)
+- 25/12: permintaan Mas Budi: tombol "Diskusi" per deal aktif (tab MONITOR > Active Deals) membuka panel chat (cocok HP) dengan asisten AI yang jalan penuh di server, jadi tetap bisa dipakai walau notebook mati. Endpoint baru GET/POST /api/deal_chat (dilindungi login dashboard yang sama), model DEAL_CHAT_MODEL (claude-sonnet-5-6, cadangan Haiku), konteks = data deal + keputusan AI dari ai_decisions_log.txt, riwayat per deal di DATA_DIR/deal_chats/. Batas 30 pesan/jam per deal, 2000 karakter/pesan. Hanya membaca, tidak menyentuh trading/order/exchange
+- Snapshot: PRE_deal-chat_* (tag PRE-deal-chat), AFTER_deal-chat_*
 ### tc4h-log-candidate-detail (50d1b71)
 - 25/12: permintaan Mas Budi (angka tiap syarat PUMP dan alasan AI tidak ada di log Railway): (1) TrenKonfirmasi-4h mencatat per kandidat teratas angka tepat 4 syarat wajib (ATR% vs median, gap EMA20, RVOL, RSI, BB%b, akselerasi); (2) alasan lengkap AI (keputusan OPEN individual dan AI batch rank) ikut ditulis ke log runtime satu baris (maks 2000 karakter), sebelumnya hanya di ai_decisions_log.txt. Hanya logging, perilaku tidak berubah
 - Snapshot: PRE_tc4h-log-candidate-detail_20261225 (tag PRE-tc4h-log-candidate-detail), AFTER_tc4h-log-candidate-detail_20261225
