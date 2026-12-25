@@ -5996,6 +5996,11 @@ def load_active_deals():
         with active_deals_lock:
             for _d in active_deals.values():
                 _d.pop('_closing', None)
+            # 25/12/2026 'deal-entry-base-display': one-time backfill of the original entry price for the PUMP deal that was already
+            # add-funded before this patch (price taken from the OPEN log line: "[BINANCE] OPEN PUMPUSDT: qty=9367.22 avg=0.003200").
+            _pd = active_deals.get('PUMPUSDT')
+            if _pd and _pd.get('add_fund_sent') and not _pd.get('entry_base') and str(_pd.get('opened_at', '')).startswith('2026-12-25 08:41'):
+                _pd['entry_base'] = 0.0032
         log(f"   Loaded active_deals: {list(active_deals.keys())}")
         # ── Reconciliation startup (Binance direct mode only) ──────────────────
         # Cek setiap deal apakah masih ada posisi di Binance wallet.
@@ -9642,6 +9647,12 @@ def send_add_funds(symbol: str, volume, strategy: str = 'brkX2', delay: int = 15
                         new_qty  = prev_qty + result["qty"]
                         prev_cost = prev_qty * active_deals[symbol].get("entry_price", result["price_avg"])
                         new_cost  = prev_cost + result["qty"] * result["price_avg"]
+                        # 25/12/2026 'deal-entry-base-display' (Mas Budi): keep the ORIGINAL entry price before it is overwritten by
+                        # the new average (first add-fund only), so the dashboard can show Entry above Average.
+                        try:
+                            active_deals[symbol].setdefault("entry_base", float(active_deals[symbol].get("entry_price") or result["price_avg"]))
+                        except Exception:
+                            pass
                         active_deals[symbol]["qty_coin"]    = new_qty
                         active_deals[symbol]["entry_price"] = new_cost / new_qty if new_qty > 0 else result["price_avg"]
                         # 21/09/2026 (BUG, temuan Mas Budi: trailing menutup deal rugi): add-fund menurunkan harga
@@ -23179,6 +23190,10 @@ refreshRuleWatchAi();
           <button type="button" onclick="openDealChat('{{ sym }}')" title="Diskusi dengan asisten AI tentang deal ini (hanya membaca, tidak bisa mengubah apa pun)" style="margin-top:4px;background:#1f9d6b;color:#fff;border:none;border-radius:4px;padding:3px 8px;font-size:10px;cursor:pointer;font-family:var(--font);white-space:nowrap">Diskusi</button>
           <button type="button" onclick="refreshDealRow('{{ sym }}')" id="rrbtn-{{ sym }}" title="Refresh cuma baris ini (harga, profit, selisih wallet, status tier) -- tidak reload semua deal" style="margin-top:4px;background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:4px;padding:3px 8px;font-size:10px;cursor:pointer;font-family:var(--font);white-space:nowrap">&#8635; Refresh</button></td>
         <td style="white-space:nowrap">
+          {% if d.get("add_fund_sent") and d.get("entry_base") and (d.get("entry_base")|float - d.get("entry_price",0)|float)|abs > 0 %}
+          <div style="font-size:9px;color:var(--muted);margin-bottom:2px">Entry</div>
+          <div style="margin-bottom:5px">{{ fmt_price(d.get("entry_base",0)) }}</div>
+          {% endif %}
           <div style="font-size:9px;color:var(--muted);margin-bottom:2px">{{ "Average" if d.get("add_fund_sent") else "Entry" }}</div>
           <div><span id="ep-{{ sym }}" style="cursor:pointer;text-decoration:underline dotted" title="Klik untuk edit" onclick="editEntry('{{ sym }}','{{ fmt_price(d.get(\"entry_price\",0)) }}')">{{ fmt_price(d.get("entry_price",0)) }}</span></div>
           <div style="font-size:9px;color:var(--muted);margin-top:3px">Skrg: {{ fmt_price(d.get("last_price",0)) if d.get("last_price") else "-" }}</div>
