@@ -120,6 +120,9 @@
 - Status: usulan strategi baru "KeltnerBreak-1D", tunggu izin Mas Budi
 
 ## Riwayat Patch
+### proof-tab-v2 (HASH)
+- 25/12: pasang ulang tab PROOF setelah crash 19:46 (lihat rollback-proof-tab). Perbaikan: seluruh blok PROOF (konstanta, fungsi catat/pelacak/catatan 2 jam) DIPINDAH ke SESUDAH baris DATA_DIR, jadi tidak ada lagi NameError tingkat modul. Isi fungsional sama dengan proof-tab (tab PROOF, /api/proof dilindungi login, catatan tiap 2 jam, pelacak harga 1/4/24/48 jam, gerbang BB%b dicek setelah semua syarat wajib lain). Pemeriksaan baru sebelum push: (1) pemeriksa urutan nama tingkat modul (order_check.py; terbukti menandai baris 937-938 DATA_DIR pada versi yang crash, 0 masalah pada versi sehat dan versi baru), (2) modul bot SUNGGUHAN dimuat di folder percobaan (kunci palsu, internet diputus) dan fungsi PROOF dijalankan: IMPORT_OK, dedup, payload, serialisasi JSON
+- Snapshot: PRE_proof-tab-v2_20261225 (tag PRE-proof-tab-v2), AFTER_proof-tab-v2_20261225
 ### rollback-proof-tab (HASH)
 - 25/12 19:47 WIB: deploy proof-tab (7294276) CRASH-LOOP di Railway: NameError 'DATA_DIR' is not defined di baris 937 (konstanta PROOF_EVENTS_FILE memakai DATA_DIR di tingkat modul, padahal DATA_DIR baru didefinisikan lebih bawah di berkas). Bot mati beberapa menit. Rollback darurat: binance_screener.py dikembalikan ke c4f3457 (kondisi sebelum tab PROOF, gerbang BB%b tetap aktif). Tab PROOF akan dipasang ulang setelah diperbaiki dan DIUJI dengan memuat modul sungguhan (bukan hanya py_compile). Pelajaran: py_compile tidak menangkap NameError tingkat modul
 - Snapshot: PRE_rollback-proof-tab_20261225
