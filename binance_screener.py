@@ -23039,7 +23039,7 @@ def tp_tier_clear(sym: str) -> None:
     with _tp_tier_lock:
         overrides = load_deal_overrides()
         if sym in overrides:
-            for k in ("tp_tiers", "tp_tiers_base_qty", "tp_tier_fills"):
+            for k in ("tp_tiers", "tp_tiers_base_qty", "tp_tier_fills", "hold_no_sell"):   # 26/12/2026 'hold-open-always': a "Hold" tick belongs to ONE deal, drop it when the deal closes
                 overrides[sym].pop(k, None)
             save_deal_overrides(overrides)
 
@@ -23968,7 +23968,7 @@ refreshRuleWatchAi();
             </form>
             <button type="button" onclick="rowCloseDeal('{{ sym }}')" style="width:100%;background:var(--red);color:#fff;border:none;border-radius:4px;padding:4px 6px;font-size:10px;cursor:pointer;font-family:var(--font);white-space:nowrap">Close</button>
             {% set _hns_active = d.get("hold_no_sell_active") %}
-            <form method="POST" action="/toggle" style="{{ '' if _hns_active else 'opacity:0.4' }}" title="{{ 'Deal ini sudah dekat hard-stop/timeout-rugi -- checkbox aktif.' if _hns_active else 'Belum dekat hard-stop atau timeout-rugi -- checkbox terkunci, otomatis aktif begitu mendekat.' }} Tercentang = kalau hard-stop ATAU timeout (batas candle) kesulut sementara deal lagi rugi, koin di-HOLD (tidak dijual), catat sebagai loss, cooldown 96j. Timeout yg closing untung tetap dijual normal. Uncheck = tetap dijual seperti biasa.">
+            <form method="POST" action="/toggle" style="{{ '' if _hns_active else 'opacity:0.4' }}" title="{{ 'Deal ini sudah dekat hard-stop/timeout-rugi.' if d.get('hold_no_sell_near') else 'Belum dekat hard-stop atau timeout-rugi, tetapi kotak ini boleh dicentang kapan saja (sejak 26/12/2026).' }} Tercentang = kalau hard-stop ATAU timeout (batas candle) kesulut sementara deal lagi rugi, koin di-HOLD (tidak dijual), catat sebagai loss, cooldown 96j. Timeout yg closing untung tetap dijual normal. Uncheck = tetap dijual seperti biasa.">
               <input type="hidden" name="sym" value="{{ sym }}">
               <input type="hidden" name="key" value="hold_no_sell">
               <label style="display:flex;align-items:center;gap:3px;cursor:{{ 'pointer' if _hns_active else 'not-allowed' }}">
@@ -37125,7 +37125,10 @@ def run_web_dashboard():
                     _candle_sec_d = _candle_seconds_for_strategy(_strat_d)
                     _remaining_sec_d = _hold_limit_sec_d - (time.time() - _opened_ts_s)
                     _near_timeout_loss = 0 <= _remaining_sec_d <= _candle_sec_d
-                dd["hold_no_sell_active"] = bool(_near_hardstop or _near_timeout_loss)
+                # 26/12/2026 'hold-open-always' (Mas Budi: "A. Cara 1 soal Hold"): the box is now ALWAYS enabled so he can tick it at any time for a deal he wants to keep;
+                # 'hold_no_sell_near' keeps the old "near hard stop / timeout while losing" state for the tooltip only. The flag is dropped again when the deal closes (tp_tier_clear).
+                dd["hold_no_sell_near"] = bool(_near_hardstop or _near_timeout_loss)
+                dd["hold_no_sell_active"] = True
                 try:   # 26/12/2026 'deal-extend-timeout': the extension box is only enabled near the time limit (or when already ticked)
                     _ew, _el = extend_timeout_window(dd)
                     dd["extend_timeout_open"] = bool(_ew)
@@ -42990,6 +42993,163 @@ def grade_kelayakan_line(symbol: str, strategy: str):
     return f"Grade kelayakan open (empiris, histori 2022-2026, info tambahan BUKAN syarat wajib): {g}/10\n"
 
 
+# ── Performance state for the AI (26/12/2026 'perf-ai-info', Mas Budi: "aplikasikan script Performance itu tapi pembobotannya mesti diperbaiki") ──
+# Based on the TradingView "Performance" indicator (1h ... All Time table + grade), with a CORRECTED weighting. Original problem: the weights put 2.25 of 4.4 on the
+# long term, and 5Y, 10Y and All Time are the SAME number for any coin younger than 5 years (counted 3x), so grade D simply meant "fell since listing"
+# (almost every altcoin). New weights (Claude's judgement, NOT backtested): short/medium horizon dominates; long term is a single "since listing" entry
+# (5Y/10Y only when the coin is that old). Grade A >= 0.6, B >= 0.2, C >= -0.2, else D on the weighted score (-1..1). INFORMATION ONLY for the AI (no gate).
+# Applied only to strategies that call the AI at open AND are not contrarian by design: TrenKonfirmasi-4h (TG-Calm, Wyckoff-Spring and PanicBounce do not call AI at open).
+PERF_AI_INFO_ENABLED = True
+PERF_AI_LABELS = ('TrenKonfirmasi-4h',)
+PERF_WEIGHTS = {'1h': 1.0, '4h': 1.5, '6h': 1.0, '12h': 2.0, '1D': 2.5, '1W': 2.5, '1M': 1.5, '3M': 1.0, '6M': 0.5,
+                'YTD': 0.5, '1Y': 0.5, '5Y': 0.25, '10Y': 0.25, 'All Time': 0.5}
+PERF_CACHE_SEC = 300
+_perf_cache = {}
+_perf_lock = threading.Lock()
+
+
+def _perf_klines(symbol, interval, limit, start_ms=None):
+    params = {'symbol': symbol, 'interval': interval, 'limit': int(limit)}
+    if start_ms is not None:
+        params['startTime'] = int(start_ms)
+    r = _binance_get("/api/v3/klines", params=params, timeout=15)
+    if r is None:
+        return None
+    try:
+        data = r.json()
+        return data if isinstance(data, list) and data else None
+    except Exception:
+        return None
+
+
+def _perf_ref_open(klines, target_ms, step_ms):
+    """Open of the candle that contains target_ms; None when the coin did not exist yet (target before the first candle) or data is missing."""
+    if not klines:
+        return None
+    first = int(klines[0][0])
+    if target_ms < first:
+        return None
+    for k in klines:
+        t = int(k[0])
+        if t <= target_ms < t + step_ms:
+            return float(k[1])
+    return None
+
+
+def perf_state(symbol):
+    """Performance table + weighted grade for one coin (cached PERF_CACHE_SEC). Percent change from the reference open to the current price. Returns None on any failure."""
+    try:
+        now_t = time.time()
+        with _perf_lock:
+            c = _perf_cache.get(symbol)
+            if c and now_t - c[0] < PERF_CACHE_SEC:
+                return c[1]
+        h1 = _perf_klines(symbol, '1h', 200)
+        if not h1 or len(h1) < 30:
+            return None
+        price = float(h1[-1][4])
+        if price <= 0:
+            return None
+        chg = {}
+        for lbl, n in (('1h', 1), ('4h', 4), ('6h', 6), ('12h', 12), ('1D', 24), ('1W', 168)):
+            if len(h1) >= n + 1:
+                ref = float(h1[-1 - n][1])
+                chg[lbl] = (price / ref - 1) * 100 if ref > 0 else None
+            else:
+                chg[lbl] = None
+        now_ms = int(now_t * 1000)
+        day_ms = 86400000
+        d1 = _perf_klines(symbol, '1d', 400)
+        for lbl, days in (('1M', 30), ('3M', 90), ('6M', 182), ('1Y', 365)):
+            ref = _perf_ref_open(d1, now_ms - days * day_ms, day_ms)
+            chg[lbl] = (price / ref - 1) * 100 if ref and ref > 0 else None
+        jan1 = int(datetime(datetime.utcnow().year, 1, 1, tzinfo=timezone.utc).timestamp() * 1000)
+        ref = _perf_ref_open(d1, jan1, day_ms)
+        chg['YTD'] = (price / ref - 1) * 100 if ref and ref > 0 else None
+        m1 = _perf_klines(symbol, '1M', 1, start_ms=0)
+        list_open, age_days = None, None
+        if m1:
+            list_open = float(m1[0][1]); age_days = (now_ms - int(m1[0][0])) / day_ms
+        if age_days is not None and age_days >= 365 * 5 - 30:
+            wk = _perf_klines(symbol, '1w', 600)
+            for lbl, yrs in (('5Y', 5), ('10Y', 10)):
+                if age_days >= 365 * yrs - 30:
+                    ref = _perf_ref_open(wk, now_ms - yrs * 365 * day_ms, 7 * day_ms)
+                    chg[lbl] = (price / ref - 1) * 100 if ref and ref > 0 else None
+        chg['All Time'] = (price / list_open - 1) * 100 if list_open and list_open > 0 else None
+        tot_w = 0.0; sc = 0.0
+        for lbl, v in chg.items():
+            if v is None or lbl not in PERF_WEIGHTS:
+                continue
+            w = PERF_WEIGHTS[lbl]; tot_w += w
+            sc += w if v > 0 else (-w if v < 0 else 0.0)
+        score = sc / tot_w if tot_w > 0 else None
+        if score is None:
+            return None
+        grade = 'A' if score >= 0.6 else 'B' if score >= 0.2 else 'C' if score >= -0.2 else 'D'
+        avail3 = [chg.get(k) for k in ('12h', '1D', '1W') if chg.get(k) is not None]
+        res = {'chg': chg, 'score': round(score, 3), 'grade': grade, 'price': price,
+               'neg3': sum(1 for v in avail3 if v < 0), 'n3': len(avail3), 'age_days': age_days}
+        with _perf_lock:
+            _perf_cache[symbol] = (now_t, res)
+        return res
+    except Exception as e:
+        try: log(f"WARN [PERF] {symbol}: {e}")
+        except Exception: pass
+        return None
+
+
+def _perf_pct_txt(v):
+    if v is None:
+        return 'belum ada (koin belum listing)'
+    if abs(v) < 0.005:
+        return '0,00%'
+    return ('naik ' if v > 0 else 'turun ') + f"{abs(v):.2f}".replace('.', ',') + '%'
+
+
+def _perf_score_txt(s):
+    return ('minus ' if s < 0 else '') + f"{abs(s):.2f}".replace('.', ',')
+
+
+def perf_ai_text(symbol):
+    """Multi-line block for ai_decision_open (stage 1). '' when disabled or no data (fail-open)."""
+    try:
+        if not PERF_AI_INFO_ENABLED:
+            return ""
+        p = perf_state(symbol)
+        if not p:
+            return ""
+        order = ['1h', '4h', '6h', '12h', '1D', '1W', '1M', '3M', '6M', 'YTD', '1Y', '5Y', '10Y', 'All Time']
+        row = " | ".join(f"{k}: {_perf_pct_txt(p['chg'].get(k))}" for k in order if k in p['chg'])
+        short = f"{p['neg3']} dari {p['n3']} turun" if p['n3'] else "tidak ada data"
+        log(f"[PERF-INFO] {symbol} grade {p['grade']} skor {_perf_score_txt(p['score'])} | 12h {_perf_pct_txt(p['chg'].get('12h'))} | 1D {_perf_pct_txt(p['chg'].get('1D'))} | 1W {_perf_pct_txt(p['chg'].get('1W'))}")
+        return (
+            "Performa harga koin ini (informasi tambahan, BUKAN syarat wajib; perubahan harga sampai sekarang):\n"
+            f"{row}\n"
+            f"Skor performa berbobot (jangka pendek paling berat): {_perf_score_txt(p['score'])} -> grade {p['grade']} (A terbaik, D terburuk). "
+            f"Arah 12 jam, 1 hari dan 1 minggu: {short}.\n"
+            "Cara membaca: yang paling penting adalah arah 12h, 1D dan 1W. Perubahan jangka panjang yang turun (YTD, 1Y, sejak listing/All Time) adalah hal umum untuk "
+            "altcoin dan BUKAN alasan sendiri untuk menolak. Strategi ini mengikuti kekuatan harga: performa jangka pendek yang menguat mendukung OPEN, "
+            "sedangkan 12h, 1D dan 1W semuanya turun berarti perhatikan risiko melawan arus dan timbang bersama indikator lain.\n"
+        )
+    except Exception:
+        return ""
+
+
+def perf_ai_compact(symbol):
+    """Short ' | Perf ...' fragment for the batch-rank candidate list (stage 2). '' when disabled or no data."""
+    try:
+        if not PERF_AI_INFO_ENABLED:
+            return ""
+        p = perf_state(symbol)
+        if not p:
+            return ""
+        return (f" | Perf 12h {_perf_pct_txt(p['chg'].get('12h'))}, 1D {_perf_pct_txt(p['chg'].get('1D'))}, "
+                f"1W {_perf_pct_txt(p['chg'].get('1W'))}, 1M {_perf_pct_txt(p['chg'].get('1M'))}, grade {p['grade']}")
+    except Exception:
+        return ""
+
+
 def ai_decision_capacity_swap(candidate_symbol: str, candidate_strategy: str, candidate_indicators: dict,
                                glob_reason: str):
     """26/09/2026 (permintaan Mas Budi, backtest 155 deal historis -- lihat REMARK di
@@ -43281,6 +43441,7 @@ def ai_decision_open(symbol: str, strategy: str, indicators: dict, n_active: int
     ltf_str  = fetch_ltf_context_for_ai(symbol)
     ind4h_str = get_full_4h_indicator_context(symbol)
     _grade_line = grade_kelayakan_line(symbol, strategy)
+    _perf_line = perf_ai_text(symbol) if strategy in PERF_AI_LABELS else ""   # 26/12/2026 'perf-ai-info': information only, never a gate
     htf_section  = f"\nKonteks HTF (1D/3D/1W):\n{htf_str}\n" if htf_str else ""
     ltf_section  = f"\nKonteks LTF (1h):\n{ltf_str}\n" if ltf_str else ""
     # 27/09/2026 (permintaan Mas Budi, kasus ORDI): jumlah candle bearish di 30m/15m/10m/5m -- info tambahan, BUKAN gate.
@@ -43307,6 +43468,7 @@ def ai_decision_open(symbol: str, strategy: str, indicators: dict, n_active: int
         f"{ltf_section}"
         f"{sentimen_section}\n"
         f"{_grade_line}"
+        f"{_perf_line}"
         f"Semua filter rule sudah lolos.\n\n"
         f"Format jawaban (ikuti persis):\n"
         f"OPEN atau SKIP\n"
@@ -43382,6 +43544,7 @@ def ai_decision_open(symbol: str, strategy: str, indicators: dict, n_active: int
     if htf_str: _full_ctx_log += "Konteks HTF (1D/3D/1W):\n" + htf_str + "\n"
     if ltf_str: _full_ctx_log += "Konteks LTF (1h):\n" + ltf_str + "\n"
     if _grade_line: _full_ctx_log += _grade_line
+    if _perf_line: _full_ctx_log += _perf_line
     log_ai_decision(
         f"[{now_wib().strftime('%Y-%m-%d %H:%M:%S')} WIB] OPEN-DECISION | {strategy} | "
         f"{to_display_pair(symbol)} | {'OPEN' if decision else 'SKIP'} | notify={notify}\n"
@@ -43617,12 +43780,16 @@ def ai_decision_batch_rank(candidates: list, strategy_label: str, max_approve: i
             f"RSI={det.get('rsi',0):.1f}"
             + (f" | LTF merah (berurutan/dari-6/perubahan-6-candle) {_lb_txt}" if _lb else "")
             + _sent_compact
+            + (perf_ai_compact(c['symbol']) if strategy_label in PERF_AI_LABELS else "")   # 26/12/2026 'perf-ai-info': information only
         )
     daftar_str = "\n".join(lines_desc)
     if any("LTF merah" in ln for ln in lines_desc):
         daftar_str += ("\n(Kolom 'LTF merah' = jumlah candle bearish di 30m/15m/10m/5m tepat sebelum sekarang: "
                        "merah berurutan di akhir / dari 6 candle terakhir / perubahan harga 6 candle -- informasi tambahan, "
                        "BUKAN aturan.)")
+    if any("| Perf 12h" in ln for ln in lines_desc):
+        daftar_str += ("\n(Kolom 'Perf' = perubahan harga 12 jam, 1 hari, 1 minggu dan 1 bulan terakhir plus grade performa berbobot "
+                       "A terbaik sampai D terburuk -- informasi tambahan, BUKAN aturan. Performa jangka panjang yang turun hal umum untuk altcoin.)")
     ltf_log_block = "LTF bearish per kandidat: " + " | ".join(ltf_log_lines) + "\n"
     guidance_section = f"{extra_guidance}\n\n" if extra_guidance else ""
     sentimen_note = (f"\n(Kolom 'sentimen' = Funding Rate & Long/Short Account Ratio futures; tanda * = "
