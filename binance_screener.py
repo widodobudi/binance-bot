@@ -27169,18 +27169,18 @@ window.addEventListener('load', function(){ restoreCtFilters(); loadClosedTrades
                 <thead><tr style="text-align:left;color:var(--muted);border-bottom:1px solid var(--border)">
                     <th style="padding:5px 6px">Waktu blokir (WIB)</th><th style="padding:5px 6px">Koin</th><th style="padding:5px 6px">Strategi</th><th style="padding:5px 6px">Filter</th>
                     <th style="padding:5px 6px">BB%b</th><th style="padding:5px 6px">Harga saat blokir</th><th style="padding:5px 6px">1 jam</th><th style="padding:5px 6px">4 jam</th>
-                    <th style="padding:5px 6px">24 jam</th><th style="padding:5px 6px">48 jam</th><th style="padding:5px 6px">Puncak</th><th style="padding:5px 6px">Lembah</th><th style="padding:5px 6px">Hasil simulasi</th>
+                    <th style="padding:5px 6px">24 jam</th><th style="padding:5px 6px">48 jam</th><th style="padding:5px 6px">Puncak</th><th style="padding:5px 6px">Lembah</th><th style="padding:5px 6px">Hasil simulasi</th><th style="padding:5px 6px">Grafik</th>
                 </tr></thead>
-                <tbody id="proof-events-tbody"><tr><td colspan="13" style="padding:8px;color:var(--muted)">Memuat...</td></tr></tbody>
+                <tbody id="proof-events-tbody"><tr><td colspan="14" style="padding:8px;color:var(--muted)">Memuat...</td></tr></tbody>
             </table></div>
             <div style="font-weight:600;margin:14px 0 4px">Pembanding: kandidat yang LOLOS gerbang</div>
             <div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;white-space:nowrap">
                 <thead><tr style="text-align:left;color:var(--muted);border-bottom:1px solid var(--border)">
                     <th style="padding:5px 6px">Waktu (WIB)</th><th style="padding:5px 6px">Koin</th><th style="padding:5px 6px">BB%b</th><th style="padding:5px 6px">Harga</th>
                     <th style="padding:5px 6px">Deal dibuka</th><th style="padding:5px 6px">1 jam</th><th style="padding:5px 6px">4 jam</th><th style="padding:5px 6px">24 jam</th>
-                    <th style="padding:5px 6px">48 jam</th><th style="padding:5px 6px">Puncak</th><th style="padding:5px 6px">Lembah</th>
+                    <th style="padding:5px 6px">48 jam</th><th style="padding:5px 6px">Puncak</th><th style="padding:5px 6px">Lembah</th><th style="padding:5px 6px">Grafik</th>
                 </tr></thead>
-                <tbody id="proof-pass-tbody"><tr><td colspan="11" style="padding:8px;color:var(--muted)">Memuat...</td></tr></tbody>
+                <tbody id="proof-pass-tbody"><tr><td colspan="12" style="padding:8px;color:var(--muted)">Memuat...</td></tr></tbody>
             </table></div>
         </div>
     </div>
@@ -27278,10 +27278,63 @@ window.addEventListener('load', function(){ restoreCtFilters(); loadClosedTrades
             tb.appendChild(tr);
         });
     }
+    // 26/12/2026 'proof-chart-buttons' (Mas Budi: "tambahkan 2 tombol; open chart dan chart deal"): sama seperti tombol di Active Deals.
+    // Open Chart = grafik TradingView biasa; Chart Deal = candle 4h dari 60 candle sebelum blokir sampai sekarang, dengan garis harga saat blokir
+    // dan harga sekarang (memakai modal dan penggambar grafik yang sama dengan Chart Deal di Active Deals).
+    function proofOpenChart(e) {
+        var modal = document.getElementById('deal-chart-modal');
+        var titleEl = document.getElementById('deal-chart-title');
+        var legendEl = document.getElementById('deal-chart-legend');
+        var bodyEl = document.getElementById('deal-chart-body');
+        if (!modal || !titleEl || !legendEl || !bodyEl || typeof renderDealCandleSVG !== 'function') return;
+        var kindTxt = e.kind === 'lolos' ? 'lolos gerbang BB%b ' : 'diblokir BB%b ';
+        titleEl.textContent = String(e.symbol).replace('USDT', '/USDT') + ' \u2014 ' + (e.strategy_label || '') + ' (' + kindTxt + proofNum(e.value, 2) + ')';
+        legendEl.textContent = '';
+        function msg(t, c) {
+            bodyEl.textContent = '';
+            var dv = document.createElement('div');
+            dv.style.cssText = 'color:' + c + ';padding:30px;text-align:center';
+            dv.textContent = t;
+            bodyEl.appendChild(dv);
+        }
+        msg('Memuat candle dari Binance...', 'var(--muted)');
+        modal.style.display = 'flex';
+        var nowWib = new Date(Date.now() + 7 * 3600 * 1000);
+        function p2(n) { return (n < 10 ? '0' : '') + n; }
+        var closeStr = nowWib.getUTCFullYear() + '-' + p2(nowWib.getUTCMonth() + 1) + '-' + p2(nowWib.getUTCDate()) + ' ' +
+            p2(nowWib.getUTCHours()) + ':' + p2(nowWib.getUTCMinutes()) + ':' + p2(nowWib.getUTCSeconds());
+        var qs = 'symbol=' + encodeURIComponent(e.symbol) + '&open_time=' + encodeURIComponent(e.ts_wib || '') +
+            '&close_time=' + encodeURIComponent(closeStr) + '&strategy=' + encodeURIComponent(e.strategy_key || '');
+        fetch('/api/deal_chart?' + qs, {credentials: 'same-origin'}).then(function(r) { return r.json(); }).then(function(d) {
+            if (!d.ok) { msg('Gagal memuat chart: ' + (d.error || '?'), 'var(--red)'); return; }
+            var base = parseFloat(e.price_at_block) || 0;
+            var cs = d.candles || [];
+            var last = cs.length ? cs[cs.length - 1].c : base;
+            bodyEl.innerHTML = renderDealCandleSVG(cs, d.open_ms, d.close_ms, base, base, last, 'SEKARANG');
+            var x = proofPctVal(base, last);
+            legendEl.innerHTML = '<span style="color:#58a6ff">\u25CF Harga saat ' + (e.kind === 'lolos' ? 'lolos gerbang' : 'diblokir') + '</span> ' + fmtPriceJs(base) +
+                ' &nbsp; <span style="color:' + (last >= base ? '#3fb950' : '#f85149') + '">\u25CF Harga sekarang</span> ' + fmtPriceJs(last) + ' (' + proofPctText(x) + ', belum termasuk fee)' +
+                '<br>BB%b saat itu ' + proofNum(e.value, 2) + ' (batas 0,90). Candle ' + (d.interval || '-') + ' \u2014 jam ditampilkan WIB.';
+        }).catch(function(err) { msg('Gagal memuat chart: ' + err, 'var(--red)'); });
+    }
+    function proofBtnCell(tr, e) {
+        var td = document.createElement('td');
+        td.style.padding = '4px 6px';
+        var b1 = document.createElement('button');
+        b1.type = 'button'; b1.textContent = 'Open Chart';
+        b1.style.cssText = 'background:#2962ff;color:#fff;border:none;border-radius:4px;padding:4px 8px;font-size:10px;cursor:pointer;font-family:var(--font);white-space:nowrap;margin-right:4px';
+        b1.onclick = function() { if (typeof openTradingViewChart === 'function') openTradingViewChart(e.symbol, e.strategy_key || ''); };
+        var b2 = document.createElement('button');
+        b2.type = 'button'; b2.textContent = 'Chart Deal';
+        b2.style.cssText = 'background:var(--yellow);color:#1a1300;border:none;border-radius:4px;padding:4px 8px;font-size:10px;cursor:pointer;font-family:var(--font);white-space:nowrap';
+        b2.onclick = function() { proofOpenChart(e); };
+        td.appendChild(b1); td.appendChild(b2);
+        tr.appendChild(td);
+    }
     function proofRenderEvents(rows) {
         var tb = document.getElementById('proof-events-tbody');
         tb.textContent = '';
-        if (!rows || !rows.length) { proofEmptyRow(tb, 13, 'Belum ada koin yang diblokir.'); return; }
+        if (!rows || !rows.length) { proofEmptyRow(tb, 14, 'Belum ada koin yang diblokir.'); return; }
         rows.forEach(function(e) {
             var o = e.outcomes || {};
             var tr = document.createElement('tr');
@@ -27299,13 +27352,14 @@ window.addEventListener('load', function(){ restoreCtFilters(); loadClosedTrades
             proofPctCell(tr, e.price_at_block, o.hi);
             proofPctCell(tr, e.price_at_block, o.lo);
             proofCell(tr, 'diisi hari ke-3', 'var(--muted)');
+            proofBtnCell(tr, e);
             tb.appendChild(tr);
         });
     }
     function proofRenderPass(rows) {
         var tb = document.getElementById('proof-pass-tbody');
         tb.textContent = '';
-        if (!rows || !rows.length) { proofEmptyRow(tb, 11, 'Belum ada kandidat lolos yang tercatat.'); return; }
+        if (!rows || !rows.length) { proofEmptyRow(tb, 12, 'Belum ada kandidat lolos yang tercatat.'); return; }
         rows.forEach(function(e) {
             var o = e.outcomes || {};
             var tr = document.createElement('tr');
@@ -27321,6 +27375,7 @@ window.addEventListener('load', function(){ restoreCtFilters(); loadClosedTrades
             proofPctCell(tr, e.price_at_block, o.p48h);
             proofPctCell(tr, e.price_at_block, o.hi);
             proofPctCell(tr, e.price_at_block, o.lo);
+            proofBtnCell(tr, e);
             tb.appendChild(tr);
         });
     }

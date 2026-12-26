@@ -120,6 +120,9 @@
 - Status: usulan strategi baru "KeltnerBreak-1D", tunggu izin Mas Budi
 
 ## Riwayat Patch
+### proof-chart-buttons (HASH)
+- 26/12: permintaan Mas Budi ("pada PROOF ini tolong tambahkan 2 tombol; open chart dan chart deal"): kolom "Grafik" di tabel koin diblokir dan tabel kandidat lolos ppada tab PROOF, berisi tombol Open Chart (TradingView biasa, lewat openTradingViewChart) dan Chart Deal (modal candle 4h yang sama dengan Chart Deal di Active Deals via /api/deal_chart, dengan garis harga saat blokir/lolos dan harga sekarang, legenda naik/turun dengan kata). Diuji: pemeriksa urutan nama, modul bot sungguhan dimuat, JavaScript dijalankan di node dengan DOM tiruan (14 sel di tabel diblokir, 12 di tabel lolos, 2 tombol per baris, panggilan chart benar), Jinja, kompilasi. Hanya tampilan
+- Snapshot: PRE_proof-chart-buttons_20261226 (tag PRE-proof-chart-buttons), AFTER_proof-chart-buttons_20261226
 ### deal-chat-clear (0bcbce9)
 - 25/12: permintaan Mas Budi ("adakan tombol clear chat"): tombol "Hapus chat" di header panel Diskusi (konfirmasi dulu); POST /api/deal_chat dengan action "clear" memanggil deal_chat_clear() yang menghapus berkas riwayat chat SATU deal aktif (deal_chats/<SYMBOL>__<opened_at>.json) dan mengosongkan batas laju pesan; layar dikosongkan dengan salam baru. Tidak menyentuh deal/order. Diuji dengan modul bot sungguhan di folder percobaan (hapus, hapus ulang, simbol tidak dikenal, simbol aneh) dan pemeriksa urutan nama
 - Snapshot: PRE_deal-chat-clear_20261225 (tag PRE-deal-chat-clear), AFTER_deal-chat-clear_20261225
