@@ -24991,14 +24991,14 @@ document.getElementById('dealchat-input').addEventListener('keydown', function(e
 <div id="dealphase-overlay" style="display:none;position:fixed;left:0;top:0;right:0;bottom:0;background:rgba(0,0,0,.6);z-index:10000">
   <div style="position:absolute;left:0;right:0;bottom:0;max-width:640px;margin:0 auto;max-height:88vh;background:var(--surface,#1a1d2e);color:var(--text,#e2e8f0);border:1px solid var(--border,#2a2d3e);border-radius:12px 12px 0 0;display:flex;flex-direction:column;font-family:var(--font,monospace)">
     <div style="display:flex;align-items:center;justify-content:space-between;padding:10px 12px;border-bottom:1px solid var(--border,#2a2d3e)">
-      <div><b id="dealphase-title" style="font-size:13px">Fase</b>
-        <div style="font-size:10px;color:var(--muted,#8892a4)">Bacaan teknis dari aturan baku. Bukan fakta pasti dan bukan saran menahan atau menjual.</div></div>
-      <button type="button" onclick="closeDealPhase()" style="background:transparent;color:var(--text,#e2e8f0);border:1px solid var(--border,#2a2d3e);border-radius:4px;padding:4px 10px;font-size:12px;cursor:pointer">Tutup</button>
+      <div><b id="dealphase-title" style="font-size:12px">Fase</b>
+        <div style="font-size:9px;color:var(--muted,#8892a4)">Bacaan teknis dari aturan baku. Bukan fakta pasti dan bukan saran menahan atau menjual.</div></div>
+      <button type="button" onclick="closeDealPhase()" style="background:transparent;color:var(--text,#e2e8f0);border:1px solid var(--border,#2a2d3e);border-radius:4px;padding:4px 10px;font-size:11px;cursor:pointer">Tutup</button>
     </div>
-    <div id="dealphase-body" style="flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:10px 12px;font-size:12px;line-height:1.5"></div>
+    <div id="dealphase-body" style="flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:10px 12px;font-size:10.5px;line-height:1.45"></div>
   </div>
 </div>
-<div id="dealphase-tip" onmouseenter="phaseTipEnter()" onmouseleave="phaseHoverHide()" style="display:none;position:fixed;z-index:10001;max-width:430px;max-height:calc(100vh - 16px);overflow-y:auto;background:#11141f;color:#e2e8f0;border:1px solid #2a2d3e;border-radius:8px;padding:8px 10px;font-size:11px;line-height:1.45;box-shadow:0 4px 16px rgba(0,0,0,.5)"></div>
+<div id="dealphase-tip" onmouseenter="phaseTipEnter()" onmouseleave="phaseHoverHide()" style="display:none;position:fixed;z-index:10001;max-width:430px;max-height:calc(100vh - 16px);overflow-y:auto;background:#11141f;color:#e2e8f0;border:1px solid #2a2d3e;border-radius:8px;padding:7px 9px;font-size:10px;line-height:1.4;box-shadow:0 4px 16px rgba(0,0,0,.5)"></div>
 <script>
 var _dpTimer = null, _dpSeq = 0, _dpLeaveTimer = null;
 function _dpEl(tag, text, css) {
@@ -25010,18 +25010,18 @@ function _dpEl(tag, text, css) {
 function _dpRender(box, d) {
     box.textContent = '';
     if (!d || !d.ok) { box.appendChild(_dpEl('div', (d && d.error) || 'Gagal memuat.', 'color:#ff4f6a')); return; }
-    box.appendChild(_dpEl('div', String(d.symbol).replace('USDT', '/USDT') + ' | dihitung ' + d.computed_wib + ' WIB', 'color:#8892a4;font-size:10px;margin-bottom:6px'));
+    box.appendChild(_dpEl('div', String(d.symbol).replace('USDT', '/USDT') + ' | dihitung ' + d.computed_wib + ' WIB', 'color:#8892a4;font-size:9px;margin-bottom:5px'));
     (d.tf || []).forEach(function(t) {
         var blk = _dpEl('div', '', 'margin-bottom:8px;padding:6px 8px;border:1px solid #2a2d3e;border-radius:6px');
-        blk.appendChild(_dpEl('div', t.name, 'color:#8892a4;font-size:10px'));
-        blk.appendChild(_dpEl('div', t.phase, 'font-weight:700;font-size:13px;color:#4cc9f0;margin:1px 0 3px'));
+        blk.appendChild(_dpEl('div', t.name, 'color:#8892a4;font-size:9px'));
+        blk.appendChild(_dpEl('div', t.phase, 'font-weight:700;font-size:11.5px;color:#4cc9f0;margin:1px 0 3px'));
         (t.reasons || []).forEach(function(x) { blk.appendChild(_dpEl('div', 'Alasan: ' + x, 'color:#cbd5e1')); });
         (t.tech || []).forEach(function(x) { blk.appendChild(_dpEl('div', x, 'color:#e2e8f0')); });
         box.appendChild(blk);
     });
     if ((d.deal || []).length) {
         var db = _dpEl('div', '', 'padding:6px 8px;border:1px solid #2a2d3e;border-radius:6px');
-        db.appendChild(_dpEl('div', 'Posisi deal', 'color:#8892a4;font-size:10px'));
+        db.appendChild(_dpEl('div', 'Posisi deal', 'color:#8892a4;font-size:9px'));
         d.deal.forEach(function(x) { db.appendChild(_dpEl('div', x)); });
         box.appendChild(db);
     }

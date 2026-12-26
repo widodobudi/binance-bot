@@ -120,6 +120,9 @@
 - Status: usulan strategi baru "KeltnerBreak-1D", tunggu izin Mas Budi
 
 ## Riwayat Patch
+### deal-phase-font-small (HASH)
+- 26/12: permintaan Mas Budi (dilihat dari smartphone): huruf jendela dan kotak hover "Fase" masih terlalu besar. Isi jendela 12 px menjadi 10,5 px, judul fase 13 px menjadi 11,5 px, judul jendela 13 px menjadi 12 px, label kecil 10 px menjadi 9 px, kotak hover 11 px menjadi 10 px. Tampilan saja. Diuji: kompilasi, pemeriksa urutan nama modul, JavaScript di node dengan DOM tiruan.
+- Snapshot: PRE_deal-phase-font-small_20261226 (tag PRE-deal-phase-font-small)
 ### deal-phase-tip-fit (5e2dbbc)
 - 26/12: laporan Mas Budi (tangkapan layar): kotak hover "Fase" di komputer terpotong di tepi bawah layar tanpa batang gulir (tidak bisa dibaca sampai habis). Perbaikan tampilan saja: kotak hover diposisikan ulang setelah isi dimuat supaya muat di layar, tinggi maksimal sama dengan layar, bisa digulir, dan tetap terbuka selama mouse berada di atas kotak (tutup 300 ms setelah mouse meninggalkan tombol dan kotak). Jendela penuh (klik tombol Fase) tidak berubah. Diuji: kompilasi, pemeriksa urutan nama modul, JavaScript di node dengan DOM tiruan.
 - Snapshot: PRE_deal-phase-tip-fit_20261226 (tag PRE-deal-phase-tip-fit)
