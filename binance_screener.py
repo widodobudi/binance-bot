@@ -20340,6 +20340,7 @@ def thread_trendconfirm_scan():
         ok, target_usd, add_usd = open_deal_with_sizing(sym, score, strategy="trend_confirm_4h", atr_pct=atrp)
         if not ok: continue
         proof_mark_deal_opened(sym, candle_open_ms)   # 25/12 'proof-tab': log only, never raises
+        tc4h_closecheck_register(sym, candle_open_ms, signal_price, detail)   # 26/12 'tc4h-closecheck': log only, never raises
 
         try:
             entry_price = get_price_now(sym)
@@ -43150,6 +43151,216 @@ def perf_ai_compact(symbol):
         return ""
 
 
+# ── TrenKonfirmasi-4h "close check" shadow log (26/12/2026 'tc4h-closecheck', Mas Budi: "mau" nomor 1) ──────────────────────────────────────
+# TrenKonfirmasi-4h opens INTRABAR (it judges the still-forming 4h candle). For every deal it opens, this logs ONE extra line after that candle has CLOSED: do the
+# mandatory conditions (ATR% >= median100, gap EMA20 >= 0, RVOL >= 1.0, RSI < 75) and the BB%b gate STILL hold on the closed candle? Pure logging: no order, no
+# decision, no change of behaviour. Data: DATA_DIR/tc4h_closecheck.jsonl (one JSON per deal) joined later with the closed-trades result. Switch: TC4H_CLOSECHECK_ENABLED.
+TC4H_CLOSECHECK_ENABLED = True
+TC4H_CLOSECHECK_PENDING = os.path.join(DATA_DIR, "tc4h_closecheck_pending.json")
+TC4H_CLOSECHECK_LOG = os.path.join(DATA_DIR, "tc4h_closecheck.jsonl")
+TC4H_CLOSECHECK_BACKFILL_FILE = os.path.join(DATA_DIR, "tc4h_closecheck_backfill_done.json")
+_tc4h_cc_lock = threading.Lock()
+_TC4H_CC_KEYS = ('atr_pct', 'atr_median100', 'rvol', 'bb_pct', 'gap_ema20_pct', 'rsi', 'gap_ema20_accel')
+# One-time backfill of the four deals opened on 25/12/2026 before this patch (values at open from the Railway log / reconstruction of 25/12; entry = fill price).
+_TC4H_CC_BACKFILL = [
+    ('PUMPUSDT', 1798156800000, 0.0032,   {'atr_pct': 3.80, 'atr_median100': 3.30, 'rvol': 1.36, 'bb_pct': 1.00, 'gap_ema20_pct': 12.21, 'rsi': 71.70, 'gap_ema20_accel': -0.93}),
+    ('NIGHTUSDT', 1798171200000, 0.038332, {'atr_pct': 3.69, 'atr_median100': 3.49, 'rvol': 1.06, 'bb_pct': 0.70, 'gap_ema20_pct': 2.20, 'rsi': 53.64, 'gap_ema20_accel': 2.60}),
+    ('BMTUSDT',  1798171200000, 0.01693,  {'atr_pct': 7.32, 'atr_median100': 2.76, 'rvol': 1.06, 'bb_pct': 0.72, 'gap_ema20_pct': 8.95, 'rsi': 61.50, 'gap_ema20_accel': 1.88}),
+    ('ARBUSDT',  1798185600000, 0.1104,   {'atr_pct': 3.09, 'atr_median100': 3.08, 'rvol': 1.01, 'bb_pct': 0.77, 'gap_ema20_pct': 2.43, 'rsi': 56.60, 'gap_ema20_accel': 0.95}),
+]
+
+
+def _tc4h_cc_load():
+    try:
+        if os.path.exists(TC4H_CLOSECHECK_PENDING):
+            with open(TC4H_CLOSECHECK_PENDING, "r", encoding="utf-8") as f:
+                d = json.load(f)
+            return d if isinstance(d, list) else []
+    except Exception:
+        pass
+    return []
+
+
+def _tc4h_cc_save(lst):
+    tmp = TC4H_CLOSECHECK_PENDING + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(lst, f, ensure_ascii=False)
+    os.replace(tmp, TC4H_CLOSECHECK_PENDING)
+
+
+def tc4h_closecheck_register(sym, candle_open_ms, entry_price, detail):
+    """Queue a deal opened by TrenKonfirmasi-4h for the post-close check. Never raises."""
+    try:
+        if not TC4H_CLOSECHECK_ENABLED:
+            return False
+        d = detail or {}
+        keep = {}
+        for k in _TC4H_CC_KEYS:
+            try: keep[k] = None if d.get(k) is None else round(float(d[k]), 4)
+            except Exception: keep[k] = None
+        item = {'sym': sym, 'candle_open_ms': int(candle_open_ms), 'opened_wib': now_wib().strftime('%Y-%m-%d %H:%M:%S'),
+                'entry_price': (float(entry_price) if entry_price else None), 'open': keep, 'tries': 0}
+        with _tc4h_cc_lock:
+            lst = _tc4h_cc_load()
+            if any(x.get('sym') == sym and int(x.get('candle_open_ms', 0)) == int(candle_open_ms) for x in lst):
+                return False
+            lst.append(item)
+            _tc4h_cc_save(lst)
+        return True
+    except Exception as e:
+        try: log(f"WARN [TC4H-CLOSECHECK] register gagal: {e}")
+        except Exception: pass
+        return False
+
+
+def _cc_num(x, dec=2):
+    if x is None:
+        return '-'
+    return ('minus ' if x < 0 else '') + f"{abs(x):.{dec}f}".replace('.', ',')
+
+
+def _tc4h_cc_eval(sym, candle_open_ms):
+    """Indicators of the CLOSED candle that opened at candle_open_ms (same formulas as check_trendconfirm_entry). None when data is not ready."""
+    df = get_ohlcv_4h(sym, limit=200)
+    if df is None or len(df) < 130:
+        return None
+    df = df[df['ts'] <= int(candle_open_ms)].reset_index(drop=True)
+    if len(df) < 130 or int(df['ts'].iloc[-1]) != int(candle_open_ms):
+        return None
+    df = compute_indicators_4h(df)
+    r = df.iloc[-1]
+    ema20 = r.get('ema20'); atrp = r.get('atr_pct'); bbp = r.get('bb_pct'); rsi = r.get('rsi')
+    vol_ma = df['vol'].rolling(20).mean().iloc[-1]
+    atr_med = df['atr_pct'].rolling(TRENDCONFIRM_ATR_MEDIAN_WINDOW).median().iloc[-1]
+    vals = [ema20, atrp, bbp, rsi, vol_ma, atr_med]
+    if any(v is None or pd.isna(v) for v in vals) or float(ema20) <= 0 or float(vol_ma) <= 0:
+        return None
+    gap = (float(r['close']) / float(ema20) - 1) * 100
+    rvol = float(r['vol']) / float(vol_ma)
+    accel = None
+    try:
+        rp = df.iloc[-2]
+        if not pd.isna(rp.get('ema20')) and float(rp['ema20']) > 0:
+            accel = gap - (float(rp['close']) / float(rp['ema20']) - 1) * 100
+    except Exception:
+        accel = None
+    fails = []
+    if not (float(atrp) >= float(atr_med)): fails.append(f"ATR% {_cc_num(float(atrp))} di bawah median {_cc_num(float(atr_med))}")
+    if not (gap >= 0.0): fails.append(f"jarak EMA20 {_cc_num(gap)}% di bawah 0")
+    if not (rvol >= TRENDCONFIRM_RVOL_MIN): fails.append(f"RVOL {_cc_num(rvol)}x di bawah {TRENDCONFIRM_RVOL_MIN:g}")
+    if not (float(rsi) < TRENDCONFIRM_RSI_MAX): fails.append(f"RSI {_cc_num(float(rsi), 1)} di atas batas {TRENDCONFIRM_RSI_MAX:g}")
+    if TC4H_BBP_MAX_ENABLED and float(bbp) > TC4H_BBP_MAX: fails.append(f"BB%b {_cc_num(float(bbp))} di atas {TC4H_BBP_MAX:g}")
+    vals_out = {'atr_pct': round(float(atrp), 4), 'atr_median100': round(float(atr_med), 4), 'rvol': round(rvol, 4), 'bb_pct': round(float(bbp), 4),
+                'gap_ema20_pct': round(gap, 4), 'rsi': round(float(rsi), 4), 'gap_ema20_accel': (None if accel is None else round(accel, 4)),
+                'close': round(float(r['close']), 10)}
+    return {'values': vals_out, 'still_pass': len(fails) == 0, 'fails': fails}
+
+
+def tc4h_closecheck_run(now_ms=None, evaluator=None):
+    """Check every queued deal whose candle has closed (+75 s). Returns the number of deals logged. Never raises."""
+    try:
+        now_ms = int(time.time() * 1000) if now_ms is None else int(now_ms)
+        ev = evaluator or _tc4h_cc_eval
+        with _tc4h_cc_lock:
+            lst = list(_tc4h_cc_load())
+        if not lst:
+            return 0
+        processed, retry, done = set(), {}, 0
+        for it in lst:
+            key = (it.get('sym'), int(it.get('candle_open_ms', 0)))
+            due = key[1] + STRAT4H_SECONDS * 1000 + 75000
+            if now_ms < due:
+                continue
+            if now_ms > due + 12 * 3600 * 1000 and not it.get('backfill'):
+                processed.add(key)
+                log(f"WARN [TC4H-CLOSECHECK] {key[0]}: terlalu lama menunggu data candle tutup, dilewati")
+                continue
+            try:
+                res = ev(key[0], key[1])
+            except Exception as e:
+                res = None
+                log(f"WARN [TC4H-CLOSECHECK] {key[0]}: {e}")
+            if res is None:
+                tries = int(it.get('tries', 0)) + 1
+                if tries >= 10:
+                    processed.add(key)
+                    log(f"WARN [TC4H-CLOSECHECK] {key[0]}: data candle tutup tidak tersedia setelah {tries} percobaan, dilewati")
+                else:
+                    retry[key] = tries
+                continue
+            rec = {'sym': key[0], 'candle_open_ms': key[1], 'opened_wib': it.get('opened_wib'), 'entry_price': it.get('entry_price'),
+                   'at_open': it.get('open'), 'at_close': res['values'], 'still_pass_at_close': res['still_pass'], 'fails_at_close': res['fails'],
+                   'backfill': bool(it.get('backfill')), 'checked_wib': now_wib().strftime('%Y-%m-%d %H:%M:%S')}
+            try:
+                with open(TC4H_CLOSECHECK_LOG, "a", encoding="utf-8") as f:
+                    f.write(json.dumps(rec, ensure_ascii=False) + "\n")
+            except Exception as e:
+                log(f"WARN [TC4H-CLOSECHECK] tulis log gagal: {e}")
+            v = res['values']
+            txt = ("MASIH LOLOS" if res['still_pass'] else "GUGUR (" + "; ".join(res['fails']) + ")")
+            log(f"[TC4H-CLOSECHECK] {key[0]} (dibuka {it.get('opened_wib')}{', data susulan' if it.get('backfill') else ''}): saat candle tutup {txt} | "
+                f"ATR% {_cc_num(v['atr_pct'])} (median {_cc_num(v['atr_median100'])}) | jarak EMA20 {_cc_num(v['gap_ema20_pct'])}% | RVOL {_cc_num(v['rvol'])}x | "
+                f"RSI {_cc_num(v['rsi'], 1)} | BB%b {_cc_num(v['bb_pct'])}")
+            processed.add(key); done += 1
+        if processed or retry:
+            with _tc4h_cc_lock:
+                cur = _tc4h_cc_load()
+                out = []
+                for x in cur:
+                    k2 = (x.get('sym'), int(x.get('candle_open_ms', 0)))
+                    if k2 in processed:
+                        continue
+                    if k2 in retry:
+                        x['tries'] = retry[k2]
+                    out.append(x)
+                _tc4h_cc_save(out)
+        return done
+    except Exception as e:
+        try: log(f"WARN [TC4H-CLOSECHECK] run gagal: {e}")
+        except Exception: pass
+        return 0
+
+
+def tc4h_closecheck_backfill_once():
+    """Queue the 4 deals of 25/12/2026 once (marker file). Never raises."""
+    try:
+        if not TC4H_CLOSECHECK_ENABLED or os.path.exists(TC4H_CLOSECHECK_BACKFILL_FILE):
+            return 0
+        n = 0
+        for sym, cms, ep, det in _TC4H_CC_BACKFILL:
+            if tc4h_closecheck_register(sym, cms, ep, det):
+                with _tc4h_cc_lock:
+                    lst = _tc4h_cc_load()
+                    for x in lst:
+                        if x.get('sym') == sym and int(x.get('candle_open_ms', 0)) == cms:
+                            x['backfill'] = True; x['opened_wib'] = datetime.fromtimestamp(cms / 1000, timezone(timedelta(hours=7))).strftime('%Y-%m-%d %H:%M') + ' (candle)'
+                    _tc4h_cc_save(lst)
+                n += 1
+        with open(TC4H_CLOSECHECK_BACKFILL_FILE, "w", encoding="utf-8") as f:
+            json.dump({'done_wib': now_wib().strftime('%Y-%m-%d %H:%M:%S'), 'queued': n}, f)
+        log(f"[TC4H-CLOSECHECK] data susulan: {n} deal 25/12/2026 dimasukkan antrean")
+        return n
+    except Exception as e:
+        try: log(f"WARN [TC4H-CLOSECHECK] backfill gagal: {e}")
+        except Exception: pass
+        return 0
+
+
+def run_thread_tc4h_closecheck():
+    time.sleep(90)
+    try:
+        tc4h_closecheck_backfill_once()
+    except Exception:
+        pass
+    while True:
+        try:
+            tc4h_closecheck_run()
+        except Exception as e:
+            try: log(f"WARN [TC4H-CLOSECHECK] thread: {e}")
+            except Exception: pass
+        time.sleep(60)
+
+
 def ai_decision_capacity_swap(candidate_symbol: str, candidate_strategy: str, candidate_indicators: dict,
                                glob_reason: str):
     """26/09/2026 (permintaan Mas Budi, backtest 155 deal historis -- lihat REMARK di
@@ -44873,6 +45084,9 @@ if __name__ == '__main__':
     for _proof_fn, _proof_name in ((run_thread_proof_outcomes, "T-ProofOutcomes"), (run_thread_proof_digest, "T-ProofDigest")):
         threads.append(threading.Thread(target=_proof_fn, daemon=True, name=_proof_name))
         n_threads += 1
+    # 26/12/2026 (patch 'tc4h-closecheck'): catatan bayangan "masih lolos saat candle tutup?" untuk deal TrenKonfirmasi-4h (hanya mencatat).
+    threads.append(threading.Thread(target=run_thread_tc4h_closecheck, daemon=True, name="T-TC4HCloseCheck"))
+    n_threads += 1
 
     for t in threads: t.start()
     # Delay kecil agar banner startup selesai sebelum thread mulai print
