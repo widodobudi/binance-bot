@@ -13157,6 +13157,43 @@ TG_MAX_HOLD_BY_STRAT = {'tg_calm_4h': 15, 'tg_surge_4h': 15, 'tg_bear_4h': 6}
 # Backtest 26/12/2026 (1,365 V4 signals): an AUTOMATIC extension of losers gave no robust edge, so this is a manual tool: the value depends on Mas Budi's own picks.
 EXTEND_TIMEOUT_STRATS = ('trend_confirm_4h', 'tg_calm_4h', 'wyckoff_spring_4h', 'panic_bounce_4h')
 EXTEND_TIMEOUT_LOG = os.path.join(DATA_DIR, "extend_timeout_events.jsonl")
+# 26/12/2026 (Mas Budi: "checkbox itu hanya enabled kalau waktu sudah mendekati batas habisnya"): the box can only be TICKED during the last N candles before the
+# original limit (N = 3 candles of 4h = 12 hours, recommended by Claude: long enough to be seen at least once during a day, short enough to decide with the information
+# of ~2 days of price action; it opens before the near-timeout AI question which comes 1 candle before the limit). Once ticked it can be UNTICKED at any time.
+EXTEND_TIMEOUT_OPEN_CANDLES = 3
+
+
+def _deal_hold_limit_sec(strat):
+    """Time limit (seconds) of a deal by strategy, for display and for the extension window. None when unknown."""
+    try:
+        if strat == 'trend_confirm_4h': return TRENDCONFIRM_MAX_HOLD_CANDLES * STRAT4H_SECONDS
+        if strat in TG_MAX_HOLD_BY_STRAT: return TG_MAX_HOLD_BY_STRAT[strat] * STRAT4H_SECONDS
+        if strat == 'wyckoff_spring_4h': return WK_MAX_HOLD_CANDLES_ * STRAT4H_SECONDS
+        if strat == 'panic_bounce_4h': return PB4H_MAX_HOLD_CANDLES * STRAT4H_SECONDS
+        if strat == 'hammer_cap_4h': return HC_MAX_HOLD_CANDLES * STRAT4H_SECONDS
+        if strat == 'brkX2_4h': return STRAT4H_MAX_HOLD_CANDLES * STRAT4H_SECONDS
+    except Exception:
+        pass
+    return None
+
+
+def extend_timeout_window(d: dict) -> tuple:
+    """(open, hours_left). open = the box may be ticked now (last EXTEND_TIMEOUT_OPEN_CANDLES candles before the limit, or already ticked, or the limit has passed).
+    hours_left = hours until the ORIGINAL limit (None when unknown or already ticked)."""
+    try:
+        strat = d.get('strategy')
+        if strat not in EXTEND_TIMEOUT_STRATS:
+            return False, None
+        if d.get('extend_timeout'):
+            return True, None
+        hold = _deal_hold_limit_sec(strat)
+        opened = float(d.get('opened_candle_ts', 0) or 0) / 1000.0
+        if not hold or opened <= 0:
+            return False, None
+        left = opened + hold - time.time()
+        return (left <= EXTEND_TIMEOUT_OPEN_CANDLES * STRAT4H_SECONDS), left / 3600.0
+    except Exception:
+        return False, None
 
 
 def extend_timeout_set(sym: str, value: bool) -> tuple:
@@ -13173,6 +13210,12 @@ def extend_timeout_set(sym: str, value: bool) -> tuple:
             if strat not in EXTEND_TIMEOUT_STRATS:
                 return False, f"Strategi {strat} tidak mendukung perpanjangan batas waktu."
             was = bool(dd.get('extend_timeout'))
+            if value and not was:   # ticking is only allowed inside the window (unticking is always allowed)
+                _w_open, _w_left = extend_timeout_window(dd)
+                if not _w_open:
+                    _jam = EXTEND_TIMEOUT_OPEN_CANDLES * STRAT4H_SECONDS / 3600.0
+                    _sisa = f"sisa {_w_left:.1f} jam" if _w_left is not None else "waktu tidak diketahui"
+                    return False, f"Kotak perpanjangan baru bisa dicentang {_jam:g} jam sebelum batas waktu ({_sisa} sekarang)."
             dd['extend_timeout'] = value
             entry = float(dd.get('entry_price', 0) or 0)
             last = float(dd.get('last_price', 0) or 0)
@@ -13194,6 +13237,198 @@ def extend_timeout_set(sym: str, value: bool) -> tuple:
         try: log(f"WARN [EXTEND] {sym}: {e}")
         except Exception: pass
         return False, "Gagal: " + str(e)[:100]
+
+
+# ── Fase koin dan keadaan teknis (26/12/2026 'deal-phase', permintaan Mas Budi) ───────────────────────────────────────────
+# Tombol "Fase" per Active Deal (klik di HP, hover di komputer): fase trading koin pada TF 4 jam dan harian + keadaan teknis + posisi deal.
+# HANYA TAMPILAN, tidak mengubah keputusan bot. Aturan fase baku dan alasannya ikut ditampilkan (bacaan teknis, bukan fakta pasti, bukan saran jual/tahan).
+DEAL_PHASE_CACHE_SEC = 300
+_deal_phase_cache = {}
+_deal_phase_lock = threading.Lock()
+
+
+def _ph_fmt(x, dec=1):
+    try:
+        return f"{x:.{dec}f}".replace('.', ',')
+    except Exception:
+        return "-"
+
+
+def _ph_num(x, dec=1):
+    """Nilai riil yang bisa negatif ditulis dengan kata 'minus' (bukan tanda -), sesuai aturan tulisan Mas Budi."""
+    try:
+        return ("minus " if x < 0 else "") + _ph_fmt(abs(x), dec)
+    except Exception:
+        return "-"
+
+
+def _ph_vs(x):
+    """Jarak persen sebagai kata (tanpa tanda plus atau minus): '6,2% di atas' / '1,0% di bawah'."""
+    if x is None or x != x:
+        return "-"
+    if abs(x) < 0.05:
+        return "sama dengan"
+    return f"{_ph_fmt(abs(x))}% " + ("di atas" if x > 0 else "di bawah")
+
+
+def _phase_klines(sym, iv):
+    now = time.time()
+    key = (sym, iv)
+    with _deal_phase_lock:
+        c = _deal_phase_cache.get(key)
+        if c and now - c[0] < DEAL_PHASE_CACHE_SEC:
+            return c[1]
+    r = _binance_get("/api/v3/klines", params={'symbol': sym, 'interval': iv, 'limit': 300}, timeout=15)
+    if r is None or getattr(r, 'status_code', 200) != 200:
+        return None
+    raw = r.json()
+    if not isinstance(raw, list) or len(raw) < 60:
+        return None
+    df = pd.DataFrame(raw, columns=["ts", "open", "high", "low", "close", "vol", "ct", "qvol", "ntrades", "tbbv", "tbqv", "ig"])
+    for col in ("open", "high", "low", "close", "vol", "qvol"):
+        df[col] = pd.to_numeric(df[col], errors="coerce")
+    df = df.reset_index(drop=True)
+    with _deal_phase_lock:
+        _deal_phase_cache[key] = (now, df)
+        if len(_deal_phase_cache) > 60:
+            for k in sorted(_deal_phase_cache, key=lambda kk: _deal_phase_cache[kk][0])[:20]:
+                _deal_phase_cache.pop(k, None)
+    return df
+
+
+def _phase_read(df, win_label):
+    """Fase dan keadaan teknis satu timeframe. Candle terakhir = candle yang sedang berjalan (sama dengan cara bot menilai).
+    Return {phase, reasons[], tech[]}."""
+    import pandas_ta as _pta
+    d = compute_indicators_4h(df)    # indikator yang sama dengan yang dipakai strategi (EMA20/50, RSI, ATR, BB%b, Supertrend)
+    c = d["close"]
+    last = float(c.iloc[-1])
+    e20 = float(d["ema20"].iloc[-1]); e50 = float(d["ema50"].iloc[-1])
+    s200 = _pta.ema(c, length=200)
+    e200 = float(s200.iloc[-1]) if s200 is not None and len(s200) and not pd.isna(s200.iloc[-1]) else None
+    rsi = float(d["rsi"].iloc[-1]); atrp = float(d["atr_pct"].iloc[-1]); bbp = d["bb_pct"].iloc[-1]
+    st_up = int(d["st_dir"].iloc[-1]) == 1
+    vma = d["vol"].rolling(20).mean().iloc[-1]
+    rvol = float(d["vol"].iloc[-1] / vma) if (not pd.isna(vma) and vma > 0) else None
+    if any(pd.isna(v) for v in (last, e20, e50, rsi, atrp)) or atrp <= 0:
+        return {"phase": "Data belum cukup", "reasons": [], "tech": []}
+    win = 30
+    hi = float(d["high"].iloc[-win:].max()); lo = float(d["low"].iloc[-win:].min())
+    h20 = float(d["high"].iloc[-20:].max()); l20 = float(d["low"].iloc[-20:].min())
+    h120 = float(d["high"].iloc[-120:].max()); l120 = float(d["low"].iloc[-120:].min())
+    rng20 = (h20 - l20) / last * 100
+    pos120 = (last - l120) / (h120 - l120) if h120 > l120 else 0.5
+    pct = lambda a, b: (a / b - 1) * 100
+    # gerakan harga SEBELUM 30 candle terakhir: dari 90 candle lalu ke 30 candle lalu (dipakai membedakan akumulasi dan distribusi)
+    prior = pct(float(c.iloc[-31]), float(c.iloc[-91])) if len(c) > 91 and float(c.iloc[-91]) > 0 else 0.0
+    reasons = ["Supertrend " + ("naik" if st_up else "turun") + "; harga " + _ph_vs(pct(last, e20)) + " EMA20 dan " + _ph_vs(pct(last, e50)) + " EMA50; EMA20 "
+               + ("di atas" if e20 > e50 else "di bawah") + " EMA50"]
+    flat = rng20 <= 3.5 * atrp
+    if flat:
+        reasons.append(f"Rentang 20 candle terakhir hanya {_ph_fmt(rng20)}% (batas mendatar {_ph_fmt(3.5 * atrp)}%, yaitu 3,5 kali ATR)")
+        reasons.append(f"Posisi di rentang 120 candle: {_ph_fmt(pos120 * 100, 0)}% dari bawah. Gerakan sebelum 30 candle terakhir (60 candle): harga bergerak {_ph_vs(prior)} dari awalnya")
+        if pos120 <= 0.35 and prior <= -4 * atrp:
+            phase = "Akumulasi (mendatar di dasar setelah tren turun)"
+        elif pos120 >= 0.65 and prior >= 4 * atrp:
+            phase = "Distribusi (mendatar di puncak setelah tren naik)"
+        else:
+            phase = "Mendatar (belum jelas)"
+    else:
+        up_stack = last > e20 and e20 > e50
+        if st_up and up_stack:
+            phase = "Tren naik"
+        elif st_up and last <= e20 and last > e50:
+            phase = "Rehat dalam tren naik"
+        elif st_up and last <= e50:
+            phase = "Tren naik melemah (harga di bawah EMA50)"
+        elif st_up:
+            phase = "Pemulihan awal (EMA20 belum di atas EMA50)"
+        elif last > e50:
+            phase = "Koreksi dalam (tren sudah patah, harga masih di atas EMA50)"
+        elif last > e20:
+            phase = "Memantul di dalam tren turun"
+        else:
+            phase = "Tren turun"
+        if phase == "Tren naik" and e200 is not None and last < e200:
+            phase = "Pemulihan (masih di bawah EMA200)"
+        reasons.append(f"Rentang 20 candle terakhir {_ph_fmt(rng20)}% (lebih lebar dari batas mendatar {_ph_fmt(3.5 * atrp)}%, jadi bukan fase mendatar)")
+    tech = [
+        "Harga terhadap EMA20: " + _ph_vs(pct(last, e20)) + " | EMA50: " + _ph_vs(pct(last, e50)) + (" | EMA200: " + _ph_vs(pct(last, e200)) if e200 else ""),
+        f"RSI {_ph_fmt(rsi)} | ATR {_ph_fmt(atrp)}%" + (f" | BB%b {_ph_num(float(bbp), 2)}" if not pd.isna(bbp) else "") + (f" | Volume relatif {_ph_fmt(rvol, 2)} kali" if rvol else ""),
+        "Supertrend: " + ("naik" if st_up else "turun"),
+        f"Dari puncak {win} candle ({win_label}): " + _ph_vs(pct(last, hi)) + " | dari titik terendah: " + _ph_vs(pct(last, lo)),
+    ]
+    return {"phase": phase, "reasons": reasons, "tech": tech}
+
+
+def _deal_phase_lines(sym, d):
+    """Posisi deal: untung rugi, jarak ke hard stop, level QuickBear, sisa waktu."""
+    lines = []
+    strat = d.get('strategy')
+    entry = float(d.get('entry_price', 0) or 0)
+    last = float(d.get('last_price', 0) or 0)
+    if last <= 0:
+        try: last = float(get_price_now(sym) or 0)
+        except Exception: last = 0.0
+    if entry > 0 and last > 0:
+        g = (last / entry - 1) * 100
+        net = g - FEE_ROUND_TRIP_PCT
+        lines.append(f"Harga masuk rata-rata {_fmt_price(entry)} | harga sekarang {_fmt_price(last)} | {'untung' if net >= 0 else 'rugi'} {_ph_fmt(abs(net), 2)}% (sudah termasuk biaya)")
+        atrp = float(d.get('atr_pct', 0) or 0)
+        if atrp > 0 and strat not in ("akum_entry_a", "akum_entry_b"):
+            _lbl, _b, hs = hard_stop_pct(atrp, strat)
+            lines.append(f"Hard stop: rugi {_ph_fmt(hs)}% dari harga masuk (harga {_fmt_price(entry * (1 - hs / 100))}). Jaraknya dari harga sekarang {_ph_num(g + hs)} poin persen")
+        try:
+            if is_quickbear_enabled(strat):
+                x = quickbear_x_pct_for(strat)
+                lvl = entry * (1 + x / 100)
+                lines.append(f"QuickBear (X {x:g}%) aktif kalau harga mencapai {_fmt_price(lvl)}. " +
+                             ("Sudah tercapai sekarang." if last >= lvl else f"Harga masih perlu naik {_ph_fmt((lvl / last - 1) * 100)}% lagi."))
+            else:
+                lines.append("QuickBear tidak aktif untuk strategi ini.")
+        except Exception:
+            pass
+    hold_sec = _deal_hold_limit_sec(strat)
+    opened = float(d.get('opened_candle_ts', 0) or 0) / 1000.0
+    if hold_sec and opened > 0:
+        if d.get('extend_timeout') and strat in EXTEND_TIMEOUT_STRATS:
+            lines.append("Batas waktu: DIPERPANJANG manual (batas waktu deal ini dimatikan sampai kotak perpanjangan dilepas)")
+        else:
+            dl = opened + hold_sec
+            sisa = (dl - time.time()) / 3600.0
+            when = datetime.fromtimestamp(dl, _PROOF_WIB).strftime('%d/%m %H:%M')
+            lines.append(f"Batas waktu {hold_sec / 3600:g} jam (dari awal candle sinyal): " +
+                         (f"sisa {_ph_fmt(sisa)} jam, jatuh pada {when} WIB" if sisa > 0 else "sudah lewat, deal ditutup pada pengecekan berikutnya"))
+    return lines
+
+
+def deal_phase_payload(symbol):
+    """Isi jendela Fase untuk satu deal aktif. Return (dict, http_status). Tidak pernah melempar exception."""
+    try:
+        symbol = str(symbol or "").upper().replace("/", "").strip()
+        with active_deals_lock:
+            deal = dict(active_deals.get(symbol, {}))
+        if not deal:
+            return {"ok": False, "error": f"{symbol} tidak ada di deal aktif."}, 404
+        out_tf = []
+        for iv, name, win_label in (("4h", "4 jam (TF strategi)", "5 hari"), ("1d", "Harian (HTF)", "30 hari")):
+            try:
+                df = _phase_klines(symbol, iv)
+                if df is None:
+                    out_tf.append({"name": name, "phase": "Data candle belum bisa diambil", "reasons": [], "tech": []})
+                else:
+                    r = _phase_read(df, win_label)
+                    r["name"] = name
+                    out_tf.append(r)
+            except Exception as e:
+                out_tf.append({"name": name, "phase": "Gagal dihitung", "reasons": [str(e)[:100]], "tech": []})
+        try:
+            dl = _deal_phase_lines(symbol, deal)
+        except Exception as e:
+            dl = ["Posisi deal belum bisa dihitung: " + str(e)[:80]]
+        return {"ok": True, "symbol": symbol, "strategy": deal.get('strategy'), "computed_wib": now_wib().strftime('%d/%m %H:%M:%S'), "tf": out_tf, "deal": dl}, 200
+    except Exception as e:
+        return {"ok": False, "error": "Gagal: " + str(e)[:120]}, 500
 # 21/12/2026 'entry-exit-guard' (Mas Budi: "accomodate agar kondisi VIRTUAL dan RESOLV bisa batal open long ataupun exit lebih cepat"; approved only this
 # Wyckoff part: "SETUJU", and explicitly "tanpa time stop di TG-Calm"): Wyckoff-Spring-4h skips the open when price is more than
 # WK_MAX_ENTRY_SUPPORT_RATIO x the spring support. RESOLV 20/12 opened at 0.01307 vs support 0.00876 = 1.49x and hard-stopped -10.15% in 12 min.
@@ -23691,6 +23926,7 @@ refreshRuleWatchAi();
           openActiveDealChartModal() (dash.js). -->
           <button type="button" onclick="openActiveDealChartModal('{{ sym }}','{{ _sm.get(d.get('strategy',''),d.get('strategy','-')) }}','{{ d.get('opened_at','') }}',{{ d.get('entry_price',0) }},{{ d.get('last_price',0) }},'{{ d.get('strategy','') }}')" title="Chart candle + marker Entry/Average, harga sekarang (di dalam dashboard, deal masih berjalan)" style="margin-top:4px;background:var(--yellow);color:#1a1300;border:none;border-radius:4px;padding:3px 8px;font-size:10px;cursor:pointer;font-family:var(--font);white-space:nowrap">Chart Deal</button>
           <button type="button" onclick="openDealChat('{{ sym }}')" title="Diskusi dengan asisten AI tentang deal ini (hanya membaca, tidak bisa mengubah apa pun)" style="margin-top:4px;background:#1f9d6b;color:#fff;border:none;border-radius:4px;padding:3px 8px;font-size:10px;cursor:pointer;font-family:var(--font);white-space:nowrap">Diskusi</button>
+          <button type="button" onclick="openDealPhase('{{ sym }}')" onmouseenter="phaseHover(event,'{{ sym }}')" onmouseleave="phaseHoverHide()" title="Fase trading dan keadaan teknis koin ini (TF 4 jam dan harian) serta posisi deal. Ketuk di HP; di komputer cukup arahkan mouse." style="margin-top:4px;background:#0e8f8c;color:#fff;border:none;border-radius:4px;padding:3px 8px;font-size:10px;cursor:pointer;font-family:var(--font);white-space:nowrap">Fase</button>
           <button type="button" onclick="refreshDealRow('{{ sym }}')" id="rrbtn-{{ sym }}" title="Refresh cuma baris ini (harga, profit, selisih wallet, status tier) -- tidak reload semua deal" style="margin-top:4px;background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:4px;padding:3px 8px;font-size:10px;cursor:pointer;font-family:var(--font);white-space:nowrap">&#8635; Refresh</button></td>
         <td style="white-space:nowrap">
           {% if d.get("add_fund_sent") and d.get("entry_base") and (d.get("entry_base")|float - d.get("entry_price",0)|float)|abs > 0 %}
@@ -23741,12 +23977,14 @@ refreshRuleWatchAi();
               </label>
             </form>
             {% if d.get("strategy") in ("trend_confirm_4h", "tg_calm_4h", "wyckoff_spring_4h", "panic_bounce_4h") %}
-            <form method="POST" action="/toggle" style="grid-column:1 / -1" title="Perpanjang batas waktu deal ini. Selama dicentang batas waktu (timeout) deal ini dimatikan. Hard stop, QuickBear, trailing dan AI close tetap aktif. Kalau centang dilepas dan batas waktu asli sudah lewat, deal dijual pada pengecekan berikutnya.">
+            {% set _ext_open = d.get("extend_timeout_open") %}
+            {% set _ext_left = d.get("extend_timeout_left_h") %}
+            <form method="POST" action="/toggle" style="grid-column:1 / -1;{{ '' if _ext_open else 'opacity:0.4' }}" title="Perpanjang batas waktu deal ini. Kotak hanya bisa dicentang 12 jam (3 candle) sebelum batas waktu habis{{ (' - sekarang masih sisa ' ~ ('%.1f'|format(_ext_left)) ~ ' jam') if (not _ext_open and _ext_left is not none) else '' }}. Selama dicentang batas waktu (timeout) deal ini dimatikan. Hard stop, QuickBear, trailing dan AI close tetap aktif. Setelah dicentang bisa dilepas kapan saja. Kalau centang dilepas dan batas waktu asli sudah lewat, deal dijual pada pengecekan berikutnya.">
               <input type="hidden" name="sym" value="{{ sym }}">
               <input type="hidden" name="key" value="extend_timeout">
-              <label style="display:flex;align-items:center;gap:4px;cursor:pointer">
-                <input type="checkbox" name="value" onchange="var m=this.checked?'Perpanjang batas waktu deal ini? Selama dicentang batas waktu dimatikan. Hard stop dan QuickBear tetap aktif.':'Lepas perpanjangan? Kalau batas waktu asli sudah lewat deal ini akan DIJUAL pada pengecekan berikutnya.'; if(!confirm(m)){this.checked=!this.checked;return;} this.form.submit()" {{ "checked" if d.get("extend_timeout") else "" }} style="width:14px;height:14px;cursor:pointer;flex-shrink:0">
-                <span style="font-size:9px;white-space:nowrap;color:{{ '#ff9f43' if d.get('extend_timeout') else 'var(--muted)' }}">Perpanjang batas waktu{{ ' (AKTIF)' if d.get('extend_timeout') else '' }}</span>
+              <label style="display:flex;align-items:center;gap:4px;cursor:{{ 'pointer' if _ext_open else 'not-allowed' }}">
+                <input type="checkbox" name="value" onchange="var m=this.checked?'Perpanjang batas waktu deal ini? Selama dicentang batas waktu dimatikan. Hard stop dan QuickBear tetap aktif.':'Lepas perpanjangan? Kalau batas waktu asli sudah lewat deal ini akan DIJUAL pada pengecekan berikutnya.'; if(!confirm(m)){this.checked=!this.checked;return;} this.form.submit()" {{ "checked" if d.get("extend_timeout") else "" }} {{ "" if _ext_open else "disabled" }} style="width:14px;height:14px;cursor:inherit;flex-shrink:0">
+                <span style="font-size:9px;white-space:normal;line-height:1.25;color:{{ '#ff9f43' if d.get('extend_timeout') else 'var(--muted)' }}">Perpanjang batas waktu{{ ' (AKTIF)' if d.get('extend_timeout') else '' }}{{ (' - terbuka 12 jam sebelum habis, sisa ' ~ ('%.0f'|format(_ext_left)) ~ ' jam') if (not _ext_open and _ext_left is not none) else '' }}</span>
               </label>
             </form>
             {% endif %}
@@ -24747,6 +24985,84 @@ document.getElementById('dealchat-input').addEventListener('keydown', function(e
     ev.preventDefault();
     sendDealChat();
 });
+</script>
+
+<!-- 26/12/2026 'deal-phase': tombol Fase per deal aktif (klik = jendela, hover di komputer = kotak kecil). Hanya tampilan. Di LUAR tabel supaya tidak ikut ter-render ulang. -->
+<div id="dealphase-overlay" style="display:none;position:fixed;left:0;top:0;right:0;bottom:0;background:rgba(0,0,0,.6);z-index:10000">
+  <div style="position:absolute;left:0;right:0;bottom:0;max-width:640px;margin:0 auto;max-height:88vh;background:var(--surface,#1a1d2e);color:var(--text,#e2e8f0);border:1px solid var(--border,#2a2d3e);border-radius:12px 12px 0 0;display:flex;flex-direction:column;font-family:var(--font,monospace)">
+    <div style="display:flex;align-items:center;justify-content:space-between;padding:10px 12px;border-bottom:1px solid var(--border,#2a2d3e)">
+      <div><b id="dealphase-title" style="font-size:13px">Fase</b>
+        <div style="font-size:10px;color:var(--muted,#8892a4)">Bacaan teknis dari aturan baku. Bukan fakta pasti dan bukan saran menahan atau menjual.</div></div>
+      <button type="button" onclick="closeDealPhase()" style="background:transparent;color:var(--text,#e2e8f0);border:1px solid var(--border,#2a2d3e);border-radius:4px;padding:4px 10px;font-size:12px;cursor:pointer">Tutup</button>
+    </div>
+    <div id="dealphase-body" style="flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:10px 12px;font-size:12px;line-height:1.5"></div>
+  </div>
+</div>
+<div id="dealphase-tip" style="display:none;position:fixed;z-index:10001;max-width:430px;background:#11141f;color:#e2e8f0;border:1px solid #2a2d3e;border-radius:8px;padding:8px 10px;font-size:11px;line-height:1.45;pointer-events:none;box-shadow:0 4px 16px rgba(0,0,0,.5)"></div>
+<script>
+var _dpTimer = null, _dpSeq = 0;
+function _dpEl(tag, text, css) {
+    var e = document.createElement(tag);
+    if (text) e.textContent = text;
+    if (css) e.style.cssText = css;
+    return e;
+}
+function _dpRender(box, d) {
+    box.textContent = '';
+    if (!d || !d.ok) { box.appendChild(_dpEl('div', (d && d.error) || 'Gagal memuat.', 'color:#ff4f6a')); return; }
+    box.appendChild(_dpEl('div', String(d.symbol).replace('USDT', '/USDT') + ' | dihitung ' + d.computed_wib + ' WIB', 'color:#8892a4;font-size:10px;margin-bottom:6px'));
+    (d.tf || []).forEach(function(t) {
+        var blk = _dpEl('div', '', 'margin-bottom:8px;padding:6px 8px;border:1px solid #2a2d3e;border-radius:6px');
+        blk.appendChild(_dpEl('div', t.name, 'color:#8892a4;font-size:10px'));
+        blk.appendChild(_dpEl('div', t.phase, 'font-weight:700;font-size:13px;color:#4cc9f0;margin:1px 0 3px'));
+        (t.reasons || []).forEach(function(x) { blk.appendChild(_dpEl('div', 'Alasan: ' + x, 'color:#cbd5e1')); });
+        (t.tech || []).forEach(function(x) { blk.appendChild(_dpEl('div', x, 'color:#e2e8f0')); });
+        box.appendChild(blk);
+    });
+    if ((d.deal || []).length) {
+        var db = _dpEl('div', '', 'padding:6px 8px;border:1px solid #2a2d3e;border-radius:6px');
+        db.appendChild(_dpEl('div', 'Posisi deal', 'color:#8892a4;font-size:10px'));
+        d.deal.forEach(function(x) { db.appendChild(_dpEl('div', x)); });
+        box.appendChild(db);
+    }
+}
+function _dpLoad(sym, box, seq) {
+    box.textContent = 'Memuat...';
+    fetch('/api/deal_phase?symbol=' + encodeURIComponent(sym), {credentials: 'same-origin'})
+        .then(function(r) { return r.json(); })
+        .then(function(d) { if (seq !== _dpSeq) return; _dpRender(box, d); })
+        .catch(function() { if (seq !== _dpSeq) return; box.textContent = 'Gagal memuat: koneksi bermasalah atau sesi login habis.'; });
+}
+function openDealPhase(sym) {
+    phaseHoverHide();
+    _dpSeq++;
+    document.getElementById('dealphase-title').textContent = 'Fase ' + String(sym).replace('USDT', '/USDT');
+    document.getElementById('dealphase-overlay').style.display = 'block';
+    _dpLoad(sym, document.getElementById('dealphase-body'), _dpSeq);
+}
+function closeDealPhase() {
+    _dpSeq++;
+    document.getElementById('dealphase-overlay').style.display = 'none';
+}
+function phaseHover(ev, sym) {
+    if (!(window.matchMedia && window.matchMedia('(hover: hover) and (pointer: fine)').matches)) return;
+    phaseHoverHide();
+    var x = ev.clientX, y = ev.clientY;
+    _dpTimer = setTimeout(function() {
+        var tip = document.getElementById('dealphase-tip');
+        _dpSeq++;
+        tip.style.display = 'block';
+        tip.style.left = Math.max(8, Math.min(x + 14, window.innerWidth - 450)) + 'px';
+        tip.style.top = Math.max(8, Math.min(y + 14, window.innerHeight - 340)) + 'px';
+        _dpLoad(sym, tip, _dpSeq);
+    }, 450);
+}
+function phaseHoverHide() {
+    if (_dpTimer) { clearTimeout(_dpTimer); _dpTimer = null; }
+    _dpSeq++;
+    var tip = document.getElementById('dealphase-tip');
+    if (tip) tip.style.display = 'none';
+}
 </script>
 
 <script src="/dash.js?v=1786097338"></script>
@@ -36750,6 +37066,12 @@ def run_web_dashboard():
                     _remaining_sec_d = _hold_limit_sec_d - (time.time() - _opened_ts_s)
                     _near_timeout_loss = 0 <= _remaining_sec_d <= _candle_sec_d
                 dd["hold_no_sell_active"] = bool(_near_hardstop or _near_timeout_loss)
+                try:   # 26/12/2026 'deal-extend-timeout': the extension box is only enabled near the time limit (or when already ticked)
+                    _ew, _el = extend_timeout_window(dd)
+                    dd["extend_timeout_open"] = bool(_ew)
+                    dd["extend_timeout_left_h"] = _el
+                except Exception:
+                    dd["extend_timeout_open"] = bool(dd.get("extend_timeout"))
                 # needs_reconcile: qty_coin tercatat (atau estimasi dari modal/entry_price kalau
                 # qty_coin nggak ada -- kasus deal dibuka lewat webhook lama) jauh lebih besar
                 # dari saldo wallet SEKARANG -> pertanda koin sudah kejual di luar jalur normal.
@@ -37343,6 +37665,15 @@ def run_web_dashboard():
         def api_proof():
             try:
                 return jsonify(proof_build_payload())
+            except Exception as e:
+                return jsonify({"ok": False, "error": "Gagal: " + str(e)[:120]}), 500
+
+        # 26/12/2026 'deal-phase' (permintaan Mas Budi): fase trading dan keadaan teknis satu deal aktif. READ-ONLY, login dashboard yang sama dengan semua /api/.
+        @app.route("/api/deal_phase", methods=["GET"])
+        def api_deal_phase():
+            try:
+                res, code = deal_phase_payload(request.args.get("symbol", ""))
+                return jsonify(res), code
             except Exception as e:
                 return jsonify({"ok": False, "error": "Gagal: " + str(e)[:120]}), 500
 
