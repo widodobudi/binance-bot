@@ -120,7 +120,7 @@
 - Status: usulan strategi baru "KeltnerBreak-1D", tunggu izin Mas Budi
 
 ## Riwayat Patch
-### proof-chart-buttons (HASH)
+### proof-chart-buttons (b13ab15)
 - 26/12: permintaan Mas Budi ("pada PROOF ini tolong tambahkan 2 tombol; open chart dan chart deal"): kolom "Grafik" di tabel koin diblokir dan tabel kandidat lolos ppada tab PROOF, berisi tombol Open Chart (TradingView biasa, lewat openTradingViewChart) dan Chart Deal (modal candle 4h yang sama dengan Chart Deal di Active Deals via /api/deal_chart, dengan garis harga saat blokir/lolos dan harga sekarang, legenda naik/turun dengan kata). Diuji: pemeriksa urutan nama, modul bot sungguhan dimuat, JavaScript dijalankan di node dengan DOM tiruan (14 sel di tabel diblokir, 12 di tabel lolos, 2 tombol per baris, panggilan chart benar), Jinja, kompilasi. Hanya tampilan
 - Snapshot: PRE_proof-chart-buttons_20261226 (tag PRE-proof-chart-buttons), AFTER_proof-chart-buttons_20261226
 ### deal-chat-clear (0bcbce9)
