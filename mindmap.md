@@ -120,7 +120,7 @@
 - Status: usulan strategi baru "KeltnerBreak-1D", tunggu izin Mas Budi
 
 ## Riwayat Patch
-### deal-phase-outside-close (HASH)
+### deal-phase-outside-close (4220f65)
 - 26/12: permintaan Mas Budi: tombol "Tutup" di jendela Fase dihapus. Jendela menutup dengan klik atau ketuk di luar jendela (atau tombol Esc di komputer). Pengaman: penutupan hanya jika tekanan mouse atau jari juga dimulai di luar jendela, jadi menggeser jendela dengan judul lalu melepas di luar tidak menutupnya. Keterangan di judul jendela diperbarui. Tampilan saja. Diuji: kompilasi, pemeriksa urutan nama modul, Jinja penuh, JavaScript di node dengan DOM tiruan (klik di dalam tetap terbuka, geser lalu lepas di luar tetap terbuka, klik luar menutup, Enter tidak menutup, Esc menutup, ketuk luar menutup).
 - Snapshot: PRE_deal-phase-outside-close_20261226 (tag PRE-deal-phase-outside-close)
 ### deal-phase-drag (c4d2146)
