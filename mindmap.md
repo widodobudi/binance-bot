@@ -120,7 +120,7 @@
 - Status: usulan strategi baru "KeltnerBreak-1D", tunggu izin Mas Budi
 
 ## Riwayat Patch
-### deal-phase-drag (HASH)
+### deal-phase-drag (c4d2146)
 - 26/12: permintaan Mas Budi: jendela "Fase" bisa dipindah dengan menahan klik kiri pada bagian atas (judul) lalu menggeser mouse. Hanya di komputer (pointer halus dengan hover). Tombol Tutup tidak memicu geser. Jendela tidak bisa keluar dari layar (batas kiri, atas, bawah), tinggi maksimal menyesuaikan posisi, dan posisi kembali ke bawah-tengah setiap jendela dibuka lagi. Di HP tidak berubah. Tampilan saja. Diuji: kompilasi, pemeriksa urutan nama modul, Jinja penuh, JavaScript di node dengan DOM tiruan (mousedown, geser, batas layar, mouseup, tombol, buka ulang).
 - Snapshot: PRE_deal-phase-drag_20261226 (tag PRE-deal-phase-drag)
 ### deal-phase-font-small (3bb418a)
