@@ -13150,6 +13150,50 @@ TG_NAME_BY_KEY = {'tg_calm_4h': 'TG-CalmOverbought-4h', 'tg_bear_4h': 'TG-BearQu
 TG_KEYS = tuple(TG_NAME_BY_KEY)
 TG_ARM_MULT_BY_STRAT = {'tg_calm_4h': 5.0, 'tg_surge_4h': 5.0, 'tg_bear_4h': 2.0}   # 06/12/2026 calm/surge 4 -> 5 (Mas Budi, 1m grid arm x QuickBear X)
 TG_MAX_HOLD_BY_STRAT = {'tg_calm_4h': 15, 'tg_surge_4h': 15, 'tg_bear_4h': 6}
+# 26/12/2026 'deal-extend-timeout' (Mas Budi: "B" = centang sampai dilepas, tanpa batas atas): per-deal checkbox "Perpanjang batas waktu" in Active Deals for the
+# FrontLiner strategies. While it is ticked the time limit (timeout) of THAT deal is switched off; hard stop, QuickBear, trailing, AI close and every other exit stay
+# active. When it is unticked and the original limit has already passed, the normal timeout logic sells at the next monitor cycle. The flag lives in the deal dict
+# (active_deals[sym]['extend_timeout']) so it disappears when the deal closes. Every tick/untick is logged to extend_timeout_events.jsonl for later evaluation.
+# Backtest 26/12/2026 (1,365 V4 signals): an AUTOMATIC extension of losers gave no robust edge, so this is a manual tool: the value depends on Mas Budi's own picks.
+EXTEND_TIMEOUT_STRATS = ('trend_confirm_4h', 'tg_calm_4h', 'wyckoff_spring_4h', 'panic_bounce_4h')
+EXTEND_TIMEOUT_LOG = os.path.join(DATA_DIR, "extend_timeout_events.jsonl")
+
+
+def extend_timeout_set(sym: str, value: bool) -> tuple:
+    """Tick or untick 'Perpanjang batas waktu' for ONE active deal. Return (ok: bool, message: str). Never raises.
+    Only strategies in EXTEND_TIMEOUT_STRATS are accepted. Writes one log line and one JSON line (for the later evaluation)."""
+    try:
+        sym = str(sym or "").upper().replace("/", "").strip()
+        value = bool(value)
+        with active_deals_lock:
+            dd = active_deals.get(sym)
+            if dd is None:
+                return False, f"{sym} tidak ada di deal aktif."
+            strat = dd.get('strategy')
+            if strat not in EXTEND_TIMEOUT_STRATS:
+                return False, f"Strategi {strat} tidak mendukung perpanjangan batas waktu."
+            was = bool(dd.get('extend_timeout'))
+            dd['extend_timeout'] = value
+            entry = float(dd.get('entry_price', 0) or 0)
+            last = float(dd.get('last_price', 0) or 0)
+            opened_candle_ts = dd.get('opened_candle_ts')
+        save_active_deals()
+        prof = ((last / entry - 1) * 100 - FEE_ROUND_TRIP_PCT) if entry > 0 and last > 0 else None
+        try:
+            _row = {'ts_wib': now_wib().strftime('%Y-%m-%d %H:%M:%S'), 'symbol': sym, 'strategy': strat, 'action': 'ON' if value else 'OFF',
+                    'was': was, 'entry_price': entry, 'last_price': last, 'profit_pct': None if prof is None else round(prof, 3),
+                    'opened_candle_ts': opened_candle_ts}
+            with open(EXTEND_TIMEOUT_LOG, 'a', encoding='utf-8') as _f:
+                _f.write(json.dumps(_row, ensure_ascii=False) + "\n")
+        except Exception as _e:
+            log(f"WARN [EXTEND] gagal tulis catatan: {_e}")
+        log(f"[EXTEND] {sym} ({strat}) perpanjangan batas waktu {'AKTIF' if value else 'DILEPAS'} | harga {last:.8g} entry {entry:.8g} "
+            f"profit {('%.2f%%' % prof) if prof is not None else '-'}")
+        return True, "ok"
+    except Exception as e:
+        try: log(f"WARN [EXTEND] {sym}: {e}")
+        except Exception: pass
+        return False, "Gagal: " + str(e)[:100]
 # 21/12/2026 'entry-exit-guard' (Mas Budi: "accomodate agar kondisi VIRTUAL dan RESOLV bisa batal open long ataupun exit lebih cepat"; approved only this
 # Wyckoff part: "SETUJU", and explicitly "tanpa time stop di TG-Calm"): Wyckoff-Spring-4h skips the open when price is more than
 # WK_MAX_ENTRY_SUPPORT_RATIO x the spring support. RESOLV 20/12 opened at 0.01307 vs support 0.00876 = 1.49x and hard-stopped -10.15% in 12 min.
@@ -13701,8 +13745,11 @@ def compute_deal_urgency(sym: str, d: dict):
     else:
         hold_limit_sec = MAX_HOLD_DAYS * SECONDS_PER_CANDLE
     hours_to_timeout = max(0.0, (hold_limit_sec - (now - opened_ts)) / 3600) if opened_ts > 0 else None
+    _ext_manual = bool(d.get("extend_timeout")) and strat in EXTEND_TIMEOUT_STRATS   # 26/12/2026 'deal-extend-timeout'
 
-    if hours_to_timeout is not None:
+    if _ext_manual:
+        tier, urgency, note = 3, 999.0, "batas waktu diperpanjang (manual)"
+    elif hours_to_timeout is not None:
         tier, urgency, note = 3, hours_to_timeout, f"timeout ~{hours_to_timeout:.1f}j lagi"
     else:
         tier, urgency, note = 3, 999.0, "-"
@@ -17510,7 +17557,10 @@ def thread2_monitor():
         else:
             hold_limit_sec = MAX_HOLD_DAYS * SECONDS_PER_CANDLE
             hold_label = f"batas {MAX_HOLD_DAYS} candle"
-        if opened_ts>0 and (time.time()-opened_ts) >= hold_limit_sec:
+        # 26/12/2026 'deal-extend-timeout': manual per-deal checkbox switches the time limit of THIS deal off (see EXTEND_TIMEOUT_STRATS). Only the timeout and the
+        # near-timeout AI question are skipped; hard stop, QuickBear, trailing and all other exits are untouched. Unticking restores the normal limit.
+        _ext_on = bool(d.get('extend_timeout')) and strat in EXTEND_TIMEOUT_STRATS
+        if opened_ts>0 and not _ext_on and (time.time()-opened_ts) >= hold_limit_sec:
             # 19/10/2026 (permintaan Mas Budi): topgainers_4h timeout -> CANCEL (lepas tracking,
             # koin TETAP di wallet, TIDAK dijual paksa) -- beda dari semua strategi lain yg timeout
             # -> jual biasa. Probe kecil yg momentumnya tidak terbukti dlm TOPGAINERS_TIMEOUT_HOURS
@@ -17526,7 +17576,7 @@ def thread2_monitor():
             # negatif memicu hold-no-sell dan koinnya tertahan 96 jam. Alasan impas tetap dipakai.
             if not _be_forced_close:
                 reason=hold_label+" tercapai"; timeout_triggered=True
-        elif opened_ts>0 and strat != 'topgainers_4h' and get_deal_override(sym, 'ai_call', is_ai_call_close_enabled(strat)):
+        elif opened_ts>0 and not _ext_on and strat != 'topgainers_4h' and get_deal_override(sym, 'ai_call', is_ai_call_close_enabled(strat)):
             # Tanya AI saat tersisa 2 candle menuju timeout
             # 20/10/2026 (permintaan Mas Budi): topgainers_4h DIKECUALIKAN dari near-timeout AI --
             # redesain exit strategi ini sengaja dipersempit jadi 4 mekanisme (breakdown-dini AI-check,
@@ -23690,6 +23740,16 @@ refreshRuleWatchAi();
                 <span style="font-size:8px;color:var(--muted);white-space:nowrap">Hold, jgn jual</span>
               </label>
             </form>
+            {% if d.get("strategy") in ("trend_confirm_4h", "tg_calm_4h", "wyckoff_spring_4h", "panic_bounce_4h") %}
+            <form method="POST" action="/toggle" style="grid-column:1 / -1" title="Perpanjang batas waktu deal ini. Selama dicentang batas waktu (timeout) deal ini dimatikan. Hard stop, QuickBear, trailing dan AI close tetap aktif. Kalau centang dilepas dan batas waktu asli sudah lewat, deal dijual pada pengecekan berikutnya.">
+              <input type="hidden" name="sym" value="{{ sym }}">
+              <input type="hidden" name="key" value="extend_timeout">
+              <label style="display:flex;align-items:center;gap:4px;cursor:pointer">
+                <input type="checkbox" name="value" onchange="var m=this.checked?'Perpanjang batas waktu deal ini? Selama dicentang batas waktu dimatikan. Hard stop dan QuickBear tetap aktif.':'Lepas perpanjangan? Kalau batas waktu asli sudah lewat deal ini akan DIJUAL pada pengecekan berikutnya.'; if(!confirm(m)){this.checked=!this.checked;return;} this.form.submit()" {{ "checked" if d.get("extend_timeout") else "" }} style="width:14px;height:14px;cursor:pointer;flex-shrink:0">
+                <span style="font-size:9px;white-space:nowrap;color:{{ '#ff9f43' if d.get('extend_timeout') else 'var(--muted)' }}">Perpanjang batas waktu{{ ' (AKTIF)' if d.get('extend_timeout') else '' }}</span>
+              </label>
+            </form>
+            {% endif %}
             <div style="display:flex;flex-direction:column;gap:2px">
               <input type="text" inputmode="decimal" id="addfund-amt-{{ sym }}" placeholder="{{ 'isi USDT' if not d.get('add_usd',0) else 'auto $'+('%.0f'|format(d.get('add_usd',0))) }}" style="width:100%;background:#0f1117;color:#e2e8f0;border:1px solid var(--border);border-radius:4px;padding:3px 4px;font-size:9px;font-family:var(--font)" title="Kosongkan buat pakai nominal otomatis sesuai sizing saat open (placeholder 'auto $X' = nominal otomatis; 'isi USDT' = strategi ini butuh nominal manual)">
               <button type="button" onclick="rowAddFund('{{ sym }}')" style="width:100%;background:#ff9f43;color:#000;border:none;border-radius:4px;padding:3px 6px;font-size:9px;cursor:pointer;font-family:var(--font);white-space:nowrap">+Fund{{ ' ✓' if d.get('add_fund_sent') else '' }}</button>
@@ -37400,6 +37460,11 @@ def run_web_dashboard():
             sym = request.form.get("sym", "")
             key = request.form.get("key", "")
             value = "value" in request.form
+            if sym and key == "extend_timeout":   # 26/12/2026 'deal-extend-timeout': flag lives in the deal itself (auto-resets when the deal closes)
+                _ok, _msg = extend_timeout_set(sym, value)
+                if not _ok:
+                    return (_msg, 400, {"Content-Type": "text/plain; charset=utf-8"})
+                return redirect("/")
             if sym and key:
                 overrides = load_deal_overrides()
                 if sym not in overrides:
