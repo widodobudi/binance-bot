@@ -24992,8 +24992,8 @@ document.getElementById('dealchat-input').addEventListener('keydown', function(e
   <div id="dealphase-panel" style="position:absolute;left:0;right:0;bottom:0;max-width:640px;margin:0 auto;max-height:88vh;background:var(--surface,#1a1d2e);color:var(--text,#e2e8f0);border:1px solid var(--border,#2a2d3e);border-radius:12px 12px 0 0;display:flex;flex-direction:column;font-family:var(--font,monospace)">
     <div id="dealphase-head" style="display:flex;align-items:center;justify-content:space-between;padding:10px 12px;border-bottom:1px solid var(--border,#2a2d3e)">
       <div><b id="dealphase-title" style="font-size:12px">Fase</b>
-        <div style="font-size:9px;color:var(--muted,#8892a4)">Bacaan teknis dari aturan baku. Bukan fakta pasti dan bukan saran menahan atau menjual.</div></div>
-      <button type="button" onclick="closeDealPhase()" style="background:transparent;color:var(--text,#e2e8f0);border:1px solid var(--border,#2a2d3e);border-radius:4px;padding:4px 10px;font-size:11px;cursor:pointer">Tutup</button>
+        <div style="font-size:9px;color:var(--muted,#8892a4)">Bacaan teknis dari aturan baku. Bukan fakta pasti dan bukan saran menahan atau menjual. Klik atau ketuk di luar jendela untuk menutup.</div></div>
+
     </div>
     <div id="dealphase-body" style="flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:10px 12px;font-size:10.5px;line-height:1.45"></div>
   </div>
@@ -25033,6 +25033,20 @@ function _dpLoad(sym, box, seq, after) {
         .then(function(d) { if (seq !== _dpSeq) return; _dpRender(box, d); if (after) after(); })
         .catch(function() { if (seq !== _dpSeq) return; box.textContent = 'Gagal memuat: koneksi bermasalah atau sesi login habis.'; });
 }
+(function() {
+    var ov = document.getElementById('dealphase-overlay');
+    if (!ov) return;
+    var downOnOverlay = false;
+    ov.addEventListener('mousedown', function(e) { downOnOverlay = (e.target === ov); });
+    ov.addEventListener('touchstart', function(e) { downOnOverlay = (e.target === ov); }, {passive: true});
+    ov.addEventListener('click', function(e) {
+        if (e.target === ov && downOnOverlay) closeDealPhase();
+        downOnOverlay = false;
+    });
+    document.addEventListener('keydown', function(e) {
+        if (e.key === 'Escape' && ov.style.display !== 'none') closeDealPhase();
+    });
+})();
 function _dpResetPos() {
     var pn = document.getElementById('dealphase-panel');
     if (!pn) return;
