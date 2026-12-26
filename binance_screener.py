@@ -24989,8 +24989,8 @@ document.getElementById('dealchat-input').addEventListener('keydown', function(e
 
 <!-- 26/12/2026 'deal-phase': tombol Fase per deal aktif (klik = jendela, hover di komputer = kotak kecil). Hanya tampilan. Di LUAR tabel supaya tidak ikut ter-render ulang. -->
 <div id="dealphase-overlay" style="display:none;position:fixed;left:0;top:0;right:0;bottom:0;background:rgba(0,0,0,.6);z-index:10000">
-  <div style="position:absolute;left:0;right:0;bottom:0;max-width:640px;margin:0 auto;max-height:88vh;background:var(--surface,#1a1d2e);color:var(--text,#e2e8f0);border:1px solid var(--border,#2a2d3e);border-radius:12px 12px 0 0;display:flex;flex-direction:column;font-family:var(--font,monospace)">
-    <div style="display:flex;align-items:center;justify-content:space-between;padding:10px 12px;border-bottom:1px solid var(--border,#2a2d3e)">
+  <div id="dealphase-panel" style="position:absolute;left:0;right:0;bottom:0;max-width:640px;margin:0 auto;max-height:88vh;background:var(--surface,#1a1d2e);color:var(--text,#e2e8f0);border:1px solid var(--border,#2a2d3e);border-radius:12px 12px 0 0;display:flex;flex-direction:column;font-family:var(--font,monospace)">
+    <div id="dealphase-head" style="display:flex;align-items:center;justify-content:space-between;padding:10px 12px;border-bottom:1px solid var(--border,#2a2d3e)">
       <div><b id="dealphase-title" style="font-size:12px">Fase</b>
         <div style="font-size:9px;color:var(--muted,#8892a4)">Bacaan teknis dari aturan baku. Bukan fakta pasti dan bukan saran menahan atau menjual.</div></div>
       <button type="button" onclick="closeDealPhase()" style="background:transparent;color:var(--text,#e2e8f0);border:1px solid var(--border,#2a2d3e);border-radius:4px;padding:4px 10px;font-size:11px;cursor:pointer">Tutup</button>
@@ -25033,8 +25033,42 @@ function _dpLoad(sym, box, seq, after) {
         .then(function(d) { if (seq !== _dpSeq) return; _dpRender(box, d); if (after) after(); })
         .catch(function() { if (seq !== _dpSeq) return; box.textContent = 'Gagal memuat: koneksi bermasalah atau sesi login habis.'; });
 }
+function _dpResetPos() {
+    var pn = document.getElementById('dealphase-panel');
+    if (!pn) return;
+    pn.style.left = '0'; pn.style.right = '0'; pn.style.top = ''; pn.style.bottom = '0';
+    pn.style.margin = '0 auto'; pn.style.width = ''; pn.style.maxHeight = '88vh';
+}
+(function() {
+    var hd = document.getElementById('dealphase-head');
+    var pn = document.getElementById('dealphase-panel');
+    if (!hd || !pn) return;
+    if (!(window.matchMedia && window.matchMedia('(hover: hover) and (pointer: fine)').matches)) return;
+    hd.style.cursor = 'move';
+    hd.title = 'Tahan klik kiri lalu geser untuk memindahkan jendela';
+    var drag = null;
+    hd.addEventListener('mousedown', function(e) {
+        if (e.button !== 0 || (e.target && e.target.tagName === 'BUTTON')) return;
+        var r = pn.getBoundingClientRect();
+        pn.style.width = r.width + 'px'; pn.style.margin = '0';
+        pn.style.right = 'auto'; pn.style.bottom = 'auto';
+        pn.style.left = r.left + 'px'; pn.style.top = r.top + 'px';
+        drag = {dx: e.clientX - r.left, dy: e.clientY - r.top};
+        e.preventDefault();
+    });
+    document.addEventListener('mousemove', function(e) {
+        if (!drag) return;
+        var w = parseFloat(pn.style.width) || 400;
+        var x = Math.max(0, Math.min(e.clientX - drag.dx, window.innerWidth - Math.min(w, 120)));
+        var y = Math.max(0, Math.min(e.clientY - drag.dy, window.innerHeight - 60));
+        pn.style.left = x + 'px'; pn.style.top = y + 'px';
+        pn.style.maxHeight = Math.max(160, window.innerHeight - y - 8) + 'px';
+    });
+    document.addEventListener('mouseup', function() { drag = null; });
+})();
 function openDealPhase(sym) {
     phaseHoverHide();
+    _dpResetPos();
     _dpSeq++;
     document.getElementById('dealphase-title').textContent = 'Fase ' + String(sym).replace('USDT', '/USDT');
     document.getElementById('dealphase-overlay').style.display = 'block';
