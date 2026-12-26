@@ -120,7 +120,7 @@
 - Status: usulan strategi baru "KeltnerBreak-1D", tunggu izin Mas Budi
 
 ## Riwayat Patch
-### deal-phase-tip-fit (HASH)
+### deal-phase-tip-fit (5e2dbbc)
 - 26/12: laporan Mas Budi (tangkapan layar): kotak hover "Fase" di komputer terpotong di tepi bawah layar tanpa batang gulir (tidak bisa dibaca sampai habis). Perbaikan tampilan saja: kotak hover diposisikan ulang setelah isi dimuat supaya muat di layar, tinggi maksimal sama dengan layar, bisa digulir, dan tetap terbuka selama mouse berada di atas kotak (tutup 300 ms setelah mouse meninggalkan tombol dan kotak). Jendela penuh (klik tombol Fase) tidak berubah. Diuji: kompilasi, pemeriksa urutan nama modul, JavaScript di node dengan DOM tiruan.
 - Snapshot: PRE_deal-phase-tip-fit_20261226 (tag PRE-deal-phase-tip-fit)
 ### deal-phase (99bd257)
