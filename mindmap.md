@@ -120,7 +120,7 @@
 - Status: usulan strategi baru "KeltnerBreak-1D", tunggu izin Mas Budi
 
 ## Riwayat Patch
-### deal-extend-timeout (HASH)
+### deal-extend-timeout (e86af27)
 - 26/12: permintaan Mas Budi (pilihan B: centang sampai dilepas, tanpa batas atas): kotak "Perpanjang batas waktu" per deal FrontLiner (trend_confirm_4h, tg_calm_4h, wyckoff_spring_4h, panic_bounce_4h) di Active Deals, selalu bisa dicentang (konfirmasi dulu). Selama dicentang timeout deal itu dimatikan di thread2_monitor (_ext_on) dan pertanyaan AI near-timeout dilewati; hard stop, QuickBear, trailing, AI close tetap aktif. Dilepas: kalau batas asli sudah lewat deal dijual pada siklus monitor berikutnya. Bendera disimpan di active_deals[sym]['extend_timeout'] (hilang saat deal tutup), via POST /toggle key extend_timeout -> extend_timeout_set(); urgensi deal menampilkan "batas waktu diperpanjang (manual)". Tiap centang/lepas dicatat di log "[EXTEND]" dan DATA_DIR/extend_timeout_events.jsonl untuk penilaian nanti. Dasar: backtest 26/12 (1.365 sinyal V4) perpanjangan OTOMATIS untuk deal rugi tidak punya keunggulan kokoh (lolos maks 6 dari 8, ~34% peluang kebetulan; deal terkena rugi 3,91% jika ditutup di 60 jam, dengan perpanjangan 20-42% berakhir hard stop sekitar rugi 10%), jadi ini alat manual. Batas 60 jam dihitung dari AWAL candle sinyal (opened_candle_ts). Diuji: pemeriksa urutan nama modul, modul sungguhan di folder percobaan (ON/OFF, strategi tak didukung, label urgensi, jsonl), render templat 3 skenario, kompilasi
 - Snapshot: PRE_deal-extend-timeout_20261226 (tag PRE-deal-extend-timeout), AFTER_deal-extend-timeout_20261226
 ### proof-chart-buttons (b13ab15)
