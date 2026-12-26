@@ -23926,7 +23926,7 @@ refreshRuleWatchAi();
           openActiveDealChartModal() (dash.js). -->
           <button type="button" onclick="openActiveDealChartModal('{{ sym }}','{{ _sm.get(d.get('strategy',''),d.get('strategy','-')) }}','{{ d.get('opened_at','') }}',{{ d.get('entry_price',0) }},{{ d.get('last_price',0) }},'{{ d.get('strategy','') }}')" title="Chart candle + marker Entry/Average, harga sekarang (di dalam dashboard, deal masih berjalan)" style="margin-top:4px;background:var(--yellow);color:#1a1300;border:none;border-radius:4px;padding:3px 8px;font-size:10px;cursor:pointer;font-family:var(--font);white-space:nowrap">Chart Deal</button>
           <button type="button" onclick="openDealChat('{{ sym }}')" title="Diskusi dengan asisten AI tentang deal ini (hanya membaca, tidak bisa mengubah apa pun)" style="margin-top:4px;background:#1f9d6b;color:#fff;border:none;border-radius:4px;padding:3px 8px;font-size:10px;cursor:pointer;font-family:var(--font);white-space:nowrap">Diskusi</button>
-          <button type="button" onclick="openDealPhase('{{ sym }}')" onmouseenter="phaseHover(event,'{{ sym }}')" onmouseleave="phaseHoverHide()" title="Fase trading dan keadaan teknis koin ini (TF 4 jam dan harian) serta posisi deal. Ketuk di HP; di komputer cukup arahkan mouse." style="margin-top:4px;background:#0e8f8c;color:#fff;border:none;border-radius:4px;padding:3px 8px;font-size:10px;cursor:pointer;font-family:var(--font);white-space:nowrap">Fase</button>
+          <button type="button" onclick="openDealPhase('{{ sym }}')" onmouseenter="phaseHover(event,'{{ sym }}')" onmouseleave="phaseHoverLeave()" title="Fase trading dan keadaan teknis koin ini (TF 4 jam dan harian) serta posisi deal. Ketuk di HP; di komputer cukup arahkan mouse." style="margin-top:4px;background:#0e8f8c;color:#fff;border:none;border-radius:4px;padding:3px 8px;font-size:10px;cursor:pointer;font-family:var(--font);white-space:nowrap">Fase</button>
           <button type="button" onclick="refreshDealRow('{{ sym }}')" id="rrbtn-{{ sym }}" title="Refresh cuma baris ini (harga, profit, selisih wallet, status tier) -- tidak reload semua deal" style="margin-top:4px;background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:4px;padding:3px 8px;font-size:10px;cursor:pointer;font-family:var(--font);white-space:nowrap">&#8635; Refresh</button></td>
         <td style="white-space:nowrap">
           {% if d.get("add_fund_sent") and d.get("entry_base") and (d.get("entry_base")|float - d.get("entry_price",0)|float)|abs > 0 %}
@@ -24998,9 +24998,9 @@ document.getElementById('dealchat-input').addEventListener('keydown', function(e
     <div id="dealphase-body" style="flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:10px 12px;font-size:12px;line-height:1.5"></div>
   </div>
 </div>
-<div id="dealphase-tip" style="display:none;position:fixed;z-index:10001;max-width:430px;background:#11141f;color:#e2e8f0;border:1px solid #2a2d3e;border-radius:8px;padding:8px 10px;font-size:11px;line-height:1.45;pointer-events:none;box-shadow:0 4px 16px rgba(0,0,0,.5)"></div>
+<div id="dealphase-tip" onmouseenter="phaseTipEnter()" onmouseleave="phaseHoverHide()" style="display:none;position:fixed;z-index:10001;max-width:430px;max-height:calc(100vh - 16px);overflow-y:auto;background:#11141f;color:#e2e8f0;border:1px solid #2a2d3e;border-radius:8px;padding:8px 10px;font-size:11px;line-height:1.45;box-shadow:0 4px 16px rgba(0,0,0,.5)"></div>
 <script>
-var _dpTimer = null, _dpSeq = 0;
+var _dpTimer = null, _dpSeq = 0, _dpLeaveTimer = null;
 function _dpEl(tag, text, css) {
     var e = document.createElement(tag);
     if (text) e.textContent = text;
@@ -25026,11 +25026,11 @@ function _dpRender(box, d) {
         box.appendChild(db);
     }
 }
-function _dpLoad(sym, box, seq) {
+function _dpLoad(sym, box, seq, after) {
     box.textContent = 'Memuat...';
     fetch('/api/deal_phase?symbol=' + encodeURIComponent(sym), {credentials: 'same-origin'})
         .then(function(r) { return r.json(); })
-        .then(function(d) { if (seq !== _dpSeq) return; _dpRender(box, d); })
+        .then(function(d) { if (seq !== _dpSeq) return; _dpRender(box, d); if (after) after(); })
         .catch(function() { if (seq !== _dpSeq) return; box.textContent = 'Gagal memuat: koneksi bermasalah atau sesi login habis.'; });
 }
 function openDealPhase(sym) {
@@ -25054,10 +25054,22 @@ function phaseHover(ev, sym) {
         tip.style.display = 'block';
         tip.style.left = Math.max(8, Math.min(x + 14, window.innerWidth - 450)) + 'px';
         tip.style.top = Math.max(8, Math.min(y + 14, window.innerHeight - 340)) + 'px';
-        _dpLoad(sym, tip, _dpSeq);
+        _dpLoad(sym, tip, _dpSeq, function() {
+            var h = tip.offsetHeight;
+            tip.style.top = Math.max(8, Math.min(y + 14, window.innerHeight - h - 8)) + 'px';
+        });
     }, 450);
 }
+function phaseHoverLeave() {
+    if (_dpTimer) { clearTimeout(_dpTimer); _dpTimer = null; }
+    if (_dpLeaveTimer) clearTimeout(_dpLeaveTimer);
+    _dpLeaveTimer = setTimeout(phaseHoverHide, 300);
+}
+function phaseTipEnter() {
+    if (_dpLeaveTimer) { clearTimeout(_dpLeaveTimer); _dpLeaveTimer = null; }
+}
 function phaseHoverHide() {
+    if (_dpLeaveTimer) { clearTimeout(_dpLeaveTimer); _dpLeaveTimer = null; }
     if (_dpTimer) { clearTimeout(_dpTimer); _dpTimer = null; }
     _dpSeq++;
     var tip = document.getElementById('dealphase-tip');
