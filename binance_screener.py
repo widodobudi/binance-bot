@@ -118,6 +118,8 @@ _binance_pending_price: dict = {}
 # bisa ditandai & dijelaskan di dashboard, bukan cuma kelihatan "modal lebih kecil dari biasa"
 # tanpa konteks.
 _pending_size_cut_reason: dict = {}
+# 27/12/2026 'tc4h-btcdown-probe': same buffer pattern for the TrenKonfirmasi-4h probe plan (open_deal_with_sizing -> add_to_active_deals).
+_pending_tc4h_probe: dict = {}
 # 21/09/2026: fill SELL market terakhir per symbol ({'qty','proceeds','ts'}, diakumulasi kalau 1 close = >1 order),
 # diisi binance_sell_market() dan dibaca thread2_monitor lewat pop_recent_sell_fill() supaya EXIT/PROFIT di CSV
 # memakai harga jual SEBENARNYA, bukan harga pantauan saat trigger.
@@ -6535,6 +6537,18 @@ def add_to_active_deals(symbol: str, data: dict):
             if _old_peak and abs(_old_peak / _fill_price - 1) > 0.001:
                 log(f"   [OPEN] {symbol} peak awal {_old_peak:.8g} != harga fill {_fill_price:.8g} "
                     f"({(_old_peak / _fill_price - 1) * 100:+.2f}%) -> peak di-reset ke harga fill")
+    # 27/12/2026 'tc4h-btcdown-probe': mark a probe deal (fields are saved with the deal, so they survive a restart).
+    _prb = _pending_tc4h_probe.pop(symbol, None)
+    if _prb and enriched.get('strategy') == 'trend_confirm_4h':
+        try:
+            _pfull = float(_prb['full_usd']); _pcost = float(enriched.get('target_usd') or 0)
+            if _pcost > 0 and _pfull > _pcost:
+                enriched.update({'probe': True, 'probe_full_usdt': _pfull, 'probe_add_usd': round(_pfull - _pcost, 2),
+                                 'probe_entry_price': float(enriched.get('entry_price') or 0),
+                                 'probe_open_ms': int(time.time() * 1000), 'probe_dip_seen': False, 'probe_dip_ms': 0,
+                                 'probe_topup_done': False})
+        except Exception as _e:
+            log(f"WARN [T_TRENDCONFIRM] PROBE {symbol}: tanda probe gagal ({_e}) -- deal dicatat biasa")
     with active_deals_lock:
         active_deals[symbol] = enriched
     save_active_deals()
@@ -11688,6 +11702,191 @@ def ekstrem_supertrend_size_mult(symbol: str, strategy: str, atr_pct: float | No
     best_mult, best_reason = min(candidates, key=lambda x: x[0])
     return best_mult, best_reason
 
+# ── 27/12/2026 'tc4h-btcdown-probe' (Mas Budi) ───────────────────────────────────────────────────────────────────────────────
+# TrenKonfirmasi-4h (Real/Live, base $30): when BTCUSDT Supertrend(10,3) of the last CLOSED 1D candle is DOWN at the moment a deal would open, the deal
+# opens as a PROBE = 25% of the normal capital. The other 75% (up to the full base) is added ONCE if, within TC4H_BTCDOWN_WINDOW_MIN minutes after the
+# entry, price first dips >= TC4H_BTCDOWN_DIP_PCT below the probe entry price and then a CLOSED 1-minute candle closes above that entry price (market buy
+# right then, through execute_add_fund = the existing add-fund path: new average price, peak reset, hard stop recomputed from the new average by the monitor).
+# No recovery inside the window = the probe stays small until it exits by itself. BTC Supertrend 1D up (or unreadable) = full capital, exactly as before.
+# QuickBull add-fund is OFF for probe deals (add-fund stays 1x per deal). The 15 x 4h time limit still counts from the first entry; QuickBear works from the average.
+# Backtest (background agent, 1-minute data): arm "R1 D1.0 window 240 min probe 25%" total +125.3 vs hard block +148.9 vs no filter +40.2, 8 of 8 checks passed,
+# average top-up price only 0.24% above the entry. Switch everything off with TC4H_BTCDOWN_PROBE_ENABLED = False.
+TC4H_BTCDOWN_PROBE_ENABLED = True
+TC4H_BTCDOWN_PROBE_FRAC    = 0.25
+TC4H_BTCDOWN_DIP_PCT       = 1.0
+TC4H_BTCDOWN_WINDOW_MIN    = 240
+TC4H_PROBE_STALE_MS        = 180000   # a reclaim candle that closed more than 3 minutes ago is not acted on (monitor stalled / restart)
+TC4H_PROBE_MAX_TRIES       = 3        # top-up order attempts (Binance reject / no balance), 5 minutes apart
+_probe_kline_cache: dict = {}
+_probe_kline_lock = threading.Lock()
+
+
+def tc4h_probe_plan(symbol: str, full_target: float):
+    """Probe capital for this TrenKonfirmasi-4h open, or None = open with full capital (BTC 1D up / unreadable / switch off / probe not possible)."""
+    if not TC4H_BTCDOWN_PROBE_ENABLED or full_target <= 0:
+        return None
+    try:
+        down = kb12h_ekstrem_st1d_down('BTCUSDT')
+    except Exception as e:
+        log(f"WARN [T_TRENDCONFIRM] PROBE {symbol}: baca BTC Supertrend 1D gagal ({e}) -- modal penuh")
+        return None
+    if down is None:
+        log(f"[T_TRENDCONFIRM] PROBE {symbol}: BTC Supertrend 1D tidak terbaca -- modal penuh seperti biasa (fail-open)")
+        return None
+    if down is not True:
+        return None
+    want = round(full_target * TC4H_BTCDOWN_PROBE_FRAC, 2)
+    try:
+        safe = notional_safe_usd(symbol, want)
+    except Exception as e:
+        log(f"WARN [T_TRENDCONFIRM] PROBE {symbol}: cek minimal notional gagal ({e}) -- modal penuh")
+        return None
+    if safe is None or float(safe) >= full_target:
+        log(f"[T_TRENDCONFIRM] PROBE {symbol}: BTC Supertrend 1D turun tetapi probe ${want:.2f} tidak mungkin (minimal notional Binance, hasil {safe}) -- dibuka PENUH ${full_target:.2f}")
+        return None
+    log(f"[T_TRENDCONFIRM] PROBE {symbol}: BTC Supertrend 1D turun -> buka probe ${float(safe):.2f} ({TC4H_BTCDOWN_PROBE_FRAC*100:g}% dari ${full_target:.2f}); sisa ditambah sekali bila "
+        f"dalam {TC4H_BTCDOWN_WINDOW_MIN} menit harga turun >= {TC4H_BTCDOWN_DIP_PCT:g}% lalu candle 1 menit tutup di atas harga masuk")
+    return float(safe)
+
+
+def tc4h_probe_open_note(symbol: str) -> str:
+    """Extra line for the OPEN telegram of a probe deal; '' for a normal deal (never raises)."""
+    try:
+        with active_deals_lock:
+            d = dict(active_deals.get(symbol) or {})
+        if not d.get('probe'):
+            return ""
+        return (f"\nPROBE {TC4H_BTCDOWN_PROBE_FRAC*100:g}%: BTC Supertrend 1D turun, modal awal ${float(d.get('target_usd') or 0):.2f} dari ${float(d.get('probe_full_usdt') or 0):.2f}. "
+                f"Sisa ${float(d.get('probe_add_usd') or 0):.2f} ditambah sekali bila dalam {TC4H_BTCDOWN_WINDOW_MIN} menit harga turun {TC4H_BTCDOWN_DIP_PCT:g}% lalu pulih di atas harga masuk")
+    except Exception:
+        return ""
+
+
+def tc4h_probe_evaluate(st: dict, now_ms: int, price: float, klines) -> str:
+    """Pure state machine (unit-tested). st = probe fields of one deal (probe_entry_price, probe_open_ms, probe_dip_seen, probe_dip_ms, probe_topup_done,
+    probe_expired); it is updated in place. klines = [(open_ms, open, high, low, close, close_ms)] of 1-minute candles, oldest first.
+    Returns 'topup' (buy the rest now), 'expired' (the window just ended without top-up) or ''.
+    Dip = live price or the low of a 1-minute candle (after the candle that holds the entry) at or below entry x (1 - dip%). Reclaim = a CLOSED 1-minute candle
+    that opened after the dip candle/minute, closes above the entry price, closed inside the window and not more than TC4H_PROBE_STALE_MS ago."""
+    if st.get('probe_topup_done') or st.get('probe_expired'):
+        return ''
+    pe = float(st.get('probe_entry_price') or 0); t0 = int(st.get('probe_open_ms') or 0)
+    if pe <= 0 or t0 <= 0:
+        return ''
+    end = t0 + int(TC4H_BTCDOWN_WINDOW_MIN * 60000)
+    if now_ms > end:
+        st['probe_expired'] = True
+        return 'expired'
+    thr = pe * (1.0 - TC4H_BTCDOWN_DIP_PCT / 100.0)
+    first_full = (t0 // 60000) * 60000 + 60000     # the candle that contains the entry moment is ignored (it mixes pre-entry prices)
+    if not st.get('probe_dip_seen') and price > 0 and price <= thr:
+        st['probe_dip_seen'] = True; st['probe_dip_ms'] = (now_ms // 60000) * 60000
+    for ot, _o, _h, lo, cl, ct in (klines or []):
+        if ot < first_full:
+            continue
+        if not st.get('probe_dip_seen') and lo <= thr:
+            st['probe_dip_seen'] = True; st['probe_dip_ms'] = int(ot)
+        if st.get('probe_dip_seen') and ct < now_ms and ot > int(st.get('probe_dip_ms') or 0) and cl > pe and ct <= end and now_ms - ct <= TC4H_PROBE_STALE_MS:
+            return 'topup'
+    return ''
+
+
+def _probe_get_1m(sym: str, now_ms: int, start_ms: int):
+    """1-minute candles from the entry minute until now (cached 20 s). None on failure."""
+    with _probe_kline_lock:
+        c = _probe_kline_cache.get(sym)
+        if c and time.time() - c[0] < 20:
+            return c[1]
+    n = int(min(500, max(10, (now_ms - start_ms) // 60000 + 3)))
+    r = _binance_get("/api/v3/klines", params={'symbol': sym, 'interval': '1m', 'limit': n}, timeout=15)
+    if r is None:
+        return None
+    try:
+        raw = r.json()
+        if not isinstance(raw, list) or not raw:
+            return None
+        rows = [(int(x[0]), float(x[1]), float(x[2]), float(x[3]), float(x[4]), int(x[6])) for x in raw]
+    except Exception:
+        return None
+    with _probe_kline_lock:
+        _probe_kline_cache[sym] = (time.time(), rows)
+    return rows
+
+
+def _tc4h_probe_topup_run(sym: str, usd: float, dip_ms: int) -> None:
+    """Thread body: the one top-up of a probe deal, through the existing add-fund path."""
+    ok = False
+    try:
+        res = execute_add_fund(sym, usd)
+        ok = bool(res.get('ok'))
+        err = res.get('error')
+    except Exception as e:
+        err = str(e)
+    avg = 0.0
+    with active_deals_lock:
+        dd = active_deals.get(sym)
+        if dd is not None:
+            dd['probe_topup_inflight'] = False
+            if ok:
+                dd['probe_topup_done'] = True
+                dd['probe_topup_at'] = now_wib().strftime('%Y-%m-%d %H:%M:%S')
+                avg = float(dd.get('entry_price') or 0)
+            else:
+                dd['probe_topup_tries'] = int(dd.get('probe_topup_tries', 0) or 0) + 1
+                dd['probe_topup_fail_until'] = time.time() + 300
+    save_active_deals()
+    if ok:
+        log(f"[PROBE] top-up {sym} ${usd:.2f} selesai, harga rata-rata baru {avg:.8g} (hard stop dihitung ulang dari rata-rata oleh monitor)")
+        try:
+            send_telegram(f"TrenKonfirmasi-4h | PROBE TOP-UP\n{to_display_pair(sym)}: ditambah ${usd:.2f} (sisa dari modal penuh) setelah turun {TC4H_BTCDOWN_DIP_PCT:g}% lalu pulih di atas harga masuk.\nAverage baru: {_fmt_price(avg)}")
+        except Exception:
+            pass
+    else:
+        log(f"WARN [PROBE] top-up {sym} ${usd:.2f} gagal: {err} -- probe tetap kecil, dicoba lagi 5 menit (maks {TC4H_PROBE_MAX_TRIES}x)")
+
+
+def tc4h_probe_monitor_step(sym: str, price: float) -> None:
+    """Called every monitor cycle for a probe deal that has not been topped up. Never raises, never blocks the deal."""
+    try:
+        with active_deals_lock:
+            d = active_deals.get(sym)
+            if not d or not d.get('probe') or d.get('probe_topup_done') or d.get('probe_expired') or d.get('probe_topup_inflight'):
+                return
+            if int(d.get('probe_topup_tries', 0) or 0) >= TC4H_PROBE_MAX_TRIES or time.time() < float(d.get('probe_topup_fail_until', 0) or 0):
+                return
+            keys = ('probe_entry_price', 'probe_open_ms', 'probe_dip_seen', 'probe_dip_ms', 'probe_topup_done', 'probe_expired')
+            st = {k: d.get(k) for k in keys}
+            add_usd = float(d.get('probe_add_usd') or 0)
+        now_ms = int(time.time() * 1000)
+        t0 = int(st.get('probe_open_ms') or 0)
+        rows = None
+        if t0 > 0 and now_ms <= t0 + TC4H_BTCDOWN_WINDOW_MIN * 60000:
+            rows = _probe_get_1m(sym, now_ms, (t0 // 60000) * 60000)
+        before = (st.get('probe_dip_seen'), st.get('probe_dip_ms'), st.get('probe_expired'))
+        act = tc4h_probe_evaluate(st, now_ms, float(price), rows or [])
+        if act == 'topup' and add_usd <= 0:
+            act = ''
+        with active_deals_lock:
+            d = active_deals.get(sym)
+            if not d:
+                return
+            for k in ('probe_dip_seen', 'probe_dip_ms', 'probe_expired'):
+                d[k] = st.get(k)
+            if act == 'topup':
+                d['probe_topup_inflight'] = True
+        if (st.get('probe_dip_seen'), st.get('probe_dip_ms'), st.get('probe_expired')) != before:
+            save_active_deals()
+            if st.get('probe_dip_seen') and not before[0]:
+                log(f"[PROBE] {sym}: harga turun >= {TC4H_BTCDOWN_DIP_PCT:g}% di bawah harga masuk probe {float(st['probe_entry_price']):.8g} (dip tercatat); menunggu candle 1 menit tutup di atas harga masuk")
+            if act == 'expired':
+                log(f"[PROBE] {sym}: jendela {TC4H_BTCDOWN_WINDOW_MIN} menit habis tanpa pemulihan -- probe tetap kecil sampai keluar sendiri")
+        if act == 'topup':
+            log(f"[PROBE] {sym}: candle 1 menit tutup di atas harga masuk probe {float(st['probe_entry_price']):.8g} setelah dip -> top-up ${add_usd:.2f} (market, sekali)")
+            threading.Thread(target=_tc4h_probe_topup_run, args=(sym, add_usd, int(st.get('probe_dip_ms') or 0)), daemon=True).start()
+    except Exception as e:
+        log(f"WARN [PROBE] {sym}: {e}")
+
+
 def open_deal_with_sizing(symbol: str, score: int, strategy: str = 'brkX2',
                           atr_pct: float | None = None, vol_ratio: float | None = None,
                           size_mult: float = 1.0):
@@ -11935,17 +12134,30 @@ def open_deal_with_sizing(symbol: str, score: int, strategy: str = 'brkX2',
     # 17/10/2026 (patch "sizing-disconnect-fix"): usd_override=target -- lihat REMARK di
     # send_open_long(). Sebelum patch ini, 'target' yang dihitung di atas (termasuk potongan
     # size-cut apa pun) TIDAK PERNAH dipakai order BELI yang sesungguhnya.
+    # 27/12/2026 'tc4h-btcdown-probe' (Mas Budi): TrenKonfirmasi-4h opens as a small PROBE while BTC Supertrend 1D is down (see TC4H_BTCDOWN_PROBE_ENABLED).
+    _pending_tc4h_probe.pop(symbol, None)
+    if strategy == 'trend_confirm_4h' and USE_BINANCE_DIRECT and TC4H_V4_MODE and not TC4H_V2_ENABLED:
+        try:
+            _probe_usd = tc4h_probe_plan(symbol, float(target))
+            if _probe_usd is not None:
+                _pending_tc4h_probe[symbol] = {'full_usd': round(float(target), 2)}
+                target = _probe_usd
+        except Exception as _e:
+            _pending_tc4h_probe.pop(symbol, None)
+            log(f"WARN [T_TRENDCONFIRM] PROBE {symbol}: {_e} -- modal penuh")
     # 05/12/2026 pagar posisi kecil: dihitung di sini juga supaya modal yg DICATAT = modal yg benar2 dibeli
     if USE_BINANCE_DIRECT:
         _safe_usd = notional_safe_usd(symbol, float(target))
         if _safe_usd is None:
             record_sizing_fail(symbol)
             _pending_size_cut_reason.pop(symbol, None)
+            _pending_tc4h_probe.pop(symbol, None)
             return False, target, 0
         target = _safe_usd
     ok = send_open_long(symbol, strategy, usd_override=target)
     if not ok:
         _pending_size_cut_reason.pop(symbol, None)
+        _pending_tc4h_probe.pop(symbol, None)
         return False, target, 0
     return True, target, add_usd
 
@@ -17868,7 +18080,7 @@ def thread2_monitor():
                 do_close = True; _ema20_forced_close = True
                 reason = _ema_reason
         # 08/12/2026 reclaim-addfund (lihat RECLAIM_AF_STRATS): deal live Hammer/Wyckoff yang sempat turun >= 3% lalu kembali ke harga beli -> +1x base
-        if not do_close and (strat in RECLAIM_AF_STRATS or strat in RECLAIM_AF_LIVE_EXTRA) and price > 0 and not d.get('tg_half') and not d.get('tg_noaf'):   # 23/12/2026 half-risk-trend-add: no QuickBull for half-size deals; 24/12/2026 tg-late-noaf-ekstrem: none for late-entered Ekstrem deals
+        if not do_close and (strat in RECLAIM_AF_STRATS or strat in RECLAIM_AF_LIVE_EXTRA) and price > 0 and not d.get('tg_half') and not d.get('tg_noaf') and not d.get('probe'):   # 23/12/2026 half-risk-trend-add: no QuickBull for half-size deals; 24/12/2026 tg-late-noaf-ekstrem: none for late-entered Ekstrem deals
             _af_go = False
             _af_dip, _af_fixed = RECLAIM_AF_LIVE_EXTRA.get(strat, (None, None))
             _bull_kn = RECLAIM_AF_BULL.get(strat)
@@ -17906,6 +18118,9 @@ def thread2_monitor():
                     threading.Thread(target=execute_add_fund, args=(sym, _tg_usd), daemon=True).start()
                 else:
                     log(f"[T_TG] {sym} jam ke-2: harga {_tg_up:+.2f}% dari entry (< +{TG_RISK_ADD_MIN_UP_PCT:g}%) -> TIDAK tambah, modal tetap separuh")
+        # 27/12/2026 'tc4h-btcdown-probe': dip-then-reclaim tracker for a probe deal; one top-up through execute_add_fund (never raises)
+        if not do_close and d.get('probe') and not d.get('probe_topup_done') and price > 0:
+            tc4h_probe_monitor_step(sym, price)
         # 03/12/2026 QuickBear (lihat REMARK di quickbear_check): overlay exit, hanya untuk strategi yg kotak \"Apply QuickBear\"-nya dicentang
         if not do_close and not _is_akum and entry > 0 and is_quickbear_enabled(strat):
             _qb_reason = quickbear_check(sym, d, strat, entry, price)
@@ -20383,6 +20598,7 @@ def thread_trendconfirm_scan():
             + (f" (+add ${add_usd:.0f} delay 15s)" if add_usd > 0 else "") + "\n"
             f"Slot terpakai: {n_active+1}/{TRENDCONFIRM_MAX_DEALS}"
         )
+        msg += tc4h_probe_open_note(sym)   # 27/12/2026 'tc4h-btcdown-probe': empty text unless this deal is a probe
         send_telegram(msg)
 
         csv_log_open({
@@ -23956,6 +24172,9 @@ refreshRuleWatchAi();
         <td style="white-space:nowrap">
           <div class="{{ "profit-pos" if d.get("upnl_usd",0) > 0 else "profit-neg" }}">{{ "%+.2f"|format(d.get("upnl_usd",0)) }} <span style="font-size:12px;color:var(--muted)">(${{ "%.0f"|format(d.get("total_usd_display",0)) }})</span></div>
           <div class="{{ "profit-pos" if d.get("upnl_pct",0) > 0 else "profit-neg" }}">{{ "%+.2f"|format(d.get("upnl_pct",0)) }}%</div>
+          {% if d.get("probe") %}
+          <div style="font-size:9px;color:#ff9f43;margin-top:2px" title="Dibuka kecil karena BTC Supertrend 1D turun (probe 25%). Sisa modal ditambah sekali bila harga turun 1% lalu pulih di atas harga masuk dalam 240 menit.">Probe 25%{% if d.get("probe_topup_done") %} (sudah ditambah penuh){% endif %}</div>
+          {% endif %}
           {% if d.get("size_cut_reason") %}
           <div style="font-size:8px;color:#ff9f43;margin-top:2px;max-width:140px;line-height:1.3;white-space:normal;word-break:break-word" title="Modal base order strategi ini dikecilkan otomatis saat deal dibuka (patch ekstrem-supertrend-sizing) -- bukan base_usd normal.">&#9986; modal dikecilkan: {{ d.get("size_cut_reason") }}</div>
           {% endif %}
