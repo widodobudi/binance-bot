@@ -120,7 +120,7 @@
 - Status: usulan strategi baru "KeltnerBreak-1D", tunggu izin Mas Budi
 
 ## Riwayat Patch
-### proof-grade-backfill (COMMIT_HASH)
+### proof-grade-backfill (719f6cb)
 - 28/12: permintaan Mas Budi ("MAU", hitung ulang grade baris lama). Fungsi baru perf_state_at(symbol, at_ms, price): grade performa seperti perf_state() tetapi pada waktu lampau (candle 1 jam, harian, mingguan, bulanan sampai waktu itu, bobot dan batas grade sama dengan bot live). proof_backfill_grades_once() (sekali, penanda proof_grade_backfill_done.json, dijalankan di awal thread T-ProofOutcomes) mengisi grade untuk kejadian PROOF lama yang masih kosong; ditandai perf_grade_backfilled (tooltip: dihitung ulang dari data harga saat koin tercatat). Gagal = tetap '-'. Jalur live perf_state() tidak diubah. Uji: perf_state_at(sekarang) sama persis dengan perf_state() pada SOL dan LINK. Tag PRE-proof-grade-backfill.
 ### proof-hide-empty-digests (b963215)
 - 28/12: permintaan Mas Budi (banyak baris kosong di Catatan 2 jam). Periode 2 jam yang tidak punya koin diblokir, tidak punya kandidat lolos, dan tidak membuka deal tidak ditampilkan; satu baris keterangan di bawah menyebut berapa periode kosong disembunyikan. Periode dengan kandidat lolos tetap tampil walau tanpa koin diblokir. Data tidak dihapus (hanya tampilan). Tag PRE-proof-hide-empty-digests.
