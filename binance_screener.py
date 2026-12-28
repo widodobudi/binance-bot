@@ -1527,6 +1527,42 @@ def proof_fill_grades(now_ts=None, grade_fn=None, max_calls=6):
         return 0
 
 
+PROOF_GRADE_BACKFILL_FILE = os.path.join(DATA_DIR, "proof_grade_backfill_done.json")
+
+
+def proof_backfill_grades_once(grade_at_fn=None, force=False):
+    """ONE-TIME (marker file): give the old PROOF events that have no grade (recorded before the Grade column existed) the grade they WOULD have had at the moment they were recorded,
+    recomputed from public klines up to that moment with the same weights as the live bot (perf_state_at). Not a guess: past candles only. Marked perf_grade_backfilled so the tooltip says so.
+    Events whose recomputation fails stay '-' (not retried). Runs at the start of T-ProofOutcomes, never from the scan path. Never raises. Returns number of events filled."""
+    try:
+        if not force and os.path.exists(PROOF_GRADE_BACKFILL_FILE):
+            return 0
+        grade_at_fn = grade_at_fn or perf_state_at
+        with _PROOF_LOCK:
+            evs = list(_proof_load_events())
+        todo = [e for e in evs if e.get('perf_grade') is None and e.get('perf_grade_done') and not e.get('perf_grade_backfilled')
+                and (time.time() - (e.get('ts_epoch') or 0)) > PROOF_GRADE_MAX_AGE]
+        n = 0
+        for ev in todo:
+            try:
+                p = grade_at_fn(ev['symbol'], int((ev.get('ts_epoch') or 0) * 1000), ev.get('price_at_block'))
+            except Exception:
+                p = None
+            with _PROOF_LOCK:
+                ev['perf_grade_backfilled'] = True
+                if p:
+                    ev['perf_grade'] = p.get('grade'); ev['perf_score'] = p.get('score'); n += 1
+        if todo:
+            with _PROOF_LOCK: _proof_save_events()
+        _proof_atomic_write(PROOF_GRADE_BACKFILL_FILE, {'done_wib': now_wib().strftime('%Y-%m-%d %H:%M:%S'), 'events': len(todo), 'filled': n})
+        log(f"[PROOF] Backfill grade selesai: {n} dari {len(todo)} kejadian lama diisi")
+        return n
+    except Exception as e:
+        try: log(f"WARN [PROOF] backfill grade gagal: {e}")
+        except Exception: pass
+        return 0
+
+
 def proof_update_outcomes(now_ts=None, fetch=None, max_events=None):
     """Isi p1h/p4h/p24h/p48h + hi/lo untuk event yang horizonnya sudah lewat. Return jumlah event diproses."""
     now_ts = time.time() if now_ts is None else now_ts
@@ -1774,6 +1810,10 @@ def run_thread_proof_outcomes():
     time.sleep(60)
     try:
         proof_backfill_history()
+    except Exception:
+        pass
+    try:
+        proof_backfill_grades_once()   # 28/12 'proof-grade-backfill': one time
     except Exception:
         pass
     while True:
@@ -27981,7 +28021,7 @@ window.addEventListener('load', function(){ restoreCtFilters(); loadClosedTrades
     function proofGradeCell(tr, e) {
         var g = e.perf_grade;
         var td = proofCell(tr, g || '-', g === 'A' ? '#2ecc71' : (g === 'B' ? '#9bd36b' : (g === 'C' ? '#f39c12' : (g === 'D' ? '#e74c3c' : 'var(--muted)'))));
-        if (g) { td.style.fontWeight = '700'; td.title = 'Grade performa harga saat tercatat, skor ' + proofNum(e.perf_score, 2); }
+        if (g) { td.style.fontWeight = '700'; td.title = (e.perf_grade_backfilled ? 'Grade dihitung ulang dari data harga saat koin tercatat, skor ' : 'Grade performa harga saat tercatat, skor ') + proofNum(e.perf_score, 2); }
         return td;
     }
     function proofEmptyRow(tbody, cols, text) {
@@ -43386,10 +43426,12 @@ _perf_cache = {}
 _perf_lock = threading.Lock()
 
 
-def _perf_klines(symbol, interval, limit, start_ms=None):
+def _perf_klines(symbol, interval, limit, start_ms=None, end_ms=None):
     params = {'symbol': symbol, 'interval': interval, 'limit': int(limit)}
     if start_ms is not None:
         params['startTime'] = int(start_ms)
+    if end_ms is not None:
+        params['endTime'] = int(end_ms)   # 28/12/2026 'proof-grade-backfill': historical state at a past moment
     r = _binance_get("/api/v3/klines", params=params, timeout=15)
     if r is None:
         return None
@@ -43473,6 +43515,61 @@ def perf_state(symbol):
         return res
     except Exception as e:
         try: log(f"WARN [PERF] {symbol}: {e}")
+        except Exception: pass
+        return None
+
+
+def perf_state_at(symbol, at_ms, price=None):
+    """Same grade as perf_state() but as of a PAST moment at_ms (epoch ms): only klines opened up to at_ms are used, price = given price (price at that moment) else the close of the
+    1h candle containing at_ms. Used ONLY by the PROOF one-time grade backfill; the live path perf_state() is not touched. Returns None on any failure."""
+    try:
+        at_ms = int(at_ms)
+        h1 = _perf_klines(symbol, '1h', 200, end_ms=at_ms)
+        if not h1 or len(h1) < 30:
+            return None
+        px = float(price) if price else float(h1[-1][4])
+        if px <= 0:
+            return None
+        chg = {}
+        for lbl, n in (('1h', 1), ('4h', 4), ('6h', 6), ('12h', 12), ('1D', 24), ('1W', 168)):
+            if len(h1) >= n + 1:
+                ref = float(h1[-1 - n][1])
+                chg[lbl] = (px / ref - 1) * 100 if ref > 0 else None
+            else:
+                chg[lbl] = None
+        day_ms = 86400000
+        d1 = _perf_klines(symbol, '1d', 400, end_ms=at_ms)
+        for lbl, days in (('1M', 30), ('3M', 90), ('6M', 182), ('1Y', 365)):
+            ref = _perf_ref_open(d1, at_ms - days * day_ms, day_ms)
+            chg[lbl] = (px / ref - 1) * 100 if ref and ref > 0 else None
+        year = datetime.fromtimestamp(at_ms / 1000, tz=timezone.utc).year
+        jan1 = int(datetime(year, 1, 1, tzinfo=timezone.utc).timestamp() * 1000)
+        ref = _perf_ref_open(d1, jan1, day_ms)
+        chg['YTD'] = (px / ref - 1) * 100 if ref and ref > 0 else None
+        m1 = _perf_klines(symbol, '1M', 1, start_ms=0)
+        list_open, age_days = None, None
+        if m1:
+            list_open = float(m1[0][1]); age_days = (at_ms - int(m1[0][0])) / day_ms
+        if age_days is not None and age_days >= 365 * 5 - 30:
+            wk = _perf_klines(symbol, '1w', 600, end_ms=at_ms)
+            for lbl, yrs in (('5Y', 5), ('10Y', 10)):
+                if age_days >= 365 * yrs - 30:
+                    ref = _perf_ref_open(wk, at_ms - yrs * 365 * day_ms, 7 * day_ms)
+                    chg[lbl] = (px / ref - 1) * 100 if ref and ref > 0 else None
+        chg['All Time'] = (px / list_open - 1) * 100 if list_open and list_open > 0 else None
+        tot_w = 0.0; sc = 0.0
+        for lbl, v in chg.items():
+            if v is None or lbl not in PERF_WEIGHTS:
+                continue
+            w = PERF_WEIGHTS[lbl]; tot_w += w
+            sc += w if v > 0 else (-w if v < 0 else 0.0)
+        if tot_w <= 0:
+            return None
+        score = sc / tot_w
+        grade = 'A' if score >= 0.6 else 'B' if score >= 0.2 else 'C' if score >= -0.2 else 'D'
+        return {'chg': chg, 'score': round(score, 3), 'grade': grade, 'price': px}
+    except Exception as e:
+        try: log(f"WARN [PERF] perf_state_at {symbol}: {e}")
         except Exception: pass
         return None
 
