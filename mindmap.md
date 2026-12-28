@@ -120,7 +120,7 @@
 - Status: usulan strategi baru "KeltnerBreak-1D", tunggu izin Mas Budi
 
 ## Riwayat Patch
-### arb-row-superseded (COMMIT_HASH)
+### arb-row-superseded (ca10579)
 - 28/12: permintaan Mas Budi ("MAU"). Riwayat ARB/USDT TrenKonfirmasi-4h punya dua baris closed: baris Hold lama (28/12 13:10, koin tidak dijual, minus 3,81) dan penjualan nyata (28/12 14:50, minus 4,58), sehingga rugi terhitung dua kali. Migrasi sekali jalan (migrate_arb_hold_row_superseded_once, penanda arb_hold_row_superseded_20261228 di config_migrations_done.json, jalan hanya bila baris penjualan nyata sudah ada): status baris Hold lama diubah CLOSED menjadi DIGANTIKAN dan catatan ditambah di exit_reason. Semua pembaca P&L, menang/kalah, statistik, dan tabel Closed Trades hanya membaca status CLOSED, jadi baris itu tidak dihitung lagi tetapi tetap ada di berkas (dan di Drive). Tag PRE-arb-row-superseded.
 ### hold-keeps-deal-active (172e5d4)
 - 28/12: perintah Mas Budi ("saya pokoknya ingin close karena hard stop volatilitas jangan tereksekusi kalau tombol itu statusnya CHECKED", lalu "BENAR ITU MAU SAYA" untuk aturan lengkap). Akar masalah: Hold lama = koin tidak dijual TETAPI deal dicatat closed, hilang dari Active Deals, rugi masuk CSV dan P&L, cooldown 96j (kasus ARB 28/12 13:10: baris CSV memuat "[HOLD: koin tidak dijual, cooldown 96j]").
