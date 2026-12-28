@@ -32740,6 +32740,8 @@ def thread_wyckoff_scan(dry_run: bool = False) -> None:
             log(f"[T_WK] {sym} DITOLAK entry-exit-guard: harga {max(_wk_px, signal_price):.6g} = {_wk_ratio:.2f}x support {float(ev.get('support') or 0):.6g} "
                 f"(batas {WK_MAX_ENTRY_SUPPORT_RATIO:g}x) -- tidak open")
             continue
+        if slippage_cap_skip(sym, 'wyckoff_spring_4h', signal_price, _wk_px)[0]:   # 28/12/2026 'slippage-cap-1pct'
+            continue
         wk_ok, wk_e20 = wk_htf_check(sym, now_ms) if WK_HTF_SIZE_ENABLED else (False, None)
         wk_htf_txt = (f"HTF 1D: vs EMA20 {'-' if wk_e20 is None else f'{wk_e20:+.1f}%'} -> "
                       f"{'LOLOS (modal x' + format(WK_HTF_SIZE_MULT, 'g') + ')' if wk_ok else 'tidak lolos (modal biasa)'}")
@@ -33506,11 +33508,43 @@ def tg_rank_universe(ticker, now_ms, candle_open_ms):
     return [(i + 1, sym, f) for i, (sym, f) in enumerate(rows)]
 
 
+# ── 'slippage-cap-1pct' (28/12/2026, Mas Budi: "setuju terapkan 1% slippage") ── TG-CalmOverbought-4h and Wyckoff-Spring-4h do NOT buy when, right before the order, the price is more than
+# SLIPPAGE_CAP_PCT percent ABOVE the signal price (slippage = price you would pay versus the price at the signal). Evidence (303 live deals): only 5 ever exceeded 1 percent, all in these two
+# strategies (IOTX 2.77, SAHARA 2.25, RESOLV 2.11, EDEN 1.58, WLFI 1.56; three lost 10 to 13 percent, WLFI and SAHARA won); TrenKonfirmasi-4h never passed 0.97 so it is not included.
+# This was the owner's decision; the test result was "weak evidence" and the existing risky-coin and support rules already cover IOTX, EDEN, HOME and RESOLV. Fail-open: any error or missing price
+# means NO skip. Switch off with the Railway variable SLIPPAGE_CAP=0.
+SLIPPAGE_CAP_ENABLED = os.environ.get('SLIPPAGE_CAP', '1').strip().lower() not in ('0', 'false', 'no', 'off')
+SLIPPAGE_CAP_PCT = 1.0
+SLIPPAGE_CAP_STRATS = ('tg_calm_4h', 'wyckoff_spring_4h')
+
+
+def slippage_cap_skip(sym, strategy, signal_price, px_now=None):
+    """(skip, slip_pct): skip=True when the current price is more than SLIPPAGE_CAP_PCT percent above the signal price for a capped strategy. Never raises (error = no skip)."""
+    try:
+        if not SLIPPAGE_CAP_ENABLED or strategy not in SLIPPAGE_CAP_STRATS:
+            return False, 0.0
+        sp = float(signal_price or 0)
+        px = float(px_now) if px_now else float(get_price_now(sym) or 0)
+        if sp <= 0 or px <= 0:
+            return False, 0.0
+        slip = (px / sp - 1) * 100
+        if slip > SLIPPAGE_CAP_PCT:
+            log(f"[SLIPPAGE] {sym} ({strategy}) DITOLAK: harga sekarang {px:.8g} = {slip:.2f}% di atas harga sinyal {sp:.8g} (batas {SLIPPAGE_CAP_PCT:g}%) -- tidak open")
+            return True, slip
+        return False, slip
+    except Exception as e:
+        try: log(f"WARN [SLIPPAGE] {sym}: {e}")
+        except Exception: pass
+        return False, 0.0
+
+
 def _tg_open_deal(key, sym, rank, f, candle_open_ms, n_active, max_deals, btc_down, b7, late_ref=None):
     name = TG_NAME_BY_KEY[key]
     if TG_RISK_LATE_ENABLED and late_ref is None and tg_is_risky(key, f):   # 24/12/2026 'tg-risk-late-entry'
         return _tg_risky_defer(key, sym, rank, f, candle_open_ms)
     signal_price = float(f['close']); atrp = float(f['atr'])
+    if slippage_cap_skip(sym, key, signal_price)[0]:   # 28/12/2026 'slippage-cap-1pct'
+        return False
     _risky = bool(TG_RISK_HALF_ENABLED and late_ref is None and tg_is_risky(key, f))
     ok, target_usd, add_usd = open_deal_with_sizing(sym, 1, strategy=key, atr_pct=atrp, size_mult=(TG_RISK_SIZE_MULT if _risky else 1.0))
     if not ok:
