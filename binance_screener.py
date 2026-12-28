@@ -9652,6 +9652,10 @@ def check_auto_sell_crossing() -> None:
         save_dashboard_near_miss()
     except Exception as error:
         log(f"WARN [NEAR-MISS] gagal menyimpan: {error}")
+    try:
+        b6_shadow_tick()
+    except Exception as error:
+        log(f"WARN [B6-SHADOW] {error}")
     config = load_auto_sell_config()
     for asset, cfg in config.get("assets", {}).items():
         if not cfg.get("enabled"):
@@ -14488,6 +14492,166 @@ def quickbear_check(sym, d, strat, entry, price):
     except Exception as e:
         log(f"WARN [QUICKBEAR] {sym}: {e}")
         return None
+
+
+# Patch "b6-shadow-tc4h" (28/12/2026, Mas Budi: pilihan "A. Pengamatan bayangan di deal live", batas 10 deal Aktif dengan sedikitnya
+# 3 pemotongan, maksimum 20 deal): MURNI PENGAMATAN, TIDAK PERNAH mengirim order dan TIDAK mengubah cara keluar live. Untuk tiap deal live
+# TrenKonfirmasi-4h, bila pola QuickBear (3 candle 3 menit bearish plus candle ke-4 di bawah bukanya) muncul saat untung kotor antara
+# B6_SHADOW_MIN_PCT dan batas QuickBear live (1 persen), bot mencatat "B6 akan memotong 50 persen di harga X". Saat deal tertutup
+# dihitung hasil seandainya B6 dipakai: hasil live ditambah bagian terjual kali (harga potong dikurangi harga keluar) dibagi harga masuk.
+# Asumsi sama dengan backtest putaran 2: jual di harga saat itu dikurangi slippage 0,1 persen, biaya proporsional. Saklar: B6_SHADOW=0.
+B6_SHADOW_ENABLED = os.environ.get("B6_SHADOW", "1") != "0"
+B6_SHADOW_FILE = os.path.join(DATA_DIR, "b6_shadow_tc4h.json")
+B6_SHADOW_MIN_PCT = 0.5
+B6_SHADOW_CUT_FRAC = 0.5
+B6_SHADOW_SLIP_PCT = 0.1
+B6_SHADOW_INTERVAL_SEC = 20
+B6_SHADOW_TARGET_DEALS = 10      # deal Aktif selesai
+B6_SHADOW_TARGET_CUTS = 3        # kejadian pemotongan
+B6_SHADOW_MAX_DEALS = 20
+_b6_shadow_state = None
+_b6_shadow_last = 0.0
+_b6_shadow_lock = threading.Lock()
+
+
+def _b6_shadow_load() -> dict:
+    global _b6_shadow_state
+    if _b6_shadow_state is None:
+        try:
+            if os.path.exists(B6_SHADOW_FILE):
+                with open(B6_SHADOW_FILE, encoding="utf-8") as file:
+                    _b6_shadow_state = json.load(file)
+        except Exception as error:
+            log(f"WARN [B6-SHADOW] gagal baca berkas: {error}")
+        if not isinstance(_b6_shadow_state, dict):
+            _b6_shadow_state = {}
+    return _b6_shadow_state
+
+
+def _b6_shadow_save() -> None:
+    tmp = B6_SHADOW_FILE + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as file:
+        json.dump(_b6_shadow_state, file)
+    os.replace(tmp, B6_SHADOW_FILE)
+
+
+def b6_shadow_result(base_pct: float, entry: float, cut_price: float, exit_price: float,
+                     frac: float = B6_SHADOW_CUT_FRAC, slip_pct: float = B6_SHADOW_SLIP_PCT) -> float:
+    """Hasil deal seandainya B6 dipakai (persen modal penuh). Pemotongan dijual di cut_price dikurangi slippage."""
+    if entry <= 0:
+        return base_pct
+    sell = cut_price * (1 - slip_pct / 100.0)
+    return base_pct + frac * (sell - exit_price) / entry * 100.0
+
+
+def _b6_shadow_find_closed(sym: str, opened_epoch: float):
+    """Cari baris deal tertutup di CSV untuk sym dan waktu buka yang cocok (selisih paling lama 3 menit)."""
+    pair = to_display_pair(sym)
+    try:
+        with trades_csv_lock:
+            with open(TRADES_CSV, newline="", encoding="utf-8") as file:
+                rows = list(csv.DictReader(file))
+    except Exception:
+        return None
+    for row in reversed(rows):
+        if row.get("symbol") != pair or not row.get("close_time_wib"):
+            continue
+        try:
+            ts = datetime.strptime(row["open_time_wib"][:19], "%Y-%m-%d %H:%M:%S").replace(tzinfo=timezone(timedelta(hours=7))).timestamp()
+        except Exception:
+            continue
+        if abs(ts - opened_epoch) <= 180:
+            return row
+    return None
+
+
+def b6_shadow_tick(force: bool = False) -> None:
+    global _b6_shadow_last
+    if not B6_SHADOW_ENABLED:
+        return
+    now = time.time()
+    with _b6_shadow_lock:
+        if not force and now - _b6_shadow_last < B6_SHADOW_INTERVAL_SEC:
+            return
+        _b6_shadow_last = now
+    state = _b6_shadow_load()
+    with active_deals_lock:
+        live = [(sym, dict(dd)) for sym, dd in active_deals.items() if dd.get("strategy") == "trend_confirm_4h"]
+    active_keys = set()
+    changed = False
+    x_live = quickbear_x_pct_for("trend_confirm_4h")
+    for sym, dd in live:
+        opened = _qb_opened_epoch(dd)
+        entry = float(dd.get("entry_price", 0) or 0)
+        if opened <= 0 or entry <= 0:
+            continue
+        key = f"{sym}|{int(opened)}"
+        active_keys.add(key)
+        rec = state.get(key)
+        if rec is None:
+            atr = float(dd.get("atr_pct", 0) or 0)
+            try:
+                _btc_down = kb12h_ekstrem_st1d_down("BTCUSDT")   # True/False/None; dipakai untuk varian C7 (B6 hanya bila BTC Supertrend 1D turun)
+            except Exception:
+                _btc_down = None
+            rec = {"sym": sym, "opened": opened, "entry": entry, "atr_pct": atr, "tier": hard_stop_pct(atr, "trend_confirm_4h")[0],
+                   "btc_st1d_down": _btc_down, "cut": None, "final": None}
+            state[key] = rec
+            changed = True
+        if rec["cut"] is not None or rec["final"] is not None:
+            continue
+        price = get_price_now(sym)
+        if price <= 0:
+            continue
+        gain = (price / entry - 1) * 100
+        if not (B6_SHADOW_MIN_PCT <= gain < x_live):
+            continue
+        rows = _qb_get_1m(sym, now)
+        if not rows:
+            continue
+        k = quickbear_ltf_minutes("trend_confirm_4h") or 3
+        fire, info = quickbear_evaluate(rows, int(now * 1000), int(opened * 1000) // 60000 * 60000, entry, price, k, B6_SHADOW_MIN_PCT)
+        if not fire:
+            continue
+        rec["cut"] = {"price": price, "gain_pct": round(gain, 4), "ts": now, "wib": now_wib().strftime("%d/%m/%Y %H:%M:%S")}
+        changed = True
+        log(f"[B6-SHADOW] {sym} ({rec['tier']}) seandainya B6 aktif: potong {B6_SHADOW_CUT_FRAC * 100:.0f}% di {price:.8g} (untung kotor {gain:.2f}% dari {entry:.8g}). TIDAK ada order.")
+        send_telegram(f"B6 BAYANGAN (bukan order) | {to_display_pair(sym)} ({rec['tier']})\n"
+                      f"Seandainya B6 aktif: potong {B6_SHADOW_CUT_FRAC * 100:.0f}% di {price:.8g} (untung kotor {gain:.2f}%).\n"
+                      f"Pola QuickBear muncul di untung {B6_SHADOW_MIN_PCT:g}% sampai di bawah {x_live:g}%. Cara keluar live tidak berubah.")
+    for key, rec in list(state.items()):
+        if rec.get("final") is not None or key in active_keys:
+            continue
+        row = _b6_shadow_find_closed(rec["sym"], rec["opened"])
+        if row is None:
+            if now - rec["opened"] > 3 * 86400:
+                rec["final"] = {"missing": True}
+                changed = True
+            continue
+        try:
+            base = float(row["profit_pct"]); exit_p = float(row["exit_price"]); held = "HOLD" in str(row.get("exit_reason", ""))
+        except Exception:
+            continue
+        fin = {"base_pct": base, "exit_price": exit_p, "held": held, "closed": row.get("close_time_wib")}
+        if rec["cut"] and not held:
+            fin["b6_pct"] = round(b6_shadow_result(base, rec["entry"], rec["cut"]["price"], exit_p), 4)
+        else:
+            fin["b6_pct"] = base
+        fin["c7_pct"] = fin["b6_pct"] if rec.get("btc_st1d_down") is True else base   # C7: B6 hanya bila BTC Supertrend 1D turun saat masuk
+        rec["final"] = fin
+        changed = True
+        aktif = [r for r in state.values() if r.get("final") and not r["final"].get("missing") and r.get("tier") == "Aktif"]
+        cuts = [r for r in aktif if r.get("cut")]
+        line = (f"[B6-SHADOW] selesai {rec['sym']} ({rec['tier']}): live {base:.2f}%"
+                + (f", dengan B6 {fin['b6_pct']:.2f}% (C7 {fin['c7_pct']:.2f}%)" if rec["cut"] else ", tidak ada pemotongan")
+                + f" | kemajuan deal Aktif {len(aktif)}/{B6_SHADOW_TARGET_DEALS}, pemotongan {len(cuts)}/{B6_SHADOW_TARGET_CUTS}")
+        log(line)
+        if rec["cut"]:
+            send_telegram("B6 BAYANGAN selesai (bukan order)\n" + line)
+        if (len(aktif) >= B6_SHADOW_TARGET_DEALS and len(cuts) >= B6_SHADOW_TARGET_CUTS) or len(aktif) >= B6_SHADOW_MAX_DEALS:
+            send_telegram("B6 BAYANGAN: batas pengamatan tercapai (deal Aktif " + str(len(aktif)) + ", pemotongan " + str(len(cuts)) + "). Siap dilaporkan ke Mas Budi.")
+    if changed:
+        _b6_shadow_save()
 
 
 def kb12h_ekstrem_st1d_down(symbol: str):
