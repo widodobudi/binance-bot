@@ -9644,6 +9644,10 @@ def _check_auto_sell_one(asset: str, threshold: float, convert_leftover_bnb: boo
 
 
 def check_auto_sell_crossing() -> None:
+    try:
+        auto_sell_setup_held_coins()
+    except Exception as error:
+        log(f"WARN [AUTO-SELL-HELD] gagal memasang otomatis: {error}")
     config = load_auto_sell_config()
     for asset, cfg in config.get("assets", {}).items():
         if not cfg.get("enabled"):
@@ -10573,7 +10577,7 @@ def _wallet_excess_assets_raw(min_value_usdt: float) -> list:
     return out
 
 
-def get_idle_wallet_assets(min_value_usdt: float = 5.0) -> list:
+def get_idle_wallet_assets(min_value_usdt: float = 5.0, exclude_auto_sell: bool = False) -> list:
     """Daftar aset nganggur (BUKAN Active Deal, atau kelebihan saldo di luar yang
     ditrack aktif) senilai >= min_value_usdt. Diekstrak dari /api/addfund_source_assets
     (05/09/2026) supaya bisa dipakai ulang oleh auto_fund_addfund_from_idle_asset()
@@ -10595,8 +10599,133 @@ def get_idle_wallet_assets(min_value_usdt: float = 5.0) -> list:
             floating_pct = (a["price"] / float(origin["entry_price"]) - 1) * 100 - FEE_ROUND_TRIP_PCT
         out.append({"asset": a["asset"], "free": a["free"], "value_usdt": a["value_usdt"],
                     "floating_pct": round(floating_pct, 2) if floating_pct is not None else None})
+    # Patch "held-autosell-breakeven" (28/12/2026): exclude_auto_sell=True dipakai semua jalur PENDANAAN (Add Fund dari aset
+    # nganggur, tombol "+ Fund dari Aset Lain", daftar sumbernya) -- koin yang punya Auto Sell AKTIF dilewati, sama seperti
+    # Orphan Reclaim, supaya satu koin dijaga satu mekanisme saja. Pemanggil lain (dust sweep) tidak berubah.
+    if exclude_auto_sell:
+        _skip = _auto_sell_enabled_assets()
+        if _skip:
+            out = [a for a in out if a["asset"] not in _skip]
     out.sort(key=lambda a: -a["value_usdt"])
     return out
+
+
+# Patch "held-autosell-breakeven" (28/12/2026, permintaan eksplisit Mas Budi, margin 0,5 USDT disetujui):
+# "Koin tertahan" = koin yang masih di wallet tetapi sudah tidak punya deal aktif (asalnya kotak Hold yang
+# dicentang, atau tombol Cancel/Lepas deal -- hasilnya sama: belum terkonversi ke USDT). Bot sekarang
+# otomatis memasang satu aturan Auto Sell untuk SETIAP koin tertahan yang belum punya entry Auto Sell:
+# target = harga impas (fee beli DAN jual 0,1%) ditambah margin 0,5 USDT atas 95% saldo, tahan konfirmasi
+# 30 menit, jual 95%, sisa ke BNB. Entry yang sudah ada (aktif ATAU nonaktif) TIDAK pernah ditimpa, dan
+# entry yang Mas hapus tidak dipasang ulang untuk catatan asal yang sama (penanda auto_sell_held_done.json).
+# Saklar: variabel Railway AUTOSELL_HELD=0 menonaktifkan pemasangan otomatis.
+AUTOSELL_HELD_ENABLED = os.environ.get("AUTOSELL_HELD", "1") != "0"
+AUTOSELL_HELD_MARGIN_USDT = 0.5
+AUTOSELL_HELD_FEE = 0.001            # fee per sisi (beli dan jual), sama dengan AUTO_SELL_FEE di dashboard
+AUTOSELL_HELD_HOLD_MINUTES = 30
+AUTOSELL_HELD_SELL_PCT = 95.0
+AUTOSELL_HELD_MIN_VALUE_USDT = 5.0   # di bawah ini dianggap dust (ditangani dust sweep), tidak dipasangi
+AUTOSELL_HELD_SCAN_INTERVAL_SEC = 300
+AUTOSELL_HELD_DONE_FILE = os.path.join(DATA_DIR, "auto_sell_held_done.json")
+_autosell_held_last_scan = 0.0
+_autosell_held_lock = threading.Lock()
+
+
+def auto_sell_target_with_margin(avg_price: float, sell_qty: float,
+                                  margin_usdt: float = AUTOSELL_HELD_MARGIN_USDT,
+                                  fee: float = AUTOSELL_HELD_FEE) -> float:
+    """Harga jual yang memberi untung bersih margin_usdt setelah fee beli (atas modal) dan fee jual.
+    margin 0 sama dengan harga impas yang ditampilkan dashboard (avg dibagi (1 - 2 x fee), kira-kira)."""
+    if avg_price <= 0 or sell_qty <= 0:
+        return 0.0
+    return ((margin_usdt / sell_qty) + avg_price * (1 + fee)) / (1 - fee)
+
+
+def _auto_sell_enabled_assets() -> set:
+    """Asset yang punya entry Auto Sell AKTIF -- dilewati mekanisme lain (Orphan Reclaim, Add Fund dari aset
+    nganggur) supaya satu koin dijaga satu mekanisme saja."""
+    try:
+        cfg = load_auto_sell_config().get("assets", {})
+    except Exception:
+        return set()
+    return {str(a).upper() for a, c in cfg.items() if isinstance(c, dict) and c.get("enabled")}
+
+
+def _autosell_held_load_done() -> dict:
+    try:
+        if os.path.exists(AUTOSELL_HELD_DONE_FILE):
+            with open(AUTOSELL_HELD_DONE_FILE, encoding="utf-8") as file:
+                data = json.load(file)
+                if isinstance(data, dict):
+                    return data
+    except Exception as error:
+        log(f"WARN [AUTO-SELL-HELD] gagal baca penanda: {error}")
+    return {}
+
+
+def _autosell_held_save_done(done: dict) -> None:
+    tmp = AUTOSELL_HELD_DONE_FILE + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as file:
+        json.dump(done, file)
+    os.replace(tmp, AUTOSELL_HELD_DONE_FILE)
+
+
+def auto_sell_setup_held_coins(force: bool = False) -> list:
+    """Pasang Auto Sell impas + margin untuk tiap koin tertahan (lihat REMARK patch di atas). Murah: dibatasi
+    sekali tiap AUTOSELL_HELD_SCAN_INTERVAL_SEC. Return daftar asset yang baru dipasangi."""
+    global _autosell_held_last_scan
+    if not AUTOSELL_HELD_ENABLED:
+        return []
+    now = time.time()
+    with _autosell_held_lock:
+        if not force and now - _autosell_held_last_scan < AUTOSELL_HELD_SCAN_INTERVAL_SEC:
+            return []
+        _autosell_held_last_scan = now
+    origins = {}   # asset -> (ts catatan asal, "Hold" atau "Cancel")
+    with hold_no_sell_price_lock:
+        for sym, v in hold_no_sell_price.items():
+            origins[str(sym).replace("USDT", "")] = (float(v.get("ts", 0) or 0), "Hold")
+    with cancelled_deal_price_lock:
+        for sym, v in cancelled_deal_price.items():
+            a = str(sym).replace("USDT", "")
+            ts = float(v.get("ts", 0) or 0)
+            if a not in origins or ts > origins[a][0]:
+                origins[a] = (ts, "Cancel")
+    if not origins:
+        return []
+    cfg_assets = {str(a).upper() for a in load_auto_sell_config().get("assets", {})}
+    done = _autosell_held_load_done()
+    excess = {a["asset"]: a for a in _wallet_excess_assets_raw(AUTOSELL_HELD_MIN_VALUE_USDT)}
+    created = []
+    for asset, (ts, src) in origins.items():
+        a = excess.get(asset)
+        if not a or asset in cfg_assets:
+            continue
+        if asset in done and abs(float(done[asset] or 0) - ts) < 1e-6:
+            continue   # sudah pernah dipasang untuk catatan asal ini (mungkin sudah Mas hapus) -- jangan pasang ulang
+        avg = float(get_effective_avg_price(asset) or 0)
+        if avg <= 0:
+            log(f"WARN [AUTO-SELL-HELD] {asset}: harga beli tidak diketahui -- tidak dipasangi Auto Sell")
+            continue
+        sell_qty = a["free"] * AUTOSELL_HELD_SELL_PCT / 100.0
+        target = round(auto_sell_target_with_margin(avg, sell_qty), 10)
+        if target <= 0:
+            continue
+        upsert_auto_sell_asset(asset, True, target, avg_price=avg, convert_leftover_bnb=True,
+                               hold_minutes=AUTOSELL_HELD_HOLD_MINUTES, sell_pct=AUTOSELL_HELD_SELL_PCT)
+        done[asset] = ts
+        _autosell_held_save_done(done)
+        created.append(asset)
+        price = float(a.get("price", 0) or 0)
+        up_pct = (target / price - 1) * 100 if price > 0 else 0.0
+        log(f"[AUTO-SELL-HELD] {asset} (koin tertahan dari {src}): Auto Sell dipasang, avg {avg:.8g}, target {target:.8g} "
+            f"(untung bersih sekitar {AUTOSELL_HELD_MARGIN_USDT:g} USDT), tahan {AUTOSELL_HELD_HOLD_MINUTES} menit")
+        send_telegram(
+            f"KOIN TERTAHAN {asset}: Auto Sell dipasang otomatis (asal: {src})\n"
+            f"Harga beli rata-rata: {avg:.8g}\nTarget jual: {target:.8g} (harga sekarang {price:.8g}, harus naik {up_pct:.2f}% dari sekarang)\n"
+            f"Hasil bersih bila terjual sekitar {AUTOSELL_HELD_MARGIN_USDT:g} USDT setelah fee. Tahan konfirmasi {AUTOSELL_HELD_HOLD_MINUTES} menit, jual {AUTOSELL_HELD_SELL_PCT:g}% saldo.\n"
+            f"Koin ini tidak akan dijual oleh Add Fund dari aset lain selama Auto Sell aktif."
+        )
+    return created
 
 
 def get_orphaned_cancelled_assets(min_value_usdt: float = 5.0) -> list:
@@ -10712,7 +10841,7 @@ def auto_fund_addfund_from_idle_asset(target_symbol: str, needed_usd: float) -> 
     OTOMATIS PENUH, tanpa konfirmasi dashboard -- tapi selalu kirim notifikasi Telegram
     terpisah biar tetap transparan aset apa yang dikonversi dan kenapa."""
     needed_with_buffer = needed_usd * (1 + AUTOFUND_IDLE_ASSET_BUFFER_PCT / 100)
-    all_assets = get_idle_wallet_assets(min_value_usdt=needed_with_buffer)
+    all_assets = get_idle_wallet_assets(min_value_usdt=needed_with_buffer, exclude_auto_sell=True)
     candidates = [a for a in all_assets if a['value_usdt'] >= needed_with_buffer]
     if not candidates:
         return {"ok": False, "error": f"tidak ada aset nganggur senilai >= ${needed_with_buffer:.2f} utk dikonversi"}
@@ -10854,7 +10983,7 @@ def auto_fund_open_from_idle_asset(needed_usd: float) -> dict:
     hold_no_sell) TIDAK kena gate umur ini -- tidak ada "baru dibekukan" yg perlu dijaga.
     Return dict {"ok","source_asset","proceeds_usdt","error"}."""
     needed_with_buffer = needed_usd * (1 + AUTOFUND_IDLE_ASSET_BUFFER_PCT / 100)
-    all_assets = get_idle_wallet_assets(min_value_usdt=needed_with_buffer)
+    all_assets = get_idle_wallet_assets(min_value_usdt=needed_with_buffer, exclude_auto_sell=True)
     candidates = []
     for a in all_assets:
         if a['value_usdt'] < needed_with_buffer:
@@ -11250,7 +11379,7 @@ def _gather_usdt_from_idle_assets(shortfall_usd: float, exclude_asset: str) -> d
     try:
         orph = [a for a in get_orphaned_cancelled_assets(min_value_usdt=min_sell) if (a['floating_pct'] or 0) > 0]
         orph.sort(key=lambda a: -a['floating_pct'])
-        idle = get_idle_wallet_assets(min_value_usdt=min_sell)
+        idle = get_idle_wallet_assets(min_value_usdt=min_sell, exclude_auto_sell=True)
         known = sorted([a for a in idle if a['floating_pct'] is not None], key=lambda a: a['floating_pct'])
         unknown = sorted([a for a in idle if a['floating_pct'] is None], key=lambda a: a['value_usdt'])
         for a in orph + known + unknown:
@@ -23013,7 +23142,7 @@ def cancel_deal_action(sym: str, pct: float = 100, reason: str = "") -> dict:
     # siklus scan berikutnya, armed lagi di bantalan nyaris nol (BB-Upper), cancel lagi, berulang.
     record_closed(sym)
     send_telegram(
-        f"CANCEL DEAL ({reason or 'otomatis'})\nPair: {to_display_pair(sym)}\nStrategi: {removed_deal.get('strategy', '-')}\n"
+        f"LEPAS DARI DEAL ({reason or 'otomatis'})\nPair: {to_display_pair(sym)}\nStrategi: {removed_deal.get('strategy', '-')}\n"
         + ("Bot berhenti kelola pair ini. Koin TIDAK dijual, tetap di wallet." if pct >= 100
            else f"Cancel sebagian {pct:.0f}%. Koin TIDAK dijual, tetap di wallet.")
     )
@@ -23812,7 +23941,7 @@ function ruleConditionText(cond) {
 
 function ruleActionText(action) {
     action = action || {};
-    var labels = {close_deal: 'Close Deal', cancel_deal: 'Cancel Deal', add_fund: 'Add Fund', start_trailing: 'Aktifkan Trailing', open_long_deal: 'Buka Long BARU'};
+    var labels = {close_deal: 'Close Deal', cancel_deal: 'Lepas dari deal (koin tidak dijual)', add_fund: 'Add Fund', start_trailing: 'Aktifkan Trailing', open_long_deal: 'Buka Long BARU'};
     var label = labels[action.type] || action.type || '?';
     if (action.type === 'add_fund' && action.amount_usd) label += ' ($' + action.amount_usd + ')';
     if (action.type === 'open_long_deal' && action.amount_usd) label += ' ($' + action.amount_usd + ')';
@@ -24542,7 +24671,7 @@ refreshRuleWatchAi();
             <form method="POST" action="/cancel_deal" onsubmit="return confirmCancelDeal(this, '{{ sym }}');">
               <input type="hidden" name="sym" value="{{ sym }}">
               <input type="number" name="pct" min="1" max="100" step="1" placeholder="100%" title="Persentase deal yang di-cancel dari tracking. Kosong = 100% (batalkan seluruhnya, seperti sebelumnya). Kurang dari 100% = sisanya TETAP jadi deal aktif." style="width:100%;background:#0f1117;color:#e2e8f0;border:1px solid var(--border);border-radius:4px;padding:2px 4px;font-size:9px;font-family:var(--font);margin-bottom:2px">
-              <button type="submit" style="width:100%;background:#ef4444;color:#fff;border:none;border-radius:4px;padding:4px 6px;font-size:10px;cursor:pointer;font-family:var(--font);white-space:nowrap">Cancel</button>
+              <button type="submit" style="width:100%;background:#ef4444;color:#fff;border:none;border-radius:4px;padding:4px 6px;font-size:10px;cursor:pointer;font-family:var(--font);white-space:nowrap" title="Lepas dari deal: bot berhenti mengelola pair ini. Koin TIDAK dijual ke USDT dan menjadi koin tertahan di wallet.">Lepas deal</button>
             </form>
             <button type="button" onclick="rowCloseDeal('{{ sym }}')" style="width:100%;background:var(--red);color:#fff;border:none;border-radius:4px;padding:4px 6px;font-size:10px;cursor:pointer;font-family:var(--font);white-space:nowrap">Close</button>
             {% set _hns_active = d.get("hold_no_sell_active") %}
@@ -24551,7 +24680,7 @@ refreshRuleWatchAi();
               <input type="hidden" name="key" value="hold_no_sell">
               <label style="display:flex;align-items:center;gap:3px;cursor:{{ 'pointer' if _hns_active else 'not-allowed' }}">
                 <input type="checkbox" name="value" onchange="this.form.submit()" {{ "checked" if overrides.get(sym,{}).get("hold_no_sell",False) else "" }} {{ "" if _hns_active else "disabled" }} style="width:14px;height:14px;cursor:inherit;flex-shrink:0">
-                <span style="font-size:8px;color:var(--muted);white-space:nowrap">Hold, jgn jual</span>
+                <span style="font-size:8px;color:var(--muted);white-space:nowrap" title="Kalau hard stop atau batas waktu rugi menyala, koin TIDAK dijual ke USDT dan deal tetap berjalan (pagar darurat 5%).">Tahan koin (jgn jual)</span>
               </label>
             </form>
             {% if d.get("strategy") in ("trend_confirm_4h", "tg_calm_4h", "wyckoff_spring_4h", "panic_bounce_4h") %}
@@ -38168,7 +38297,7 @@ def run_web_dashboard():
             sbg sumber dana, BUKAN seluruh saldo (supaya porsi yang masih jadi deal
             aktif tidak ikut ketawarkan buat dijual)."""
             try:
-                return jsonify({"ok": True, "assets": get_idle_wallet_assets(min_value_usdt=5.0)})
+                return jsonify({"ok": True, "assets": get_idle_wallet_assets(min_value_usdt=5.0, exclude_auto_sell=True)})
             except Exception as e:
                 return jsonify({"ok": False, "error": str(e)}), 500
 
