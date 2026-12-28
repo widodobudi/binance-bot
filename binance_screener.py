@@ -11493,7 +11493,12 @@ EKSTREM_SUPERTREND_SIZING = {
     # 'reversal' SENGAJA TIDAK ADA -- data terlalu tipis, lihat poin 4 +
     # reminder_reversal8h_ekstrem_supertrend_recheck.md (berlaku jg utk tier Volatil, bahkan
     # lebih tipis lagi). 'hunting_4h'/'akum_entry_a'/'akum_entry_b' SENGAJA TIDAK ADA -- poin 4.
+    # 28/12/2026 'tc4h-ekstrem-cut50' (Mas Budi: "MAU"): TrenKonfirmasi-4h tier Ekstrem (ATR 4h >= 7%) opens at HALF of the base (base 20 -> 10 USD). Volatil and Supertrend: no cut.
+    # Evidence (1,365 V4 signals, live exit): Ekstrem is rare (58; 35 after the BB%b gate) but hits a hard stop far more often (28 to 34 percent against 8 to 19 percent for the other tiers);
+    # its average per deal is NOT proven different (Welch p 0.96 / 0.57). Switch off by deleting this entry. The AI "FULL size" exemption stays off for this strategy (TC4H_EKSTREM_AI_FULL_ALLOWED).
+    'trend_confirm_4h':  (None, 0.5, None, 'na'),
 }
+TC4H_EKSTREM_AI_FULL_ALLOWED = False   # 28/12/2026: Mas Budi wants Ekstrem TrenKonfirmasi-4h NEVER at 100 percent; the old AI "FULL size when BTC is strong" exemption is not used for it
 
 LIVE_SUPERTREND_CACHE_SECONDS = 300  # pola sama persis LIVE_ATR_CACHE_SECONDS/LIVE_BBUPPER_CACHE_SECONDS
 _live_supertrend_cache = {}
@@ -11930,7 +11935,7 @@ def ekstrem_supertrend_size_mult(symbol: str, strategy: str, atr_pct: float | No
     if is_ekstrem:
         _kb12h_ai_sizing = (strategy in ('brkX2', 'brkX2_closed', 'brkX2_intrabar', 'brkX2_12h_closed')
                              and keltner12h_volatil_btc_strong_exempt())
-        _tc4h_ai_sizing = (strategy == 'trend_confirm_4h'
+        _tc4h_ai_sizing = (strategy == 'trend_confirm_4h' and TC4H_EKSTREM_AI_FULL_ALLOWED
                             and trendconfirm4h_volatil_btc_strong_exempt())
         if _kb12h_ai_sizing or _tc4h_ai_sizing:
             _ai_full, _ai_reason = ai_decision_ekstrem_sizing(symbol, strategy, atr_pct)

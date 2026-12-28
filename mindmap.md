@@ -120,6 +120,9 @@
 - Status: usulan strategi baru "KeltnerBreak-1D", tunggu izin Mas Budi
 
 ## Riwayat Patch
+### tc4h-ekstrem-cut50 (COMMIT_HASH)
+- 28/12: keputusan Mas Budi ("MAU"). TrenKonfirmasi-4h tier Ekstrem (ATR 4h 7% ke atas) dibuka dengan SEPARUH base (base 20 -> 10 USD) lewat entri 'trend_confirm_4h': (None, 0.5, None, 'na') di EKSTREM_SUPERTREND_SIZING (mekanisme size-cut yang sudah ada; log "[SIZING] ... modal dikecilkan 50%", tercatat di pie chart size-cut). Volatil dan Supertrend tidak dipotong. Pengecualian lama "AI putuskan FULL bila BTC HTF kuat" dimatikan untuk strategi ini (TC4H_EKSTREM_AI_FULL_ALLOWED False). Batas maks 1 deal Ekstrem tetap. Sebelumnya TrenKonfirmasi-4h TIDAK punya pemotongan Ekstrem (BMT ATR 7,32 dibuka penuh).
+- Dasar: 1.365 sinyal V4 dengan cara keluar live: Ekstrem 58 sinyal (35 setelah gerbang BB%b), kena hard stop 28 sampai 34% (tier lain 8 sampai 19%), rata-rata per deal belum terbukti beda (p 0,96 dan 0,57). Catatan: add-fund reclaim TrenKonfirmasi-4h tetap angka tetap 5,25 USD (RECLAIM_AF_LIVE_EXTRA), tidak ikut mengecil. Tag PRE-tc4h-ekstrem-cut50.
 ### tc4h-base-20 (30c55dd)
 - 28/12: keputusan Mas Budi sesudah review Front Liners ("SETUJU KURANGI BASE ORDER SIZE NYA", dipilih 20 USD): base order TrenKonfirmasi-4h 30 -> 20 USD lewat migrasi sekali jalan tc4h_base_usd_20_20261228 (apply_one_time_config_migrations; ubahan dashboard sesudahnya dipertahankan). Slot tetap 4, add-fund dan probe 25% ikut mengecil menurut rumus yang ada. Alasan: backtest TrenKonfirmasi-4h tidak pernah positif per dolar (minus 0,15% per deal, profit factor 0,93), live 7 deal rata-rata minus 1,88%, 2 hard stop. TG-Calm tetap USDT 40 (disepakati Mas Budi; rekamannya tadinya hilang, kini di memori). Tag PRE-tc4h-base-20.
 ### arb-row-superseded (ca10579)
