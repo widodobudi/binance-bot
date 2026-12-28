@@ -1766,7 +1766,7 @@ def proof_build_payload(max_events=500):
         'filter': {'id': PROOF_FILTER_ID, 'label': PROOF_FILTER_LABEL, 'strategy_label': PROOF_STRATEGY_LABEL,
                    'threshold': TC4H_BBP_MAX, 'enabled': bool(TC4H_BBP_MAX_ENABLED)},
         'summary': {'blocked': _proof_stats(blocked), 'lolos': _proof_stats(lolos),
-                    'verdict': 'Vonis diisi pada hari ke-3 setelah simulasi: Senin 28/12/2026 malam (WIB).'},
+                    'verdict': 'Vonis hari ke-3 (28/12/2026 malam, WIB): arah MENDUKUNG gerbang tetapi belum bukti. 15 kejadian disimulasikan sebagai deal penuh dengan cara keluar live: yang diblokir rata-rata minus 4,87% per deal (8 dari 10 rugi, profit factor 0,09), yang lolos rata-rata minus 0,74% per deal (1 dari 5 rugi, profit factor 0,66). Peluang kebetulan sekitar 7,6%, di atas batas 5%. Semua kejadian terjadi 25 sampai 26 Desember di pasar yang sama. Gerbang dipertahankan, ambang 0,90 jangan diubah sebelum sekitar 20 kejadian per kelompok yang lebih tersebar waktunya.'},
         'events': blocked[:max_events], 'lolos': lolos[:max_events], 'digests': digs[:200],
         'perf_exp': perf_exp_build(),   # 28/12 'perf-experiment-proof'
         'b6_shadow': b6_shadow_build(),   # 28/12 'proof-b6-panel'
