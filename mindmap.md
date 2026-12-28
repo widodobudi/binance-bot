@@ -120,6 +120,8 @@
 - Status: usulan strategi baru "KeltnerBreak-1D", tunggu izin Mas Budi
 
 ## Riwayat Patch
+### tc4h-base-20 (COMMIT_HASH)
+- 28/12: keputusan Mas Budi sesudah review Front Liners ("SETUJU KURANGI BASE ORDER SIZE NYA", dipilih 20 USD): base order TrenKonfirmasi-4h 30 -> 20 USD lewat migrasi sekali jalan tc4h_base_usd_20_20261228 (apply_one_time_config_migrations; ubahan dashboard sesudahnya dipertahankan). Slot tetap 4, add-fund dan probe 25% ikut mengecil menurut rumus yang ada. Alasan: backtest TrenKonfirmasi-4h tidak pernah positif per dolar (minus 0,15% per deal, profit factor 0,93), live 7 deal rata-rata minus 1,88%, 2 hard stop. TG-Calm tetap USDT 40 (disepakati Mas Budi; rekamannya tadinya hilang, kini di memori). Tag PRE-tc4h-base-20.
 ### arb-row-superseded (ca10579)
 - 28/12: permintaan Mas Budi ("MAU"). Riwayat ARB/USDT TrenKonfirmasi-4h punya dua baris closed: baris Hold lama (28/12 13:10, koin tidak dijual, minus 3,81) dan penjualan nyata (28/12 14:50, minus 4,58), sehingga rugi terhitung dua kali. Migrasi sekali jalan (migrate_arb_hold_row_superseded_once, penanda arb_hold_row_superseded_20261228 di config_migrations_done.json, jalan hanya bila baris penjualan nyata sudah ada): status baris Hold lama diubah CLOSED menjadi DIGANTIKAN dan catatan ditambah di exit_reason. Semua pembaca P&L, menang/kalah, statistik, dan tabel Closed Trades hanya membaca status CLOSED, jadi baris itu tidak dihitung lagi tetapi tetap ada di berkas (dan di Drive). Tag PRE-arb-row-superseded.
 ### hold-keeps-deal-active (172e5d4)

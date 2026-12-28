@@ -2659,6 +2659,9 @@ def apply_one_time_config_migrations():
         "pb4h_base_usd_30_20261220":            ("panic_bounce_4h",   "base_usd", 30),
         "pb4h_max_deals_3_20261220":            ("panic_bounce_4h",   "max_deals", 3),
         "pb4h_enabled_20261220":                ("panic_bounce_4h",   "strategy_enabled", True),
+        # 28/12/2026 'tc4h-base-20' (Mas Budi, after the Front Liners review: "SETUJU KURANGI BASE ORDER SIZE NYA" -> 20 USD): TrenKonfirmasi-4h base 30 -> 20 (REMARK old value: 30).
+        # Reason: the backtest itself is never positive per dollar (minus 0.15% per deal, profit factor 0.93) and live is 7 deals, average minus 1.88%, 2 hard stops. Later dashboard edits are kept.
+        "tc4h_base_usd_20_20261228":            ("trend_confirm_4h", "base_usd", 20),
     }
     try:
         done = {}
