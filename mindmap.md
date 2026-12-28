@@ -121,6 +121,10 @@
 
 ## Riwayat Patch
 
+### 29/12/2026 autosell-intro-text (display text only)
+- Teks penjelasan di atas panel Auto Sell Asset diperbaiki: baris TIDAK dihapus otomatis sesudah menjual dan tetap aktif untuk saldo koin yang sama berikutnya (hapus lewat tombol Hapus); baris menonaktifkan diri hanya bila sisa pecahan gagal dijual 5x di bawah minimum Binance. Sebelumnya teks menyebut asset "dijual dan nonaktif" (tidak sesuai kode).
+- Tidak ada perubahan logika. PRE tag: PRE-autosell-intro-text. AFTER snapshot: AFTER_autosell-intro-text_20261229. Commit: COMMIT_HASH
+
 - **proof-verdict-bbp (28/12/2026)** — kartu Vonis hari ke-3 gerbang BB%b di tab PROOF diisi teks hasil simulasi deal penuh 15 kejadian (diblokir rata-rata minus 4,87% per deal, lolos minus 0,74%, peluang kebetulan 7,6%, arah mendukung gerbang tetapi belum bukti). Hanya teks tampilan. Rollback: git revert commit ini.
 
 - **proof-b6-panel (28/12/2026, commit 2517a72)** — Mas Budi: "pengamatan bayangan itu bisa gak dimasukkan ke menu proof". Tab PROOF kini punya panel 3 "Pengamatan B6 bayangan": latar belakang, yang diamati (B6, C7, D7, D3), batas 10 deal Aktif dan 3 pemotongan (maks 20), cara membaca, kartu kemajuan dan jumlah hasil per varian, serta tabel per deal (dibuka, koin, tingkat, BTC turun saat masuk, pemotongan bayangan, hasil Live, B6, C7, D7, D3). Payload /api/proof punya kunci b6_shadow (b6_shadow_build). Hanya tampilan, tidak ada order. Rollback: tag PRE-proof-b6-panel.

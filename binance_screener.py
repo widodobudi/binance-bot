@@ -25143,7 +25143,7 @@ refreshRuleWatchAi();
     <div class="card">
         <div class="card-header" onclick="toggleCard(this)" style="display:flex;justify-content:space-between;align-items:center"><h2>AUTO SELL ASSET <span class="card-toggle">&#9660;</span></h2><button type="button" onclick="event.stopPropagation();loadAutoSellConfig()" style="background:var(--accent);color:#000;border:none;border-radius:4px;padding:4px 10px;font-size:10px;cursor:pointer;font-family:var(--font)">Refresh</button></div>
         <div class="card-body" style="font-size:11px">
-            <div style="color:var(--muted);margin-bottom:8px">Tiap asset dipantau &amp; dieksekusi independen — begitu 1 asset crossing naik lewat target, cuma asset itu yang dijual (95% saldo bebas) &amp; nonaktif; asset lain di daftar tetap jalan.</div>
+            <div style="color:var(--muted);margin-bottom:8px">Tiap asset dipantau &amp; dieksekusi independen — begitu 1 asset crossing naik lewat target, cuma asset itu yang dijual (sesuai Persentase Jual di barisnya, bawaan 95% saldo bebas); asset lain di daftar tetap jalan. Baris TIDAK dihapus otomatis sesudah menjual dan tetap aktif untuk saldo koin yang sama berikutnya (hapus lewat tombol Hapus). Baris menonaktifkan diri sendiri hanya bila sisa pecahan koin gagal dijual 5x berturut-turut karena di bawah minimum Binance.</div>
             <!-- 07/09/2026 (permintaan Mas Budi): widget Convert Aset berdiri sendiri, TIDAK
                  tergantung tabel Auto Sell Asset (sebelumnya tombol CONVERT cuma muncul per-baris
                  SETELAH aset ditambahkan lewat form "+ Tambah asset" -- tidak jelas/tidak ke-notice
