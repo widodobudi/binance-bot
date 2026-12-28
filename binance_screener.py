@@ -41770,6 +41770,9 @@ def run_web_dashboard():
                 # 25/12/2026 (Mas Budi: "strategi nya kamu tandai Fixed kan?"): PUMP/USDT TrenKonfirmasi-4h, open 25/12 08:41 dengan BB%b 1,00. Dicocokkan lewat JAM OPEN
                 # (deal masih berjalan saat patch, jam closenya belum diketahui) -- lihat _fixed_strat_note_of().
                 _WHY_FIX_TC4H_BBP = "TrenKonfirmasi-4h sekarang tidak open kalau BB%b di atas 0,90; PUMP dibuka dengan BB%b 1,00 (live 25/12/2026)"
+                # 28/12/2026 (Mas Budi: "agar ditambahkan Fixed pada strategi terkait"): BMT/USDT TrenKonfirmasi-4h, tier Ekstrem (ATR 7,32%), dibuka dengan modal PENUH 35,22 USD.
+                _WHY_FIX_TC4H_EKSTREM = ("SEBAGIAN: TrenKonfirmasi-4h tier Ekstrem (ATR 7% ke atas) kini dibuka dengan SEPARUH base dan base turun dari 30 ke 20 USD (live 28/12/2026): modal deal seperti BMT menjadi "
+                                         "sekitar 10 USD, rugi hard stop sekitar 1,1 USD (bukan 3,83). Deal tetap terbuka (lolos gerbang BB%b 0,71), jadi kerugian kecil masih bisa terjadi")
                 _known_fixed_strat_open = {('PUMP/USDT', '2026-12-25 08:41'): _WHY_FIX_TC4H_BBP}
                 _known_fixed_strat = {('RESOLV/USDT', '2026-12-20 15:15'): _WHY_FIX_WK_SUPPORT_CAP,
                                       ('HOME/USDT', '2026-12-22 19:08'): _WHY_FIX_TG_RISK,
@@ -41777,7 +41780,8 @@ def run_web_dashboard():
                                       ('EDEN/USDT', '2026-12-10 09:14'): _WHY_FIX_TG_RISK,
                                       ('INIT/USDT', '2026-12-10 17:01'): _WHY_FIX_TG_RISK,
                                       ('EDEN/USDT', '2026-12-10 20:33'): _WHY_FIX_TG_RISK,
-                                      ('IOTX/USDT', '2026-12-10 07:48'): _WHY_FIX_TG_RISK}   # badge next to the STRATEGY name (Mas Budi 21/12: "bukan coin, tapi strategi nya")
+                                      ('IOTX/USDT', '2026-12-10 07:48'): _WHY_FIX_TG_RISK,
+                                      ('BMT/USDT', '2026-12-27 09:24'): _WHY_FIX_TC4H_EKSTREM}   # badge next to the STRATEGY name (Mas Budi 21/12: "bukan coin, tapi strategi nya")
                 _known_fixed = {
                     ('AVA/USDT',   '2026-10-16 14:02'): _WHY_FIX_EKSTREM_SIZING,
                     ('MAGIC/USDT', '2026-10-12 21:41'): _WHY_FIX_EKSTREM_SIZING,
