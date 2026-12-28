@@ -120,7 +120,7 @@
 - Status: usulan strategi baru "KeltnerBreak-1D", tunggu izin Mas Budi
 
 ## Riwayat Patch
-### perf-7levels-5tiers (COMMIT_HASH)
+### perf-7levels-5tiers (0209a73)
 - 28/12: keputusan Mas Budi. Info performa untuk AI (TrenKonfirmasi-4h, tanpa gerbang) kini memakai TUJUH level (4h, 1D, 1W, 1M, 3M, 1Y, All Time) dengan bobot tidak sama rata: 4h 10, 1D 20, 1W 20, 1M 20, 3M 10, 1Y 10, All Time 10 (persen); suara naik/turun/nol, All Time dilewati bila acuannya sama dengan 1Y; level lain (1h, 6h, 12h, 6M, YTD, 5Y, 10Y) tetap tampil di tabel AI tetapi tidak masuk skor. LIMA tingkat: 5/5 Sangat kuat (skor 0,6 ke atas), 4/5 Kuat (0,2), 3/5 Netral (minus 0,2), 2/5 Lemah (minus 0,6), 1/5 Sangat lemah; warna hijau tua sampai merah di PROOF, tabel percobaan 15 deal, log [PERF-INFO] dan teks AI. Fungsi perf_score_from, perf_tier_of, proof_regrade_v2_once (sekali jalan, penanda proof_regrade_v2_done.json, menghitung ulang tingkat semua kejadian lama dari data harga saat dicatat). Kalimat teks AI "performa jangka pendek yang menguat mendukung OPEN" dinetralkan karena tidak didukung uji.
 - Uji: pola 1D/1W/1M berat setara sama rata (korelasi 48 jam 0,068 vs 0,070, lolos gerbang 0,036 vs 0,039); pola 4h/1D/1W berat terukur lebih buruk (0,038); pola 1W/1M/3M berat paling tinggi (0,086). Skor level hanya sampai 1W berkorelasi negatif; menambah 1M dan 3M membuatnya positif. Bukan uji untung rugi. Tag PRE-perf-7levels-5tiers.
 ### proof-grade-backfill (719f6cb)
