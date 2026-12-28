@@ -120,6 +120,8 @@
 - Status: usulan strategi baru "KeltnerBreak-1D", tunggu izin Mas Budi
 
 ## Riwayat Patch
+### proof-panels-split (COMMIT_HASH)
+- 28/12: permintaan Mas Budi (bagian filter BB%b dan bagian percobaan performa AI tercampur di tab PROOF dan membingungkan). Tab PROOF kini punya dua tombol pemisah: "1. Filter BB%b" (kartu, catatan 2 jam, koin diblokir, pembanding lolos) dan "2. Percobaan info performa AI" (kartu dan tabel deal percobaan), masing-masing dengan penjelasan sendiri; hanya satu panel tampil sekali waktu. Tampilan saja, tanpa perubahan data atau trading. Penyegaran otomatis 60 detik tetap jalan di kedua panel. Tag PRE-proof-panels-split.
 ### perf-experiment-proof (871cb27)
 - 28/12: perintah Mas Budi ("tetap live tapi percobaan sampai 15 deal, dimasukkan ke menu PROOF", dan "setelah 15 harus bisa balik tanpa percobaan ATAU ditindaklanjuti"). Info performa untuk AI (perf-ai-info) tetap menyala di TrenKonfirmasi-4h. Tiap deal TrenKonfirmasi-4h yang dibuka dicatat satu kali (grade, skor, 12 jam, 1 hari, 1 minggu, 1 bulan, fungsi perf_exp_register) sampai PERF_EXP_TARGET (15) deal; hasil deal dibaca dari trades_forwardtest.csv saat tertutup; tab PROOF menampilkan kartu ringkasan, rata-rata menurut grade dan tabel per deal (API /api/proof kunci perf_exp). Hanya pencatatan: tanpa gerbang, tanpa notifikasi. Setelah 15: tidak ada yang berubah sendiri. Balik tanpa percobaan = variabel Railway PERF_AI_INFO_ENABLED=0. Tindak lanjut = biarkan menyala dan/atau naikkan PERF_EXP_TARGET (misal 30). Berkas data perf_experiment.json di DATA_DIR. Tag PRE-perf-experiment-proof.
 ### tc4h-btcdown-probe (8624710)

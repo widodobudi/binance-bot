@@ -27805,25 +27805,20 @@ window.addEventListener('load', function(){ restoreCtFilters(); loadClosedTrades
     <div class="card">
         <div class="card-header" onclick="toggleCard(this)"><h2>PROOF: BUKTI FILTER <span class="card-toggle">&#9660;</span></h2></div>
         <div class="card-body" style="font-size:11px">
-            <div style="color:var(--muted);margin-bottom:10px;line-height:1.5">
-                Catatan koin yang DIBLOKIR gerbang BB%b sama atau di bawah 0,90 pada TrenKonfirmasi-4h, beserta pergerakan harganya sesudah diblokir,
-                untuk menilai apakah filter ini benar. Hanya pencatatan: tidak ada notifikasi, tidak memengaruhi trading.
-            </div>
             <div style="display:flex;gap:8px;align-items:center;margin-bottom:10px;flex-wrap:wrap">
                 <button type="button" onclick="proofLoad()" style="background:var(--accent);color:#000;border:none;border-radius:4px;padding:5px 12px;font-size:11px;cursor:pointer;font-weight:600">Segarkan</button>
                 <span id="proof-status" style="color:var(--muted)"></span>
             </div>
+            <div style="display:flex;gap:0;margin-bottom:12px;border-bottom:2px solid var(--border)">
+                <button type="button" id="proof-tabbtn-bbp" onclick="proofShowPanel('bbp')" style="background:var(--accent);color:#000;border:none;border-radius:4px 4px 0 0;padding:7px 16px;font-size:12px;cursor:pointer;font-weight:700">1. Filter BB%b</button>
+                <button type="button" id="proof-tabbtn-perf" onclick="proofShowPanel('perf')" style="background:var(--surface);color:var(--muted);border:none;border-radius:4px 4px 0 0;padding:7px 16px;font-size:12px;cursor:pointer;font-weight:700">2. Percobaan info performa AI</button>
+            </div>
+            <div id="proof-panel-bbp">
+            <div style="color:var(--muted);margin-bottom:10px;line-height:1.5">
+                Catatan koin yang DIBLOKIR gerbang BB%b sama atau di bawah 0,90 pada TrenKonfirmasi-4h, beserta pergerakan harganya sesudah diblokir,
+                untuk menilai apakah filter ini benar. Hanya pencatatan: tidak ada notifikasi, tidak memengaruhi trading.
+            </div>
             <div id="proof-cards" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px"></div>
-            <div style="font-weight:600;margin:10px 0 4px">Percobaan: info performa untuk AI (TrenKonfirmasi-4h)</div>
-            <div id="proof-perf-cards" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px"></div>
-            <div style="overflow-x:auto;margin-bottom:12px"><table style="width:100%;border-collapse:collapse">
-                <thead><tr style="text-align:left;color:var(--muted);border-bottom:1px solid var(--border)">
-                    <th style="padding:4px 6px">#</th><th style="padding:4px 6px">Dibuka (WIB)</th><th style="padding:4px 6px">Koin</th><th style="padding:4px 6px">Grade</th><th style="padding:4px 6px">Skor</th>
-                    <th style="padding:4px 6px">12 jam</th><th style="padding:4px 6px">1 hari</th><th style="padding:4px 6px">1 minggu</th><th style="padding:4px 6px">1 bulan</th>
-                    <th style="padding:4px 6px">Hasil deal</th><th style="padding:4px 6px">Alasan tutup</th>
-                </tr></thead>
-                <tbody id="proof-perf-tbody"><tr><td colspan="11" style="padding:8px;color:var(--muted)">Memuat...</td></tr></tbody>
-            </table></div>
             <div style="font-weight:600;margin:10px 0 4px">Catatan 2 jam</div>
             <div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse">
                 <thead><tr style="text-align:left;color:var(--muted);border-bottom:1px solid var(--border)">
@@ -27850,10 +27845,36 @@ window.addEventListener('load', function(){ restoreCtFilters(); loadClosedTrades
                 </tr></thead>
                 <tbody id="proof-pass-tbody"><tr><td colspan="12" style="padding:8px;color:var(--muted)">Memuat...</td></tr></tbody>
             </table></div>
+            </div>
+            <div id="proof-panel-perf" style="display:none">
+            <div style="color:var(--muted);margin-bottom:10px;line-height:1.5">
+                Percobaan terpisah dari filter BB%b: info performa harga koin (12 jam, 1 hari, 1 minggu, 1 bulan, grade A sampai D) ikut dikirim ke AI saat memutuskan open TrenKonfirmasi-4h.
+                Tiap deal baru dicatat sampai 15 deal, lalu hasilnya ditinjau. Hanya pencatatan: tanpa gerbang, tidak ada notifikasi.
+            </div>
+            <div id="proof-perf-cards" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px"></div>
+            <div style="overflow-x:auto;margin-bottom:12px"><table style="width:100%;border-collapse:collapse">
+                <thead><tr style="text-align:left;color:var(--muted);border-bottom:1px solid var(--border)">
+                    <th style="padding:4px 6px">#</th><th style="padding:4px 6px">Dibuka (WIB)</th><th style="padding:4px 6px">Koin</th><th style="padding:4px 6px">Grade</th><th style="padding:4px 6px">Skor</th>
+                    <th style="padding:4px 6px">12 jam</th><th style="padding:4px 6px">1 hari</th><th style="padding:4px 6px">1 minggu</th><th style="padding:4px 6px">1 bulan</th>
+                    <th style="padding:4px 6px">Hasil deal</th><th style="padding:4px 6px">Alasan tutup</th>
+                </tr></thead>
+                <tbody id="proof-perf-tbody"><tr><td colspan="11" style="padding:8px;color:var(--muted)">Memuat...</td></tr></tbody>
+            </table></div>
+            </div>
         </div>
     </div>
     <script>
     var _proofTimer = null;
+    function proofShowPanel(which) {
+        var ids = {bbp: ['proof-panel-bbp', 'proof-tabbtn-bbp'], perf: ['proof-panel-perf', 'proof-tabbtn-perf']};
+        Object.keys(ids).forEach(function(k) {
+            var pn = document.getElementById(ids[k][0]), bt = document.getElementById(ids[k][1]);
+            var on = (k === which);
+            if (pn) pn.style.display = on ? '' : 'none';
+            if (bt) { bt.style.background = on ? 'var(--accent)' : 'var(--surface)'; bt.style.color = on ? '#000' : 'var(--muted)'; }
+        });
+    }
+    window.proofShowPanel = proofShowPanel;
     function proofNum(x, d) { return (x === null || x === undefined) ? '-' : Number(x).toFixed(d).replace('.', ','); }
     function proofPrice(p) {
         if (p === null || p === undefined) return '-';
@@ -28100,7 +28121,7 @@ window.addEventListener('load', function(){ restoreCtFilters(); loadClosedTrades
         setTimeout(proofLoad, 1500);
         if (_proofTimer) clearInterval(_proofTimer);
         _proofTimer = setInterval(function() {
-            var host = document.getElementById('proof-cards');
+            var host = document.getElementById('proof-status');   // 28/12 'proof-panels-split': proof-cards is hidden while panel 2 is shown
             if (host && host.offsetParent !== null) proofLoad();
         }, 60000);
     });
