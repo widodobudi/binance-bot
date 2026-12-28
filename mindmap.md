@@ -123,7 +123,7 @@
 
 ### 29/12/2026 autosell-intro-text (display text only)
 - Teks penjelasan di atas panel Auto Sell Asset diperbaiki: baris TIDAK dihapus otomatis sesudah menjual dan tetap aktif untuk saldo koin yang sama berikutnya (hapus lewat tombol Hapus); baris menonaktifkan diri hanya bila sisa pecahan gagal dijual 5x di bawah minimum Binance. Sebelumnya teks menyebut asset "dijual dan nonaktif" (tidak sesuai kode).
-- Tidak ada perubahan logika. PRE tag: PRE-autosell-intro-text. AFTER snapshot: AFTER_autosell-intro-text_20261229. Commit: COMMIT_HASH
+- Tidak ada perubahan logika. PRE tag: PRE-autosell-intro-text. AFTER snapshot: AFTER_autosell-intro-text_20261229. Commit: 343991b
 
 - **proof-verdict-bbp (28/12/2026)** — kartu Vonis hari ke-3 gerbang BB%b di tab PROOF diisi teks hasil simulasi deal penuh 15 kejadian (diblokir rata-rata minus 4,87% per deal, lolos minus 0,74%, peluang kebetulan 7,6%, arah mendukung gerbang tetapi belum bukti). Hanya teks tampilan. Rollback: git revert commit ini.
 
