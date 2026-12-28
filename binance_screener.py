@@ -9648,6 +9648,10 @@ def check_auto_sell_crossing() -> None:
         auto_sell_setup_held_coins()
     except Exception as error:
         log(f"WARN [AUTO-SELL-HELD] gagal memasang otomatis: {error}")
+    try:
+        save_dashboard_near_miss()
+    except Exception as error:
+        log(f"WARN [NEAR-MISS] gagal menyimpan: {error}")
     config = load_auto_sell_config()
     for asset, cfg in config.get("assets", {}).items():
         if not cfg.get("enabled"):
@@ -22158,6 +22162,59 @@ _dashboard_state = {
     "last_scan": {},
 }
 _dashboard_lock = threading.Lock()
+# Patch "near-miss-persist" (28/12/2026, keluhan Mas Budi: setelah tiap deploy menu Strategies kosong): daftar "Kandidat Terdekat"
+# dan waktu scan terakhir hanya hidup di memori, jadi tiap restart (deploy) menghapusnya dan baru terisi lagi saat scan berikutnya
+# (strategi per candle 4h baru terisi sampai 4 jam kemudian). Sekarang disimpan ke disk paling sering tiap 60 detik dan dimuat
+# lagi saat start (hanya bila umurnya di bawah 8 jam). Hanya tampilan. Waktu scan hasil muat ditandai "(sebelum restart)".
+NEAR_MISS_PERSIST_FILE = os.path.join(DATA_DIR, "dashboard_near_miss.json")
+NEAR_MISS_PERSIST_MAX_AGE_SEC = 8 * 3600
+NEAR_MISS_PERSIST_INTERVAL_SEC = 60
+NEAR_MISS_RESTART_TAG = " (sebelum restart)"
+_near_miss_persist_last = 0.0
+
+
+def save_dashboard_near_miss(force: bool = False) -> None:
+    global _near_miss_persist_last
+    now = time.time()
+    if not force and now - _near_miss_persist_last < NEAR_MISS_PERSIST_INTERVAL_SEC:
+        return
+    _near_miss_persist_last = now
+    with _dashboard_lock:
+        nm = {k: list(v) for k, v in _dashboard_state["near_miss"].items() if v}
+        ls = dict(_dashboard_state["last_scan"])
+    if not nm:
+        return   # jangan menimpa berkas yang berisi dengan keadaan kosong (misalnya tepat sesudah restart)
+    tmp = NEAR_MISS_PERSIST_FILE + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as file:
+        json.dump({"saved_ts": now, "near_miss": nm, "last_scan": ls}, file,
+                  default=lambda o: float(o) if isinstance(o, (int, float)) or hasattr(o, "__float__") else str(o))
+    os.replace(tmp, NEAR_MISS_PERSIST_FILE)
+
+
+def load_dashboard_near_miss() -> None:
+    try:
+        if not os.path.exists(NEAR_MISS_PERSIST_FILE):
+            return
+        with open(NEAR_MISS_PERSIST_FILE, encoding="utf-8") as file:
+            data = json.load(file)
+        age = time.time() - float(data.get("saved_ts", 0) or 0)
+        if age > NEAR_MISS_PERSIST_MAX_AGE_SEC:
+            log(f"[NEAR-MISS] berkas simpanan terlalu lama ({age / 3600:.1f} jam), tidak dimuat")
+            return
+        restored = 0
+        with _dashboard_lock:
+            for k, v in (data.get("near_miss") or {}).items():
+                if isinstance(v, list) and v and not _dashboard_state["near_miss"].get(k):
+                    _dashboard_state["near_miss"][k] = v
+                    restored += 1
+            for k, v in (data.get("last_scan") or {}).items():
+                if k not in _dashboard_state["last_scan"]:
+                    v = str(v)
+                    _dashboard_state["last_scan"][k] = v if v.endswith(NEAR_MISS_RESTART_TAG) else v + NEAR_MISS_RESTART_TAG
+        log(f"[NEAR-MISS] daftar Kandidat Terdekat dimuat dari simpanan ({restored} strategi, umur {age / 60:.0f} menit)")
+    except Exception as error:
+        log(f"WARN [NEAR-MISS] gagal memuat simpanan: {error}")
+
 # 14/11/2026 'nearmiss-kb1d-pb4h': last scan outcome text for strategies that stop early on a gate (BTC filter),
 # shown in the "Kandidat Terdekat" tab when there is no candidate list.
 _scan_status_text = {}
@@ -45971,6 +46028,7 @@ if __name__ == '__main__':
     load_hold_no_sell_price()
     restore_held_arb_deal_once()   # 28/12/2026 'hold-keeps-deal-active': one time
     load_cancelled_deal_price()
+    load_dashboard_near_miss()   # 28/12/2026 near-miss-persist
     load_sizecut_events()
     load_blocked_pairs()
     load_delisting_seen()
