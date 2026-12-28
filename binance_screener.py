@@ -1654,7 +1654,7 @@ def proof_build_payload(max_events=500):
         'filter': {'id': PROOF_FILTER_ID, 'label': PROOF_FILTER_LABEL, 'strategy_label': PROOF_STRATEGY_LABEL,
                    'threshold': TC4H_BBP_MAX, 'enabled': bool(TC4H_BBP_MAX_ENABLED)},
         'summary': {'blocked': _proof_stats(blocked), 'lolos': _proof_stats(lolos),
-                    'verdict': 'Vonis diisi pada hari ke-3 setelah simulasi.'},
+                    'verdict': 'Vonis diisi pada hari ke-3 setelah simulasi: Senin 28/12/2026 malam (WIB).'},
         'events': blocked[:max_events], 'lolos': lolos[:max_events], 'digests': digs[:200],
         'perf_exp': perf_exp_build(),   # 28/12 'perf-experiment-proof'
     }
@@ -27947,7 +27947,7 @@ window.addEventListener('load', function(){ restoreCtFilters(); loadClosedTrades
             'Rata-rata sesudah 4 jam: ' + (l.avg_p4h === null || l.avg_p4h === undefined ? '-' : proofPctText(l.avg_p4h)),
             'Rata-rata sesudah 24 jam: ' + (l.avg_p24h === null || l.avg_p24h === undefined ? '-' : proofPctText(l.avg_p24h))
         ]);
-        proofCard(host, 'Vonis', ['Diisi pada hari ke-3 setelah simulasi.']);
+        proofCard(host, 'Vonis', ['Diisi pada hari ke-3 setelah simulasi, yaitu Senin 28/12/2026 malam (WIB).', 'Simulasi dimulai Jumat 25/12/2026 sore (WIB).']);
     }
     function proofRenderPerf(pe) {
         var host = document.getElementById('proof-perf-cards');
@@ -28075,7 +28075,7 @@ window.addEventListener('load', function(){ restoreCtFilters(); loadClosedTrades
             proofPctCell(tr, e.price_at_block, o.p48h);
             proofPctCell(tr, e.price_at_block, o.hi);
             proofPctCell(tr, e.price_at_block, o.lo);
-            proofCell(tr, 'diisi hari ke-3', 'var(--muted)');
+            proofCell(tr, 'diisi Senin 28/12 malam', 'var(--muted)');
             proofBtnCell(tr, e);
             tb.appendChild(tr);
         });
