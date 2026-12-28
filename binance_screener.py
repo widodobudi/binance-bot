@@ -27814,9 +27814,23 @@ window.addEventListener('load', function(){ restoreCtFilters(); loadClosedTrades
                 <button type="button" id="proof-tabbtn-perf" onclick="proofShowPanel('perf')" style="background:var(--surface);color:var(--muted);border:none;border-radius:4px 4px 0 0;padding:7px 16px;font-size:12px;cursor:pointer;font-weight:700">2. Percobaan info performa AI</button>
             </div>
             <div id="proof-panel-bbp">
-            <div style="color:var(--muted);margin-bottom:10px;line-height:1.5">
-                Catatan koin yang DIBLOKIR gerbang BB%b sama atau di bawah 0,90 pada TrenKonfirmasi-4h, beserta pergerakan harganya sesudah diblokir,
-                untuk menilai apakah filter ini benar. Hanya pencatatan: tidak ada notifikasi, tidak memengaruhi trading.
+            <div style="color:var(--muted);margin-bottom:12px;line-height:1.6;max-width:1100px">
+                <div style="font-weight:700;color:var(--text);margin:8px 0 2px">Latar belakangnya</div>
+                Mulai 25/12/2026, TrenKonfirmasi-4h hanya boleh open kalau BB%b sama atau di bawah 0,90. Koin yang BB%b-nya di atas 0,90 diblokir.
+                Alasannya: koin seperti PUMP lolos saat harga sudah terlalu tinggi di pita Bollinger lalu langsung turun. Aturan itu dipasang berdasarkan backtest.
+                Backtest saja belum cukup meyakinkan sehingga diminta bukti dari kejadian nyata selama 3 hari (simulasi dimulai Jumat 25/12/2026 sore, vonis Senin 28/12/2026 malam WIB).
+                <div style="font-weight:700;color:var(--text);margin:8px 0 2px">Yang dibuktikan</div>
+                Pertanyaannya: apakah koin yang diblokir gerbang itu memang turun sesudahnya, sehingga blokirnya tepat?
+                <ul style="margin:4px 0 0 18px;padding:0">
+                    <li><b>Kartu "Filter"</b> mencatat tiap koin yang diblokir, lalu mengukur harganya 1 jam, 4 jam, 24 jam, dan 48 jam kemudian. Blokir dianggap benar kalau koinnya rata-rata turun.</li>
+                    <li><b>Kartu "Pembanding"</b> mencatat koin yang lolos gerbang, sebagai kelompok pembanding. Gerbang dianggap bagus kalau yang diblokir lebih buruk daripada yang lolos.</li>
+                    <li><b>Kartu "Vonis"</b> diisi pada hari ke-3. Isinya kesimpulan: gerbang dipertahankan, dilonggarkan, atau diubah.</li>
+                    <li><b>Tabel "Catatan 2 jam"</b> dan daftar koin diblokir memuat rinciannya: koin apa, BB%b berapa, dan grafiknya.</li>
+                </ul>
+                <div style="font-weight:700;color:var(--text);margin:8px 0 2px">Cara membacanya</div>
+                Kalau koin yang diblokir rata-rata turun lebih dalam daripada koin yang lolos, gerbangnya tepat. Kalau yang diblokir justru naik atau sama saja dengan yang lolos, gerbang menahan deal yang bagus dan perlu dilonggarkan.
+                Sampel yang masih sedikit belum bisa divonis.
+                <div style="margin-top:6px">Tab ini hanya mencatat. Tidak ada notifikasi dan tidak memengaruhi trading.</div>
             </div>
             <div id="proof-cards" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px"></div>
             <div style="font-weight:600;margin:10px 0 4px">Catatan 2 jam</div>
@@ -27847,9 +27861,29 @@ window.addEventListener('load', function(){ restoreCtFilters(); loadClosedTrades
             </table></div>
             </div>
             <div id="proof-panel-perf" style="display:none">
-            <div style="color:var(--muted);margin-bottom:10px;line-height:1.5">
-                Percobaan terpisah dari filter BB%b: info performa harga koin (12 jam, 1 hari, 1 minggu, 1 bulan, grade A sampai D) ikut dikirim ke AI saat memutuskan open TrenKonfirmasi-4h.
-                Tiap deal baru dicatat sampai 15 deal, lalu hasilnya ditinjau. Hanya pencatatan: tanpa gerbang, tidak ada notifikasi.
+            <div style="color:var(--muted);margin-bottom:12px;line-height:1.6;max-width:1100px">
+                <div style="font-weight:700;color:var(--text);margin:8px 0 2px">Latar belakangnya</div>
+                Skrip TradingView "Performance" menampilkan naik atau turunnya harga koin di 1 jam, 4 jam, 12 jam, 1 hari, 1 minggu, 1 bulan, sampai sejak listing, lengkap dengan grade A sampai D.
+                Info itu diberikan ke AI sebagai bahan memutuskan open TrenKonfirmasi-4h. Pembobotannya sudah disusun ulang di bot (jangka pendek paling berat) dan info itu dikirim hanya sebagai informasi tanpa gerbang.
+                Uji di data lama menunjukkan grade belum terbukti membedakan deal bagus dari buruk, maka info ini dinyalakan sebagai percobaan dengan bukti dari deal nyata. Percobaan ini terpisah dari filter BB%b.
+                <div style="font-weight:700;color:var(--text);margin:8px 0 2px">Yang dibuktikan</div>
+                Pertanyaannya: apakah memberi info performa ke AI membuat keputusannya lebih baik?
+                <ul style="margin:4px 0 0 18px;padding:0">
+                    <li><b>Tiap deal TrenKonfirmasi-4h baru</b> yang dibuka dicatat satu kali: koin, grade, skor, dan perubahan harga 12 jam, 1 hari, 1 minggu, 1 bulan, seperti yang dilihat AI.</li>
+                    <li><b>Saat deal tertutup</b> hasilnya (untung atau rugi dan alasan tutup) ditambahkan ke barisnya.</li>
+                    <li><b>Pencatatan berhenti di 15 deal.</b> Deal yang dibuka sebelum percobaan ini terpasang (PUMP, BMT, ARB) tidak ikut.</li>
+                    <li><b>Kartu ringkasan</b> menampilkan rata-rata hasil, persen yang untung, dan rata-rata menurut grade A, B, C, D.</li>
+                </ul>
+                <div style="font-weight:700;color:var(--text);margin:8px 0 2px">Cara membacanya</div>
+                Setelah 15 deal tertutup, dilihat apakah grade berpengaruh. Kalau grade A rata-rata lebih baik daripada D, info itu berguna. Kalau tidak ada bedanya, info itu tidak menolong dan sebaiknya dimatikan.
+                Sampel yang masih sedikit belum bisa divonis.
+                <div style="font-weight:700;color:var(--text);margin:8px 0 2px">Setelah 15 deal</div>
+                Tidak ada yang berubah sendiri. Hasilnya ditinjau bersama Claude lalu diputuskan:
+                <ul style="margin:4px 0 0 18px;padding:0">
+                    <li><b>Balik tanpa percobaan:</b> variabel Railway PERF_AI_INFO_ENABLED diubah menjadi 0. AI berhenti menerima info performa tanpa ubah kode.</li>
+                    <li><b>Tindak lanjut:</b> biarkan menyala atau naikkan PERF_EXP_TARGET (misalnya 30) supaya pencatatan berlanjut. Data 15 deal pertama tetap tersimpan.</li>
+                </ul>
+                <div style="margin-top:6px">Tab ini hanya mencatat. Tidak ada gerbang dan tidak ada notifikasi.</div>
             </div>
             <div id="proof-perf-cards" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px"></div>
             <div style="overflow-x:auto;margin-bottom:12px"><table style="width:100%;border-collapse:collapse">
