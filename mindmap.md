@@ -120,6 +120,8 @@
 - Status: usulan strategi baru "KeltnerBreak-1D", tunggu izin Mas Budi
 
 ## Riwayat Patch
+### proof-hide-empty-digests (COMMIT_HASH)
+- 28/12: permintaan Mas Budi (banyak baris kosong di Catatan 2 jam). Periode 2 jam yang tidak punya koin diblokir, tidak punya kandidat lolos, dan tidak membuka deal tidak ditampilkan; satu baris keterangan di bawah menyebut berapa periode kosong disembunyikan. Periode dengan kandidat lolos tetap tampil walau tanpa koin diblokir. Data tidak dihapus (hanya tampilan). Tag PRE-proof-hide-empty-digests.
 ### proof-grade-column (bf22ce8)
 - 28/12: permintaan Mas Budi ("berikan nilai grade antara koin dan strategi pada koin yang diblokir"). Tabel "Koin yang diblokir (detail)" di tab PROOF punya kolom Grade (A sampai D, warna hijau sampai merah, tooltip skor) di antara Koin dan Strategi. Grade = grade performa harga yang dilihat AI (perf_state), diisi oleh T-ProofOutcomes (fungsi proof_fill_grades, maks 6 panggilan per siklus 5 menit, bukan dari jalur pemindaian) hanya untuk event baru (maks 20 menit sejak blokir) karena dihitung dari harga sekarang; event lama dan yang gagal tampil '-'. Tabel pembanding (kandidat yang LOLOS gerbang) juga punya kolom Grade di antara Koin dan BB%b (permintaan lanjutan Mas Budi). Kolom Strategi di tabel koin diblokir dihapus (permintaan Mas Budi: semuanya TrenKonfirmasi-4h). Tanpa pengaruh pada trading. Tag PRE-proof-grade-column.
 ### proof-descriptions (acae52f)

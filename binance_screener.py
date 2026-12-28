@@ -28071,7 +28071,11 @@ window.addEventListener('load', function(){ restoreCtFilters(); loadClosedTrades
         var tb = document.getElementById('proof-digest-tbody');
         tb.textContent = '';
         if (!rows || !rows.length) { proofEmptyRow(tb, 6, 'Belum ada catatan 2 jam.'); return; }
-        rows.forEach(function(d) {
+        // 28/12/2026 'proof-hide-empty-digests' (Mas Budi): periode tanpa koin diblokir DAN tanpa kandidat lolos DAN tanpa deal tidak ditampilkan
+        var shown = rows.filter(function(d) { return d.n_blocked || d.n_passed || (d.deals_opened && d.deals_opened.length); });
+        var hidden = rows.length - shown.length;
+        if (!shown.length) { proofEmptyRow(tb, 6, 'Belum ada periode dengan koin diblokir atau kandidat lolos (' + hidden + ' periode kosong disembunyikan).'); return; }
+        shown.forEach(function(d) {
             var tr = document.createElement('tr');
             tr.style.borderBottom = '1px solid var(--border)';
             proofCell(tr, d.period_start + ' s/d ' + d.period_end.substring(11));
@@ -28084,6 +28088,7 @@ window.addEventListener('load', function(){ restoreCtFilters(); loadClosedTrades
             proofCell(tr, dl || '-');
             tb.appendChild(tr);
         });
+        if (hidden > 0) proofEmptyRow(tb, 6, hidden + ' periode 2 jam tanpa koin diblokir dan tanpa kandidat lolos tidak ditampilkan.');
     }
     // 26/12/2026 'proof-chart-buttons' (Mas Budi: "tambahkan 2 tombol; open chart dan chart deal"): sama seperti tombol di Active Deals.
     // Open Chart = grafik TradingView biasa; Chart Deal = candle 4h dari 60 candle sebelum blokir sampai sekarang, dengan garis harga saat blokir
