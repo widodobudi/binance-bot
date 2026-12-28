@@ -14566,6 +14566,36 @@ def _b6_shadow_find_closed(sym: str, opened_epoch: float):
     return None
 
 
+def b6_shadow_limit_report(state: dict) -> str:
+    """Laporan lengkap (ditulis ulang dari awal, karena Mas Budi mungkin sudah lupa) saat batas pengamatan tercapai."""
+    aktif = [r for r in state.values() if isinstance(r, dict) and r.get("final") and not r["final"].get("missing") and r.get("tier") == "Aktif"]
+    cuts = [r for r in aktif if r.get("cut")]
+    def _tot(key):
+        return sum(float(r["final"].get(key, r["final"]["base_pct"]) or 0) for r in aktif)
+    def _line(label, key):
+        return f"  {label}: jumlah hasil {_tot(key):.2f} poin persen" if aktif else f"  {label}: belum ada data"
+    lines = [
+        "LAPORAN PENGAMATAN B6 BAYANGAN (TrenKonfirmasi-4h), bukan order",
+        "",
+        "Kenapa ada: Mas Budi ingin memperkecil modal yang berisiko selagi deal masih untung. Gagasannya: bila deal untung kecil lalu mulai memburuk, jual sebagian dulu.",
+        "B6: saat deal TrenKonfirmasi-4h untung kotor 0,5% sampai di bawah 1,0% dan muncul pola QuickBear (3 candle 3 menit bearish dan candle ke-4 di bawah bukanya), jual 50%. C7: B6 hanya bila Supertrend 1D BTC turun saat masuk. D7: C7 tutup penuh. D3: C7 potong 75% dengan ambang 0,3%.",
+        "Bot hanya mencatat. TrenKonfirmasi-4h tetap live dan tidak ada order dari pengamatan ini. Saklar B6_SHADOW=0.",
+        "Batas: 10 deal Aktif selesai dan sedikitnya 3 pemotongan, maksimum 20 deal.",
+        "",
+        f"Hasil sampai sekarang: {len(aktif)} deal Aktif selesai, {len(cuts)} pemotongan B6.",
+        _line("Live (tanpa potong)", "base_pct"),
+        _line("B6", "b6_pct"),
+        _line("C7", "c7_pct"),
+        _line("D7", "d7_pct"),
+        _line("D3", "d3_pct"),
+        "",
+        "Hasil backtest sebelumnya (353 deal Aktif, belum terbukti): untung bersih tanpa potong 10,6; B6 20,9; C7 30,3; D3 47,9; D7 50,0. Hasil dua belas deal tidak bisa membuktikan untung rugi (derau jauh lebih besar dari efeknya); yang bisa dilihat hanya apakah pola muncul sesering dugaan dan apakah hasil seandainya B6 dipakai wajar.",
+        "",
+        "Langkah berikutnya: buka sesi Claude Code dan minta laporan lengkap B6 bayangan (tabel per kriteria, peringkat 3 terbaik). Keputusan memasang di Real/Live ada di Mas Budi dan butuh aturan persis.",
+    ]
+    return chr(10).join(lines)
+
+
 def b6_shadow_tick(force: bool = False) -> None:
     global _b6_shadow_last
     if not B6_SHADOW_ENABLED:
@@ -14660,7 +14690,18 @@ def b6_shadow_tick(force: bool = False) -> None:
         if rec["cut"]:
             send_telegram("B6 BAYANGAN selesai (bukan order)\n" + line)
         if (len(aktif) >= B6_SHADOW_TARGET_DEALS and len(cuts) >= B6_SHADOW_TARGET_CUTS) or len(aktif) >= B6_SHADOW_MAX_DEALS:
-            send_telegram("B6 BAYANGAN: batas pengamatan tercapai (deal Aktif " + str(len(aktif)) + ", pemotongan " + str(len(cuts)) + "). Siap dilaporkan ke Mas Budi.")
+            _flag = B6_SHADOW_FILE + ".limit_notified"
+            if not os.path.exists(_flag):
+                try:
+                    open(_flag, "w").close()
+                except Exception:
+                    pass
+                _rep = b6_shadow_limit_report(state)
+                send_telegram("B6 BAYANGAN: batas pengamatan tercapai (deal Aktif " + str(len(aktif)) + ", pemotongan " + str(len(cuts)) + ")." + chr(10) + _rep)
+                try:
+                    threading.Thread(target=send_email_open_long, args=("[Bot] Pengamatan B6 bayangan TrenKonfirmasi-4h selesai: laporan lengkap", _rep), daemon=True).start()
+                except Exception as _e:
+                    log(f"WARN [B6-SHADOW] email laporan gagal: {_e}")
     if changed:
         _b6_shadow_save()
 
