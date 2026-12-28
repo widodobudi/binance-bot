@@ -3685,6 +3685,53 @@ def get_hold_no_sell_price(asset: str):
 HOLD_NO_SELL_SAFETY_FLOOR_PCT = 5.0
 HOLD_NO_SELL_SAFETY_FLOOR_SCAN_INTERVAL = 60  # detik -- cadence sama dgn ORPHAN_RECLAIM_SCAN_INTERVAL
 
+# ── 'hold-keeps-deal-active' (28/12/2026, Mas Budi: "saya pokoknya ingin close karena hard stop volatilitas jangan tereksekusi kalau tombol itu statusnya CHECKED", then "BENAR ITU
+# MAU SAYA" to the exact rule) ── When the per-deal "Hold, jgn jual" box is CHECKED and a hard stop (or a LOSING timeout) fires, the deal is NOT closed any more: no sale, no closed row,
+# no cooldown, no P&L entry; it stays in Active Deals (and keeps using its slot) and is watched like before. The first trigger stores hold_mark_price (price at that moment) in the deal;
+# the old emergency fence (HOLD_NO_SELL_SAFETY_FLOOR_PCT, Mas Budi's own request 06/11/2026) still applies: if the price falls that % BELOW the mark the deal is closed and sold
+# normally (loss registered). Other exits (QuickBear, trailing, profit exits) are untouched. Switch back to the old behaviour: Railway variable HOLD_KEEPS_ACTIVE=0.
+HOLD_KEEPS_ACTIVE_ENABLED = os.environ.get('HOLD_KEEPS_ACTIVE', '1').strip().lower() not in ('0', 'false', 'no', 'off')
+HOLD_KEEP_LOG_EVERY_SEC = 1800
+_hold_keep_last_log = {}
+
+
+def hold_keep_decide(sym, d, price, now_ts=None):
+    """Called by thread2_monitor() when a hard stop / losing timeout fired AND the Hold box is checked. Returns {'action': 'keep'|'sell', 'mark', 'drop_pct', 'first'}.
+    'keep' = skip the close (deal stays active). 'sell' = the emergency fence was hit, close normally. Stores hold_mark_price on the first trigger. Never raises."""
+    try:
+        now_ts = time.time() if now_ts is None else now_ts
+        price = float(price)
+        mark = float(d.get('hold_mark_price', 0) or 0)
+        first = False
+        if mark <= 0:
+            mark = price; first = True
+            with active_deals_lock:
+                if sym in active_deals:
+                    active_deals[sym]['hold_mark_price'] = mark
+                    active_deals[sym]['hold_mark_ts'] = now_ts
+            d['hold_mark_price'] = mark; d['hold_mark_ts'] = now_ts
+            save_active_deals()
+        drop_pct = (1 - price / mark) * 100 if mark > 0 else 0.0
+        if (not first) and drop_pct >= HOLD_NO_SELL_SAFETY_FLOOR_PCT:
+            return {'action': 'sell', 'mark': mark, 'drop_pct': drop_pct, 'first': False}
+        last = _hold_keep_last_log.get(sym, 0)
+        if first or now_ts - last >= HOLD_KEEP_LOG_EVERY_SEC:
+            _hold_keep_last_log[sym] = now_ts
+            _floor_px = mark * (1 - HOLD_NO_SELL_SAFETY_FLOOR_PCT / 100)
+            log(f"[T2] {sym} hard stop/timeout rugi DITAHAN (Hold dicentang): deal tetap aktif, harga {price:.8g}, harga saat ditahan {mark:.8g}, "
+                f"pagar darurat jual di {_floor_px:.8g} (turun {HOLD_NO_SELL_SAFETY_FLOOR_PCT:g}% dari harga saat ditahan)")
+            if first:
+                try:
+                    send_telegram(f"HOLD aktif | {to_display_pair(sym)}\nHard stop (atau timeout rugi) menyala, DITAHAN karena kotak Hold dicentang. Deal tetap aktif, tidak dijual.\n"
+                                  f"Harga saat ditahan: {_fmt_price(mark)}\nPagar darurat: dijual otomatis bila harga turun {HOLD_NO_SELL_SAFETY_FLOOR_PCT:g}% lagi (di {_fmt_price(_floor_px)}).")
+                except Exception:
+                    pass
+        return {'action': 'keep', 'mark': mark, 'drop_pct': drop_pct, 'first': first}
+    except Exception as e:
+        try: log(f"WARN [HOLD-KEEP] {sym}: {e}")
+        except Exception: pass
+        return {'action': 'sell', 'mark': 0.0, 'drop_pct': 0.0, 'first': False}   # on any error fall back to the old behaviour (normal pipeline)
+
 def execute_hold_no_sell_safety_floor_close(symbol: str, hns: dict) -> dict:
     """Jual SELURUH saldo bebas asset ini (reuse sell_to_usdt(), pola sama persis
     execute_orphan_takeprofit_close()) krn pagar kedua hold_no_sell kena, lalu hapus field
@@ -6984,6 +7031,51 @@ def rule_watch_tick():
             cur["deals"].update(st["deals"])
             cur["notified"].update(st["notified"])
             _rule_watch_save(cur)
+
+HELD_RESTORE_FILE = os.path.join(DATA_DIR, "held_restore_arb_20261228.json")
+
+
+def restore_held_arb_deal_once():
+    """ONE-TIME (marker file; 28/12/2026 'hold-keeps-deal-active', Mas Budi: pemulihan ARB). ARB/USDT TrenKonfirmasi-4h hit its hard stop 28/12 13:10 WIB with the Hold box checked, so the
+    OLD behaviour recorded it closed (CSV row stays, loss minus 3.81) and removed it from Active Deals while the coins stayed in the wallet. This puts it back as an ACTIVE deal (entry from the
+    closed row, qty from the wallet) with hold_mark_price = the hard stop trigger price, so the same rules as above apply. Skips (and writes the marker) on any mismatch. Never raises."""
+    try:
+        if os.path.exists(HELD_RESTORE_FILE):
+            return
+        sym = 'ARBUSDT'
+        with active_deals_lock:
+            if sym in active_deals:
+                _proof_atomic_write(HELD_RESTORE_FILE, {'done': 'already active'}); return
+        qty = binance_get_asset_qty('ARB')
+        if qty is None or qty < 0:
+            log("WARN [HOLD-RESTORE] saldo ARB tidak terbaca -- coba lagi di restart berikutnya"); return
+        qty_known = 320.7283; base_usd = 35.20627432
+        if qty < qty_known * 0.9:
+            log(f"[HOLD-RESTORE] ARB di wallet {qty:.4f} < 90% dari {qty_known} -- TIDAK dipulihkan (sudah dijual/dipindah)")
+            _proof_atomic_write(HELD_RESTORE_FILE, {'done': 'skipped', 'qty': qty}); return
+        qty_coin = min(qty, qty_known)
+        entry = base_usd / qty_known                      # fill average: profit -10.83% on the closed row = (0.0981 / entry - 1) - 0.2% fee
+        opened_wib = datetime(2026, 12, 25, 18, 53, 2, tzinfo=timezone(timedelta(hours=7)))
+        candle_open = datetime(2026, 12, 25, 8, 0, 0, tzinfo=timezone.utc)
+        mark_ts = datetime(2026, 12, 28, 13, 10, 43, tzinfo=timezone(timedelta(hours=7))).timestamp()
+        rec = {"strategy": "trend_confirm_4h", "entry_price": entry, "peak": entry, "signal_price": 0.1102, "atr_pct": 3.09, "score": 2,
+               "opened_ts": opened_wib.timestamp(), "opened_candle_ts": int(candle_open.timestamp() * 1000), "trailing_armed": False,
+               "opened_at": "2026-12-25 18:53:02", "opened_wall_ts": opened_wib.timestamp(), "target_usd": round(base_usd, 2), "add_usd": 0,
+               "tf": TRENDCONFIRM_TIMEFRAME, "rsi_open": 56.6, "quick_reentry_hop": 0, "qty_coin": qty_coin,
+               "hold_mark_price": 0.0981, "hold_mark_ts": mark_ts, "restored_from_hold": True,
+               "af_done": True, "entry_orig": entry}   # af_done: the original deal already had its add-fund (base 35.21 = 30 + 5.21); no new add-fund on a deal that is under water
+        with active_deals_lock:
+            active_deals[sym] = rec
+        save_active_deals()
+        with hold_no_sell_price_lock:
+            hold_no_sell_price.pop(sym, None)             # the old orphan fence would double-sell; the deal's own fence replaces it
+        save_hold_no_sell_price()
+        _proof_atomic_write(HELD_RESTORE_FILE, {'done': 'restored', 'qty_coin': qty_coin, 'entry_price': entry})
+        log(f"[HOLD-RESTORE] ARBUSDT dipulihkan sebagai deal aktif: qty {qty_coin:.4f}, entry {entry:.6g}, harga saat ditahan 0.0981 (pagar darurat sekitar 0.0932)")
+    except Exception as e:
+        try: log(f"WARN [HOLD-RESTORE] gagal: {e}")
+        except Exception: pass
+
 
 def remove_from_active_deals(symbol: str):
     with active_deals_lock:
@@ -18265,9 +18357,18 @@ def thread2_monitor():
         save_active_deals()
 
         if do_close:
+            _hold_floor_hit = False   # 28/12/2026 'hold-keeps-deal-active'
             if not get_deal_override(sym, 'auto_close', True):
                 log(f"[T2] {sym} close di-skip (auto_close=OFF via dashboard)")
                 continue
+            if (HOLD_KEEPS_ACTIVE_ENABLED and (hard_stop_triggered or (timeout_triggered and prof_from_entry < 0))
+                    and get_deal_override(sym, 'hold_no_sell', HOLD_NO_SELL_DEFAULT)):
+                _hk = hold_keep_decide(sym, d, price)
+                if _hk['action'] == 'keep':
+                    continue   # Hold checked: the deal is NOT closed, it stays active
+                _hold_floor_hit = True
+                reason += (f" [PAGAR DARURAT HOLD: turun {_hk['drop_pct']:.2f}% dari harga saat ditahan {_fmt_price(_hk['mark'])} "
+                           f"(batas {HOLD_NO_SELL_SAFETY_FLOOR_PCT:g}%), dijual]")
             # Batas absolut LINTAS SEMUA STRATEGI (19/09/2026, permintaan Mas Budi, digeneralisasi
             # dari TrenKonfirmasi-4h-only): begitu rugi >= hard-stop normal +
             # CLOSE_HARD_CEILING_EXTRA_PCT poin, AI TIDAK BOLEH menahan lagi -- lewati gerbang
@@ -18371,7 +18472,8 @@ def thread2_monitor():
             # keluar dari active_deals. Sekarang SELALU dicatat; baris hold_no_sell tetap bisa
             # dibedakan lewat penanda "[HOLD: koin tidak dijual, cooldown 96j]" di exit_reason.
             _hold_no_sell = (hard_stop_triggered or (timeout_triggered and prof_from_entry < 0)) \
-                             and get_deal_override(sym, 'hold_no_sell', HOLD_NO_SELL_DEFAULT)
+                             and get_deal_override(sym, 'hold_no_sell', HOLD_NO_SELL_DEFAULT) \
+                             and not _hold_floor_hit
             if _hold_no_sell:
                 reason += " [HOLD: koin tidak dijual, cooldown 96j]"
             _close_info = {}   # diisi close_deal_maybe_partial() kalau jual sebagian (sisa -> Earn)
@@ -45542,6 +45644,7 @@ if __name__ == '__main__':
     load_last_closed()
     load_hold_no_sell_closed()
     load_hold_no_sell_price()
+    restore_held_arb_deal_once()   # 28/12/2026 'hold-keeps-deal-active': one time
     load_cancelled_deal_price()
     load_sizecut_events()
     load_blocked_pairs()
