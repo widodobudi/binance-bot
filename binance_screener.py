@@ -7408,6 +7408,7 @@ _auto_sell_trail_peak: dict = {}
 # begitu crossing baru (armed_since baru) atau begitu sell BERHASIL (bukan cuma gagal krn alasan
 # lain spt exchangeInfo error, supaya tidak auto-nonaktif gara-gara masalah jaringan sesaat).
 _auto_sell_dust_fail_count: dict = {}
+AUTOSELL_DELETE_AFTER_SALE = os.environ.get("AUTOSELL_DELETE_AFTER_SALE", "1") != "0"   # 29/12/2026: remove the Auto Sell row after a sale leaves nothing sellable (0 = old behaviour)
 AUTO_SELL_DUST_FAIL_LIMIT = 5   # nonaktif otomatis setelah 5x gagal berturut krn dust, bukan retry selamanya
 # 05/09/2026 (permintaan Mas Budi): sama persis konsepnya dgn _auto_sell_armed_since
 # di atas, tapi utk mekanisme Auto TP/TP Target di Active Deals (bukan Auto Sell Asset).
@@ -9624,6 +9625,19 @@ def _check_auto_sell_one(asset: str, threshold: float, convert_leftover_bnb: boo
     _auto_sell_trail_peak.pop(symbol, None)
     if rule:
         ind_rule_reset(f"as:{asset}")     # remaining balance must wait for a NEW crossing, not re-sell every cycle
+    # 29/12/2026 'autosell-delete-after-sale' (Mas Budi: baris yang sudah terjual tapi masih tampil = BUG; supersedes the 08/09/2026 note above):
+    # when nothing sellable is left after this sale (the rest was converted to BNB, or is below Binance's minimum qty/notional = dust),
+    # the entry is finished and is REMOVED from the list automatically. A sellable remainder (partial sell with a big balance) keeps the entry.
+    _left_qty = max(0.0, float(quantity) - float(sell_quantity))
+    _nothing_left = bool(bnb_result) or _left_qty < float(info.get("min_qty", 0) or 0) or _left_qty * float(price) < float(info.get("min_notional", 0) or 0)
+    _entry_removed = False
+    if _nothing_left and AUTOSELL_DELETE_AFTER_SALE:
+        try:
+            remove_auto_sell_asset(asset)
+            _entry_removed = True
+            log(f"[AUTO-SELL] {symbol} terjual dan tidak ada sisa yang bisa dijual -- baris dihapus otomatis dari daftar")
+        except Exception as _rm_err:
+            log(f"WARN [AUTO-SELL] {symbol} gagal menghapus baris sesudah jual: {_rm_err}")
     msg = (
         f"AUTO SELL {asset}/USDT\n"
         f"Harga crossing: {_fmt_price(price)} USDT\n"
@@ -9631,10 +9645,10 @@ def _check_auto_sell_one(asset: str, threshold: float, convert_leftover_bnb: boo
         f"Saldo bebas: {quantity}\n"
         f"Qty dijual ({sell_pct:.0f}%): {sell_quantity}\n"
         f"Hasil: {result.get('proceeds_usdt', 0):.2f} USDT\n"
-        + ("Entry ini tetap aktif menunggu crossing berikutnya untuk sisa saldo "
-           "(hapus manual lewat tombol Hapus kalau tidak mau lanjut)."
-           if sell_pct < 100 else
-           "Entry ini tetap aktif di daftar (hapus manual lewat tombol Hapus kalau tidak mau lanjut).")
+        + ("Baris ini otomatis dihapus dari daftar Auto Sell Asset (tidak ada sisa yang bisa dijual)."
+           if _entry_removed else
+           "Entry ini tetap aktif menunggu crossing berikutnya untuk sisa saldo yang masih bisa dijual "
+           "(hapus manual lewat tombol Hapus kalau tidak mau lanjut).")
     )
     if bnb_result:
         msg += (f"\n\nSisa saldo {bnb_result['leftover_qty']} {asset} dikonversi ke BNB:\n"
@@ -25143,7 +25157,7 @@ refreshRuleWatchAi();
     <div class="card">
         <div class="card-header" onclick="toggleCard(this)" style="display:flex;justify-content:space-between;align-items:center"><h2>AUTO SELL ASSET <span class="card-toggle">&#9660;</span></h2><button type="button" onclick="event.stopPropagation();loadAutoSellConfig()" style="background:var(--accent);color:#000;border:none;border-radius:4px;padding:4px 10px;font-size:10px;cursor:pointer;font-family:var(--font)">Refresh</button></div>
         <div class="card-body" style="font-size:11px">
-            <div style="color:var(--muted);margin-bottom:8px">Tiap asset dipantau &amp; dieksekusi independen — begitu 1 asset crossing naik lewat target, cuma asset itu yang dijual (sesuai Persentase Jual di barisnya, bawaan 95% saldo bebas); asset lain di daftar tetap jalan. Baris TIDAK dihapus otomatis sesudah menjual dan tetap aktif untuk saldo koin yang sama berikutnya (hapus lewat tombol Hapus). Baris menonaktifkan diri sendiri hanya bila sisa pecahan koin gagal dijual 5x berturut-turut karena di bawah minimum Binance.</div>
+            <div style="color:var(--muted);margin-bottom:8px">Tiap asset dipantau &amp; dieksekusi independen — begitu 1 asset crossing naik lewat target, cuma asset itu yang dijual (sesuai Persentase Jual di barisnya, bawaan 95% saldo bebas); asset lain di daftar tetap jalan. Sesudah menjual, baris DIHAPUS OTOMATIS dari daftar bila tidak ada sisa yang bisa dijual (sisa dikonversi ke BNB atau di bawah minimum Binance). Bila masih ada sisa yang bisa dijual (jual sebagian dari saldo besar), baris tetap aktif menunggu crossing berikutnya.</div>
             <!-- 07/09/2026 (permintaan Mas Budi): widget Convert Aset berdiri sendiri, TIDAK
                  tergantung tabel Auto Sell Asset (sebelumnya tombol CONVERT cuma muncul per-baris
                  SETELAH aset ditambahkan lewat form "+ Tambah asset" -- tidak jelas/tidak ke-notice
