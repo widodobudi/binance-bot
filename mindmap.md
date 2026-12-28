@@ -120,6 +120,8 @@
 - Status: usulan strategi baru "KeltnerBreak-1D", tunggu izin Mas Budi
 
 ## Riwayat Patch
+### proof-grade-column (COMMIT_HASH)
+- 28/12: permintaan Mas Budi ("berikan nilai grade antara koin dan strategi pada koin yang diblokir"). Tabel "Koin yang diblokir (detail)" di tab PROOF punya kolom Grade (A sampai D, warna hijau sampai merah, tooltip skor) di antara Koin dan Strategi. Grade = grade performa harga yang dilihat AI (perf_state), diisi oleh T-ProofOutcomes (fungsi proof_fill_grades, maks 6 panggilan per siklus 5 menit, bukan dari jalur pemindaian) hanya untuk event baru (maks 20 menit sejak blokir) karena dihitung dari harga sekarang; event lama dan yang gagal tampil '-'. Tabel pembanding (kandidat yang LOLOS gerbang) juga punya kolom Grade di antara Koin dan BB%b (permintaan lanjutan Mas Budi). Kolom Strategi di tabel koin diblokir dihapus (permintaan Mas Budi: semuanya TrenKonfirmasi-4h). Tanpa pengaruh pada trading. Tag PRE-proof-grade-column.
 ### proof-descriptions (acae52f)
 - 28/12: permintaan Mas Budi (deskripsi rinci tiap tab PROOF seperti yang saya tulis di chat). Tab 1 (Filter BB%b) dan tab 2 (Percobaan info performa AI) kini punya teks Latar belakang, Yang dibuktikan, Cara membacanya (tab 2 juga Setelah 15 deal, termasuk PERF_AI_INFO_ENABLED=0 dan PERF_EXP_TARGET). Teks saja. Tag PRE-proof-descriptions.
 ### proof-verdict-date (eec42f9)

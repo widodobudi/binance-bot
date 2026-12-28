@@ -1488,6 +1488,45 @@ def _proof_fetch_klines(symbol, start_ms):
         return None
 
 
+PROOF_GRADE_MAX_AGE = 1200   # 28/12/2026 'proof-grade-column': grade performa hanya diisi untuk event yang masih baru (maks 20 menit), karena dihitung dari harga SEKARANG
+
+
+def proof_fill_grades(now_ts=None, grade_fn=None, max_calls=6):
+    """Isi perf_grade/perf_score (grade performa seperti yang dilihat AI) pada event PROOF yang belum punya. Event yang lebih tua dari PROOF_GRADE_MAX_AGE ditandai
+    kosong (tampil '-'), bukan ditebak. Panggilan jaringan dibatasi max_calls per siklus. Dipanggil dari thread T-ProofOutcomes, bukan dari jalur pemindaian. Tidak pernah raise."""
+    try:
+        now_ts = time.time() if now_ts is None else now_ts
+        grade_fn = grade_fn or perf_state
+        with _PROOF_LOCK:
+            evs = list(_proof_load_events())
+        calls = 0; changed = False
+        for ev in evs:
+            if ev.get('perf_grade_done'):
+                continue
+            age = now_ts - (ev.get('ts_epoch') or 0)
+            if age > PROOF_GRADE_MAX_AGE:
+                with _PROOF_LOCK:
+                    ev['perf_grade'] = None; ev['perf_score'] = None; ev['perf_grade_done'] = True
+                changed = True
+                continue
+            if calls >= max_calls:
+                continue
+            calls += 1
+            p = None
+            try: p = grade_fn(ev['symbol'])
+            except Exception: p = None
+            with _PROOF_LOCK:
+                ev['perf_grade'] = (p or {}).get('grade'); ev['perf_score'] = (p or {}).get('score'); ev['perf_grade_done'] = True
+            changed = True
+        if changed:
+            with _PROOF_LOCK: _proof_save_events()
+        return calls
+    except Exception as e:
+        try: log(f"WARN [PROOF] isi grade gagal: {e}")
+        except Exception: pass
+        return 0
+
+
 def proof_update_outcomes(now_ts=None, fetch=None, max_events=None):
     """Isi p1h/p4h/p24h/p48h + hi/lo untuk event yang horizonnya sudah lewat. Return jumlah event diproses."""
     now_ts = time.time() if now_ts is None else now_ts
@@ -1738,6 +1777,10 @@ def run_thread_proof_outcomes():
     except Exception:
         pass
     while True:
+        try:
+            proof_fill_grades()   # 28/12 'proof-grade-column'
+        except Exception:
+            pass
         try:
             proof_update_outcomes()
         except Exception as e:
@@ -27844,7 +27887,7 @@ window.addEventListener('load', function(){ restoreCtFilters(); loadClosedTrades
             <div style="font-weight:600;margin:14px 0 4px">Koin yang diblokir (detail)</div>
             <div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;white-space:nowrap">
                 <thead><tr style="text-align:left;color:var(--muted);border-bottom:1px solid var(--border)">
-                    <th style="padding:5px 6px">Waktu blokir (WIB)</th><th style="padding:5px 6px">Koin</th><th style="padding:5px 6px">Strategi</th><th style="padding:5px 6px">Filter</th>
+                    <th style="padding:5px 6px">Waktu blokir (WIB)</th><th style="padding:5px 6px">Koin</th><th style="padding:5px 6px">Grade</th><th style="padding:5px 6px">Filter</th>
                     <th style="padding:5px 6px">BB%b</th><th style="padding:5px 6px">Harga saat blokir</th><th style="padding:5px 6px">1 jam</th><th style="padding:5px 6px">4 jam</th>
                     <th style="padding:5px 6px">24 jam</th><th style="padding:5px 6px">48 jam</th><th style="padding:5px 6px">Puncak</th><th style="padding:5px 6px">Lembah</th><th style="padding:5px 6px">Hasil simulasi</th><th style="padding:5px 6px">Grafik</th>
                 </tr></thead>
@@ -27853,11 +27896,11 @@ window.addEventListener('load', function(){ restoreCtFilters(); loadClosedTrades
             <div style="font-weight:600;margin:14px 0 4px">Pembanding: kandidat yang LOLOS gerbang</div>
             <div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;white-space:nowrap">
                 <thead><tr style="text-align:left;color:var(--muted);border-bottom:1px solid var(--border)">
-                    <th style="padding:5px 6px">Waktu (WIB)</th><th style="padding:5px 6px">Koin</th><th style="padding:5px 6px">BB%b</th><th style="padding:5px 6px">Harga</th>
+                    <th style="padding:5px 6px">Waktu (WIB)</th><th style="padding:5px 6px">Koin</th><th style="padding:5px 6px">Grade</th><th style="padding:5px 6px">BB%b</th><th style="padding:5px 6px">Harga</th>
                     <th style="padding:5px 6px">Deal dibuka</th><th style="padding:5px 6px">1 jam</th><th style="padding:5px 6px">4 jam</th><th style="padding:5px 6px">24 jam</th>
                     <th style="padding:5px 6px">48 jam</th><th style="padding:5px 6px">Puncak</th><th style="padding:5px 6px">Lembah</th><th style="padding:5px 6px">Grafik</th>
                 </tr></thead>
-                <tbody id="proof-pass-tbody"><tr><td colspan="12" style="padding:8px;color:var(--muted)">Memuat...</td></tr></tbody>
+                <tbody id="proof-pass-tbody"><tr><td colspan="13" style="padding:8px;color:var(--muted)">Memuat...</td></tr></tbody>
             </table></div>
             </div>
             <div id="proof-panel-perf" style="display:none">
@@ -27934,6 +27977,12 @@ window.addEventListener('load', function(){ restoreCtFilters(); loadClosedTrades
     function proofPctCell(tr, price0, v) {
         var x = proofPctVal(price0, v);
         proofCell(tr, proofPctText(x), x === null ? 'var(--muted)' : (x > 0 ? '#2ecc71' : (x < 0 ? '#e74c3c' : null)));
+    }
+    function proofGradeCell(tr, e) {
+        var g = e.perf_grade;
+        var td = proofCell(tr, g || '-', g === 'A' ? '#2ecc71' : (g === 'B' ? '#9bd36b' : (g === 'C' ? '#f39c12' : (g === 'D' ? '#e74c3c' : 'var(--muted)'))));
+        if (g) { td.style.fontWeight = '700'; td.title = 'Grade performa harga saat tercatat, skor ' + proofNum(e.perf_score, 2); }
+        return td;
     }
     function proofEmptyRow(tbody, cols, text) {
         var tr = document.createElement('tr');
@@ -28099,7 +28148,7 @@ window.addEventListener('load', function(){ restoreCtFilters(); loadClosedTrades
             tr.style.borderBottom = '1px solid var(--border)';
             proofCell(tr, e.ts_wib);
             proofCell(tr, e.symbol);
-            proofCell(tr, e.strategy_label || '-');
+            proofGradeCell(tr, e);
             proofCell(tr, e.filter_label || '-');
             proofCell(tr, proofNum(e.value, 2));
             proofCell(tr, proofPrice(e.price_at_block));
@@ -28117,13 +28166,14 @@ window.addEventListener('load', function(){ restoreCtFilters(); loadClosedTrades
     function proofRenderPass(rows) {
         var tb = document.getElementById('proof-pass-tbody');
         tb.textContent = '';
-        if (!rows || !rows.length) { proofEmptyRow(tb, 12, 'Belum ada kandidat lolos yang tercatat.'); return; }
+        if (!rows || !rows.length) { proofEmptyRow(tb, 13, 'Belum ada kandidat lolos yang tercatat.'); return; }
         rows.forEach(function(e) {
             var o = e.outcomes || {};
             var tr = document.createElement('tr');
             tr.style.borderBottom = '1px solid var(--border)';
             proofCell(tr, e.ts_wib);
             proofCell(tr, e.symbol);
+            proofGradeCell(tr, e);
             proofCell(tr, proofNum(e.value, 2));
             proofCell(tr, proofPrice(e.price_at_block));
             proofCell(tr, e.deal_opened ? ('ya (' + (e.deal_ts_wib || '') + ')') : 'tidak', e.deal_opened ? '#2ecc71' : 'var(--muted)');
