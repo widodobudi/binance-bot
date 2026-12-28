@@ -120,7 +120,7 @@
 - Status: usulan strategi baru "KeltnerBreak-1D", tunggu izin Mas Budi
 
 ## Riwayat Patch
-### pnl-since-and-af35 (COMMIT_HASH)
+### pnl-since-and-af35 (679ce47)
 - 28/12: dua keputusan Mas Budi ("MAU"). (1) Add-fund reclaim TrenKonfirmasi-4h angka tetap 5,25 -> 3,5 USD (RECLAIM_AF_LIVE_EXTRA; base kini 20 USD sehingga tambahan tetap sekitar 17% dari base); strategi lain tidak berubah. (2) Strategy Control menampilkan "Hasil sejak 15/12: untung/rugi $X (nyata $A, mengambang $B)" di samping "Utang rugi" (fungsi get_pnl_since_summary, cache 90 detik, di payload /api daily_loss sebagai pnl_since): NYATA = baris CSV status CLOSED sejak 15/12 yang benar-benar dijual (baris dengan "[HOLD:" tidak dihitung; baris DIGANTIKAN tidak terbaca); MENGAMBANG = deal aktif pada harga terakhir ditambah koin tertahan (hold_no_sell_price sejak 15/12, jumlah dari wallet, minimal 5 USD) pada harga sekarang. Utang rugi tidak berubah (mulai 21/12, dibulatkan ke atas, tidak menghitung untung sebelumnya). Tag PRE-pnl-since-and-af35.
 ### tc4h-ekstrem-cut50 (b1e9211)
 - 28/12: keputusan Mas Budi ("MAU"). TrenKonfirmasi-4h tier Ekstrem (ATR 4h 7% ke atas) dibuka dengan SEPARUH base (base 20 -> 10 USD) lewat entri 'trend_confirm_4h': (None, 0.5, None, 'na') di EKSTREM_SUPERTREND_SIZING (mekanisme size-cut yang sudah ada; log "[SIZING] ... modal dikecilkan 50%", tercatat di pie chart size-cut). Volatil dan Supertrend tidak dipotong. Pengecualian lama "AI putuskan FULL bila BTC HTF kuat" dimatikan untuk strategi ini (TC4H_EKSTREM_AI_FULL_ALLOWED False). Batas maks 1 deal Ekstrem tetap. Sebelumnya TrenKonfirmasi-4h TIDAK punya pemotongan Ekstrem (BMT ATR 7,32 dibuka penuh).
