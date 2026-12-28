@@ -120,7 +120,7 @@
 - Status: usulan strategi baru "KeltnerBreak-1D", tunggu izin Mas Budi
 
 ## Riwayat Patch
-### proof-descriptions (COMMIT_HASH)
+### proof-descriptions (acae52f)
 - 28/12: permintaan Mas Budi (deskripsi rinci tiap tab PROOF seperti yang saya tulis di chat). Tab 1 (Filter BB%b) dan tab 2 (Percobaan info performa AI) kini punya teks Latar belakang, Yang dibuktikan, Cara membacanya (tab 2 juga Setelah 15 deal, termasuk PERF_AI_INFO_ENABLED=0 dan PERF_EXP_TARGET). Teks saja. Tag PRE-proof-descriptions.
 ### proof-verdict-date (eec42f9)
 - 28/12: permintaan Mas Budi ("tulis hari ketiganya kapan"). Kartu Vonis di tab PROOF kini menyebut tanggal hari ke-3: Senin 28/12/2026 malam (WIB), simulasi dimulai Jumat 25/12/2026 sore (WIB); kolom vonis di tabel koin diblokir ikut. Teks saja. Tag PRE-proof-verdict-date.
