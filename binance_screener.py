@@ -25534,7 +25534,7 @@ refreshHuntingSignals();
 #dealchat-input{font-size:13px}
 @media (max-width:480px){.dc-bubble{font-size:12px}.dc-time{font-size:10px}#dealchat-input{font-size:14px}}
 </style>
-<div id="dealchat-overlay" style="display:none;position:fixed;left:0;top:0;right:0;bottom:0;background:rgba(0,0,0,.6);z-index:10000">
+<div id="dealchat-overlay" class="dash-tab-persistent" style="display:none;position:fixed;left:0;top:0;right:0;bottom:0;background:rgba(0,0,0,.6);z-index:10000">
   <div id="dealchat-sheet" style="position:absolute;left:0;right:0;bottom:0;max-width:640px;margin:0 auto;height:85vh;background:var(--surface,#1a1d2e);color:var(--text,#e2e8f0);border:1px solid var(--border,#2a2d3e);border-radius:12px 12px 0 0;display:flex;flex-direction:column;font-family:var(--font,monospace)">
     <div style="display:flex;align-items:center;justify-content:space-between;padding:10px 12px;border-bottom:1px solid var(--border,#2a2d3e)">
       <div><b id="dealchat-title" style="font-size:13px">Diskusi</b>
@@ -25695,7 +25695,7 @@ document.getElementById('dealchat-input').addEventListener('keydown', function(e
 </script>
 
 <!-- 26/12/2026 'deal-phase': tombol Fase per deal aktif (klik = jendela, hover di komputer = kotak kecil). Hanya tampilan. Di LUAR tabel supaya tidak ikut ter-render ulang. -->
-<div id="dealphase-overlay" style="display:none;position:fixed;left:0;top:0;right:0;bottom:0;background:rgba(0,0,0,.6);z-index:10000">
+<div id="dealphase-overlay" class="dash-tab-persistent" style="display:none;position:fixed;left:0;top:0;right:0;bottom:0;background:rgba(0,0,0,.6);z-index:10000">
   <div id="dealphase-panel" style="position:absolute;left:0;right:0;bottom:0;max-width:640px;margin:0 auto;max-height:88vh;background:var(--surface,#1a1d2e);color:var(--text,#e2e8f0);border:1px solid var(--border,#2a2d3e);border-radius:12px 12px 0 0;display:flex;flex-direction:column;font-family:var(--font,monospace)">
     <div id="dealphase-head" style="display:flex;align-items:center;justify-content:space-between;padding:10px 12px;border-bottom:1px solid var(--border,#2a2d3e)">
       <div><b id="dealphase-title" style="font-size:12px">Fase</b>
@@ -25705,7 +25705,7 @@ document.getElementById('dealchat-input').addEventListener('keydown', function(e
     <div id="dealphase-body" style="flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:10px 12px;font-size:10.5px;line-height:1.45"></div>
   </div>
 </div>
-<div id="dealphase-tip" onmouseenter="phaseTipEnter()" onmouseleave="phaseHoverHide()" style="display:none;position:fixed;z-index:10001;max-width:430px;max-height:calc(100vh - 16px);overflow-y:auto;background:#11141f;color:#e2e8f0;border:1px solid #2a2d3e;border-radius:8px;padding:7px 9px;font-size:10px;line-height:1.4;box-shadow:0 4px 16px rgba(0,0,0,.5)"></div>
+<div id="dealphase-tip" class="dash-tab-persistent" onmouseenter="phaseTipEnter()" onmouseleave="phaseHoverHide()" style="display:none;position:fixed;z-index:10001;max-width:430px;max-height:calc(100vh - 16px);overflow-y:auto;background:#11141f;color:#e2e8f0;border:1px solid #2a2d3e;border-radius:8px;padding:7px 9px;font-size:10px;line-height:1.4;box-shadow:0 4px 16px rgba(0,0,0,.5)"></div>
 <script>
 var _dpTimer = null, _dpSeq = 0, _dpLeaveTimer = null;
 function _dpEl(tag, text, css) {
