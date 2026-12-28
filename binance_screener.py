@@ -1769,6 +1769,7 @@ def proof_build_payload(max_events=500):
                     'verdict': 'Vonis diisi pada hari ke-3 setelah simulasi: Senin 28/12/2026 malam (WIB).'},
         'events': blocked[:max_events], 'lolos': lolos[:max_events], 'digests': digs[:200],
         'perf_exp': perf_exp_build(),   # 28/12 'perf-experiment-proof'
+        'b6_shadow': b6_shadow_build(),   # 28/12 'proof-b6-panel'
     }
 
 
@@ -14564,6 +14565,39 @@ def _b6_shadow_find_closed(sym: str, opened_epoch: float):
         if abs(ts - opened_epoch) <= 180:
             return row
     return None
+
+
+def b6_shadow_build() -> dict:
+    """Data untuk tab PROOF panel 3 (hanya baca)."""
+    try:
+        state = _b6_shadow_load()
+        rows = []
+        for key, r in state.items():
+            if not isinstance(r, dict):
+                continue
+            fin = r.get("final") or {}
+            rows.append({
+                "open_wib": datetime.fromtimestamp(float(r.get("opened", 0)), timezone(timedelta(hours=7))).strftime("%Y-%m-%d %H:%M"),
+                "opened": float(r.get("opened", 0)), "symbol": r.get("sym"), "tier": r.get("tier"),
+                "btc_down": r.get("btc_st1d_down"),
+                "cut": r.get("cut"), "cut03": r.get("cut03"),
+                "done": bool(r.get("final")) and not fin.get("missing"), "missing": bool(fin.get("missing")),
+                "held": bool(fin.get("held")),
+                "base": fin.get("base_pct"), "b6": fin.get("b6_pct"), "c7": fin.get("c7_pct"), "d7": fin.get("d7_pct"), "d3": fin.get("d3_pct"),
+            })
+        rows.sort(key=lambda x: x["opened"], reverse=True)
+        aktif = [x for x in rows if x["done"] and x["tier"] == "Aktif"]
+        cuts = [x for x in aktif if x["cut"]]
+        def _sum(k):
+            return round(sum(float(x[k]) for x in aktif if x[k] is not None), 2)
+        done_limit = (len(aktif) >= B6_SHADOW_TARGET_DEALS and len(cuts) >= B6_SHADOW_TARGET_CUTS) or len(aktif) >= B6_SHADOW_MAX_DEALS
+        return {"enabled": bool(B6_SHADOW_ENABLED), "target_deals": B6_SHADOW_TARGET_DEALS, "target_cuts": B6_SHADOW_TARGET_CUTS,
+                "max_deals": B6_SHADOW_MAX_DEALS, "aktif_done": len(aktif), "cuts_aktif": len(cuts), "state": "selesai" if done_limit else ("mati" if not B6_SHADOW_ENABLED else "berjalan"),
+                "total_rows": len(rows), "sums": {"base": _sum("base"), "b6": _sum("b6"), "c7": _sum("c7"), "d7": _sum("d7"), "d3": _sum("d3")},
+                "rows": rows[:60]}
+    except Exception as error:
+        log(f"WARN [B6-SHADOW] build: {error}")
+        return {"enabled": False, "state": "galat", "rows": [], "aktif_done": 0, "cuts_aktif": 0, "sums": {}}
 
 
 def b6_shadow_limit_report(state: dict) -> str:
@@ -28570,6 +28604,7 @@ window.addEventListener('load', function(){ restoreCtFilters(); loadClosedTrades
             <div style="display:flex;gap:0;margin-bottom:12px;border-bottom:2px solid var(--border)">
                 <button type="button" id="proof-tabbtn-bbp" onclick="proofShowPanel('bbp')" style="background:var(--accent);color:#000;border:none;border-radius:4px 4px 0 0;padding:7px 16px;font-size:12px;cursor:pointer;font-weight:700">1. Filter BB%b</button>
                 <button type="button" id="proof-tabbtn-perf" onclick="proofShowPanel('perf')" style="background:var(--surface);color:var(--muted);border:none;border-radius:4px 4px 0 0;padding:7px 16px;font-size:12px;cursor:pointer;font-weight:700">2. Percobaan info performa AI</button>
+                <button type="button" id="proof-tabbtn-b6" onclick="proofShowPanel('b6')" style="background:var(--surface);color:var(--muted);border:none;border-radius:4px 4px 0 0;padding:7px 16px;font-size:12px;cursor:pointer;font-weight:700">3. Pengamatan B6 bayangan</button>
             </div>
             <div id="proof-panel-bbp">
             <div style="color:var(--muted);margin-bottom:12px;line-height:1.6;max-width:1100px">
@@ -28653,12 +28688,39 @@ window.addEventListener('load', function(){ restoreCtFilters(); loadClosedTrades
                 <tbody id="proof-perf-tbody"><tr><td colspan="11" style="padding:8px;color:var(--muted)">Memuat...</td></tr></tbody>
             </table></div>
             </div>
+            <div id="proof-panel-b6" style="display:none">
+            <div style="color:var(--muted);margin-bottom:12px;line-height:1.6;max-width:1100px">
+                <div style="font-weight:700;color:var(--text);margin:8px 0 2px">Latar belakangnya</div>
+                Mas Budi ingin memperkecil modal yang berisiko selagi deal masih untung. Gagasannya: bila deal sudah untung kecil lalu mulai memburuk, jual sebagian dulu supaya kalau berbalik rugi yang tertanggung lebih kecil.
+                Uji di data lama (353 deal koin Aktif TrenKonfirmasi-4h, 2022 sampai 2026) menunjukkan gagasan ini menjanjikan tetapi belum terbukti, jadi dicoba lebih dulu sebagai pengamatan tanpa order.
+                <div style="font-weight:700;color:var(--text);margin:8px 0 2px">Yang diamati (bot hanya mencatat, tidak menjual apa pun)</div>
+                <ul style="margin:4px 0 0 18px;padding:0">
+                    <li><b>B6:</b> saat deal live TrenKonfirmasi-4h untung kotor 0,5% sampai di bawah 1,0% dan muncul pola QuickBear (3 candle 3 menit bearish berturut-turut, lalu candle ke-4 yang sedang berjalan di bawah harga bukanya), B6 akan menjual 50%. Sisanya mengikuti cara keluar live.</li>
+                    <li><b>C7:</b> B6 hanya bila Supertrend 1D BTC sedang turun saat deal dibuka.</li>
+                    <li><b>D7:</b> C7 yang menutup penuh (100%). <b>D3:</b> C7 dengan potong 75% dan ambang untung 0,3%.</li>
+                    <li>Tiap deal live TrenKonfirmasi-4h dicatat. Saat deal tertutup dihitung hasil seandainya B6, C7, D7, dan D3 dipakai, lalu dibandingkan dengan hasil live yang sebenarnya.</li>
+                </ul>
+                <div style="font-weight:700;color:var(--text);margin:8px 0 2px">Batas pengamatan</div>
+                Sampai 10 deal Aktif selesai dan sedikitnya 3 kejadian pemotongan bayangan, maksimum 20 deal. Setelah itu Telegram dan email mengirim laporan lengkap, lalu Mas Budi memutuskan bersama Claude.
+                <div style="font-weight:700;color:var(--text);margin:8px 0 2px">Cara membacanya</div>
+                Kolom hasil memakai persen modal penuh (sudah termasuk biaya). Bila lajur B6, C7, D7, atau D3 lebih tinggi dari "Live" jumlahnya, varian itu menolong. Sepuluh deal tidak bisa membuktikan untung rugi (derau antar deal jauh lebih besar dari efeknya). Yang bisa dilihat hanya apakah pola itu muncul sesering dugaan dan apakah hasil seandainya dipakai wajar.
+                <div style="margin-top:6px">Tab ini hanya mencatat. Tidak ada order, tidak ada gerbang, dan cara keluar live tidak berubah. Saklar: variabel Railway B6_SHADOW=0.</div>
+            </div>
+            <div id="proof-b6-cards" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px"></div>
+            <div style="overflow-x:auto;margin-bottom:12px"><table style="width:100%;border-collapse:collapse">
+                <thead><tr style="text-align:left;color:var(--muted);border-bottom:1px solid var(--border)">
+                    <th style="padding:4px 6px">Dibuka (WIB)</th><th style="padding:4px 6px">Koin</th><th style="padding:4px 6px">Tingkat</th><th style="padding:4px 6px">BTC turun saat masuk</th>
+                    <th style="padding:4px 6px">Pemotongan bayangan</th><th style="padding:4px 6px">Live</th><th style="padding:4px 6px">B6</th><th style="padding:4px 6px">C7</th><th style="padding:4px 6px">D7</th><th style="padding:4px 6px">D3</th>
+                </tr></thead>
+                <tbody id="proof-b6-tbody"><tr><td colspan="10" style="padding:8px;color:var(--muted)">Memuat...</td></tr></tbody>
+            </table></div>
+            </div>
         </div>
     </div>
     <script>
     var _proofTimer = null;
     function proofShowPanel(which) {
-        var ids = {bbp: ['proof-panel-bbp', 'proof-tabbtn-bbp'], perf: ['proof-panel-perf', 'proof-tabbtn-perf']};
+        var ids = {bbp: ['proof-panel-bbp', 'proof-tabbtn-bbp'], perf: ['proof-panel-perf', 'proof-tabbtn-perf'], b6: ['proof-panel-b6', 'proof-tabbtn-b6']};
         Object.keys(ids).forEach(function(k) {
             var pn = document.getElementById(ids[k][0]), bt = document.getElementById(ids[k][1]);
             var on = (k === which);
@@ -28782,6 +28844,36 @@ window.addEventListener('load', function(){ restoreCtFilters(); loadClosedTrades
             if (r.closed) proofCell(tr, (r.profit_pct > 0 ? 'untung ' : (r.profit_pct < 0 ? 'rugi ' : '')) + Math.abs(r.profit_pct).toFixed(2).replace('.', ',') + '%', r.profit_pct > 0 ? '#2ecc71' : (r.profit_pct < 0 ? '#e74c3c' : null));
             else proofCell(tr, 'masih berjalan', 'var(--muted)');
             proofCell(tr, r.reason || '-');
+            tb.appendChild(tr);
+        });
+    }
+    function proofRenderB6(b) {
+        var host = document.getElementById('proof-b6-cards');
+        var tb = document.getElementById('proof-b6-tbody');
+        if (!host || !tb) return;
+        host.textContent = ''; tb.textContent = '';
+        if (!b) { proofCard(host, 'Pengamatan B6 bayangan', ['Data belum tersedia.']); proofEmptyRow(tb, 10, 'Data belum tersedia.'); return; }
+        var st = b.state === 'selesai' ? 'SELESAI: batas pengamatan tercapai, siap ditinjau bersama Claude' : (b.state === 'mati' ? 'DIMATIKAN (B6_SHADOW=0)' : 'BERJALAN');
+        proofCard(host, 'Kemajuan', [st, 'Deal Aktif selesai: ' + b.aktif_done + ' dari ' + b.target_deals + ' (maksimum ' + b.max_deals + ')', 'Pemotongan bayangan: ' + b.cuts_aktif + ' dari ' + b.target_cuts]);
+        var sm = b.sums || {};
+        proofCard(host, 'Jumlah hasil deal Aktif selesai (poin persen)', ['Live: ' + proofNum(sm.base, 2), 'B6: ' + proofNum(sm.b6, 2), 'C7: ' + proofNum(sm.c7, 2), 'D7: ' + proofNum(sm.d7, 2), 'D3: ' + proofNum(sm.d3, 2)]);
+        if (!b.rows || !b.rows.length) { proofEmptyRow(tb, 10, 'Belum ada deal TrenKonfirmasi-4h live yang tercatat sejak pengamatan dimulai.'); return; }
+        function pc(tr, v, dim) { proofCell(tr, v === null || v === undefined ? (dim || '-') : proofPctText(v), v === null || v === undefined ? 'var(--muted)' : (v > 0 ? '#2ecc71' : (v < 0 ? '#ff4f6a' : 'var(--text)'))); }
+        b.rows.forEach(function(r) {
+            var tr = document.createElement('tr');
+            tr.style.borderBottom = '1px solid var(--border)';
+            proofCell(tr, r.open_wib || '-');
+            proofCell(tr, r.symbol || '-');
+            proofCell(tr, r.tier || '-');
+            proofCell(tr, r.btc_down === true ? 'ya' : (r.btc_down === false ? 'tidak' : '-'));
+            var cutTxt = r.cut ? ('potong 50% di ' + proofPrice(r.cut.price) + ' (untung ' + proofNum(r.cut.gain_pct, 2) + '%)') : (r.cut03 ? 'hanya pola pada untung 0,3% sampai 0,5% (khusus D3)' : (r.done ? 'tidak ada' : 'belum ada'));
+            proofCell(tr, cutTxt);
+            if (r.done) {
+                pc(tr, r.base); pc(tr, r.b6); pc(tr, r.c7); pc(tr, r.d7); pc(tr, r.d3);
+            } else {
+                var wt = r.missing ? 'data hilang' : 'masih berjalan';
+                for (var i = 0; i < 5; i++) proofCell(tr, wt, 'var(--muted)');
+            }
             tb.appendChild(tr);
         });
     }
@@ -28917,6 +29009,7 @@ window.addEventListener('load', function(){ restoreCtFilters(); loadClosedTrades
             if (!data || !data.ok) { if (st) st.textContent = 'Gagal memuat: ' + ((data && data.error) || 'tidak diketahui'); return; }
             proofRenderCards(data);
             proofRenderPerf(data.perf_exp);
+            proofRenderB6(data.b6_shadow);
             proofRenderDigests(data.digests);
             proofRenderEvents(data.events);
             proofRenderPass(data.lolos);
