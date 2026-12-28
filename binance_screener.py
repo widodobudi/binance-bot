@@ -20906,6 +20906,8 @@ def thread_trendconfirm_scan():
         with active_deals_lock:
             if sym in active_deals: continue
         signal_price, atrp, score, detail, df, rsi_val = held[sym]
+        if slippage_cap_skip(sym, 'trend_confirm_4h', signal_price, atr_pct=atrp)[0]:   # 28/12/2026 'slippage-cap-1pct' (Mas Budi: also TrenKonfirmasi-4h)
+            continue
 
         ok, target_usd, add_usd = open_deal_with_sizing(sym, score, strategy="trend_confirm_4h", atr_pct=atrp)
         if not ok: continue
@@ -32339,6 +32341,8 @@ def thread_pb4h_scan(dry_run: bool = False) -> None:
         htf_txt = (f"HTF 1D: turun 30 hari {'-' if htf_r30 is None else f'{htf_r30:+.1f}%'}, "
                    f"vs EMA50 {'-' if htf_e50 is None else f'{htf_e50:+.1f}%'} -> "
                    f"{'LOLOS (modal x' + format(PB4H_HTF_SIZE_MULT, 'g') + ')' if htf_ok else 'tidak lolos (modal biasa)'}")
+        if slippage_cap_skip(sym, 'panic_bounce_4h', signal_price, atr_pct=atrp)[0]:   # 28/12/2026 'slippage-cap-1pct' (Mas Budi: also PanicBounce-4h)
+            continue
         ok, target_usd, add_usd = open_deal_with_sizing(sym, 1, strategy='panic_bounce_4h', atr_pct=atrp,
                                                         size_mult=PB4H_HTF_SIZE_MULT if htf_ok else 1.0)
         if not ok: continue
@@ -32740,7 +32744,7 @@ def thread_wyckoff_scan(dry_run: bool = False) -> None:
             log(f"[T_WK] {sym} DITOLAK entry-exit-guard: harga {max(_wk_px, signal_price):.6g} = {_wk_ratio:.2f}x support {float(ev.get('support') or 0):.6g} "
                 f"(batas {WK_MAX_ENTRY_SUPPORT_RATIO:g}x) -- tidak open")
             continue
-        if slippage_cap_skip(sym, 'wyckoff_spring_4h', signal_price, _wk_px)[0]:   # 28/12/2026 'slippage-cap-1pct'
+        if slippage_cap_skip(sym, 'wyckoff_spring_4h', signal_price, _wk_px, atr_pct=atrp)[0]:   # 28/12/2026 'slippage-cap-1pct'
             continue
         wk_ok, wk_e20 = wk_htf_check(sym, now_ms) if WK_HTF_SIZE_ENABLED else (False, None)
         wk_htf_txt = (f"HTF 1D: vs EMA20 {'-' if wk_e20 is None else f'{wk_e20:+.1f}%'} -> "
@@ -33515,11 +33519,25 @@ def tg_rank_universe(ticker, now_ms, candle_open_ms):
 # means NO skip. Switch off with the Railway variable SLIPPAGE_CAP=0.
 SLIPPAGE_CAP_ENABLED = os.environ.get('SLIPPAGE_CAP', '1').strip().lower() not in ('0', 'false', 'no', 'off')
 SLIPPAGE_CAP_PCT = 1.0
-SLIPPAGE_CAP_STRATS = ('tg_calm_4h', 'wyckoff_spring_4h')
+SLIPPAGE_CAP_STRATS = ('tg_calm_4h', 'wyckoff_spring_4h', 'trend_confirm_4h', 'panic_bounce_4h')   # 28/12/2026: Mas Budi asked to add TrenKonfirmasi-4h and PanicBounce-4h
 
 
-def slippage_cap_skip(sym, strategy, signal_price, px_now=None):
-    """(skip, slip_pct): skip=True when the current price is more than SLIPPAGE_CAP_PCT percent above the signal price for a capped strategy. Never raises (error = no skip)."""
+def _slip_r7(sym):
+    """7-day gain in percent from the 4h candles (last closed candle versus 42 closed candles earlier); None when it cannot be read."""
+    try:
+        df = get_ohlcv_4h(sym, limit=60)
+        if df is None or len(df) < 46:
+            return None
+        c = df['close'].iloc[:-1]
+        return (float(c.iloc[-1]) / float(c.iloc[-43]) - 1) * 100
+    except Exception:
+        return None
+
+
+def slippage_cap_skip(sym, strategy, signal_price, px_now=None, atr_pct=None, r7=None):
+    """(skip, slip_pct). 28/12/2026 refinement (Mas Budi: "tetap terap slippage 1% tapi ... loloskan" WLFI 1.56 and SAHARA 2.25): the 1 percent cap applies only to RISKY coins
+    (ATR14 of the 4h candle >= TG_RISK_ATR_MIN or 7-day gain >= TG_RISK_R7_MIN, the same definition as the TG-Calm risky-coin rule). A CALM coin whose slippage passes 1 percent is allowed to open
+    (logged). Cheap: the 7-day gain is only read when the slippage is above the cap. Fail-open: any error or missing price or unreadable 7-day gain means NO skip. Never raises."""
     try:
         if not SLIPPAGE_CAP_ENABLED or strategy not in SLIPPAGE_CAP_STRATS:
             return False, 0.0
@@ -33528,10 +33546,22 @@ def slippage_cap_skip(sym, strategy, signal_price, px_now=None):
         if sp <= 0 or px <= 0:
             return False, 0.0
         slip = (px / sp - 1) * 100
-        if slip > SLIPPAGE_CAP_PCT:
-            log(f"[SLIPPAGE] {sym} ({strategy}) DITOLAK: harga sekarang {px:.8g} = {slip:.2f}% di atas harga sinyal {sp:.8g} (batas {SLIPPAGE_CAP_PCT:g}%) -- tidak open")
-            return True, slip
-        return False, slip
+        if slip <= SLIPPAGE_CAP_PCT:
+            return False, slip
+        why = None
+        if atr_pct is not None and float(atr_pct) >= TG_RISK_ATR_MIN:
+            why = f"ATR {float(atr_pct):.2f}% (batas risiko {TG_RISK_ATR_MIN:g}%)"
+        else:
+            if r7 is None:
+                r7 = _slip_r7(sym)
+            if r7 is not None and float(r7) >= TG_RISK_R7_MIN:
+                why = f"naik 7 hari {float(r7):.0f}% (batas risiko {TG_RISK_R7_MIN:g}%)"
+        if why is None:
+            log(f"[SLIPPAGE] {sym} ({strategy}) slippage {slip:.2f}% melewati {SLIPPAGE_CAP_PCT:g}% TETAPI koin TENANG (ATR {atr_pct if atr_pct is not None else '?'}, naik 7 hari "
+                f"{'?' if r7 is None else format(float(r7), '.0f') + '%'}) -- tetap boleh open")
+            return False, slip
+        log(f"[SLIPPAGE] {sym} ({strategy}) DITOLAK: harga sekarang {px:.8g} = {slip:.2f}% di atas harga sinyal {sp:.8g} (batas {SLIPPAGE_CAP_PCT:g}%) dan koin BERISIKO ({why}) -- tidak open")
+        return True, slip
     except Exception as e:
         try: log(f"WARN [SLIPPAGE] {sym}: {e}")
         except Exception: pass
@@ -33543,7 +33573,7 @@ def _tg_open_deal(key, sym, rank, f, candle_open_ms, n_active, max_deals, btc_do
     if TG_RISK_LATE_ENABLED and late_ref is None and tg_is_risky(key, f):   # 24/12/2026 'tg-risk-late-entry'
         return _tg_risky_defer(key, sym, rank, f, candle_open_ms)
     signal_price = float(f['close']); atrp = float(f['atr'])
-    if slippage_cap_skip(sym, key, signal_price)[0]:   # 28/12/2026 'slippage-cap-1pct'
+    if slippage_cap_skip(sym, key, signal_price, atr_pct=atrp, r7=f.get('r7'))[0]:   # 28/12/2026 'slippage-cap-1pct'
         return False
     _risky = bool(TG_RISK_HALF_ENABLED and late_ref is None and tg_is_risky(key, f))
     ok, target_usd, add_usd = open_deal_with_sizing(sym, 1, strategy=key, atr_pct=atrp, size_mult=(TG_RISK_SIZE_MULT if _risky else 1.0))
