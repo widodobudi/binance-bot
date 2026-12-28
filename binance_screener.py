@@ -1656,6 +1656,7 @@ def proof_build_payload(max_events=500):
         'summary': {'blocked': _proof_stats(blocked), 'lolos': _proof_stats(lolos),
                     'verdict': 'Vonis diisi pada hari ke-3 setelah simulasi.'},
         'events': blocked[:max_events], 'lolos': lolos[:max_events], 'digests': digs[:200],
+        'perf_exp': perf_exp_build(),   # 28/12 'perf-experiment-proof'
     }
 
 
@@ -20556,6 +20557,7 @@ def thread_trendconfirm_scan():
         if not ok: continue
         proof_mark_deal_opened(sym, candle_open_ms)   # 25/12 'proof-tab': log only, never raises
         tc4h_closecheck_register(sym, candle_open_ms, signal_price, detail)   # 26/12 'tc4h-closecheck': log only, never raises
+        perf_exp_register(sym, candle_open_ms)   # 28/12 'perf-experiment-proof': log only, never raises
 
         try:
             entry_price = get_price_now(sym)
@@ -27812,6 +27814,16 @@ window.addEventListener('load', function(){ restoreCtFilters(); loadClosedTrades
                 <span id="proof-status" style="color:var(--muted)"></span>
             </div>
             <div id="proof-cards" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px"></div>
+            <div style="font-weight:600;margin:10px 0 4px">Percobaan: info performa untuk AI (TrenKonfirmasi-4h)</div>
+            <div id="proof-perf-cards" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px"></div>
+            <div style="overflow-x:auto;margin-bottom:12px"><table style="width:100%;border-collapse:collapse">
+                <thead><tr style="text-align:left;color:var(--muted);border-bottom:1px solid var(--border)">
+                    <th style="padding:4px 6px">#</th><th style="padding:4px 6px">Dibuka (WIB)</th><th style="padding:4px 6px">Koin</th><th style="padding:4px 6px">Grade</th><th style="padding:4px 6px">Skor</th>
+                    <th style="padding:4px 6px">12 jam</th><th style="padding:4px 6px">1 hari</th><th style="padding:4px 6px">1 minggu</th><th style="padding:4px 6px">1 bulan</th>
+                    <th style="padding:4px 6px">Hasil deal</th><th style="padding:4px 6px">Alasan tutup</th>
+                </tr></thead>
+                <tbody id="proof-perf-tbody"><tr><td colspan="11" style="padding:8px;color:var(--muted)">Memuat...</td></tr></tbody>
+            </table></div>
             <div style="font-weight:600;margin:10px 0 4px">Catatan 2 jam</div>
             <div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse">
                 <thead><tr style="text-align:left;color:var(--muted);border-bottom:1px solid var(--border)">
@@ -27915,6 +27927,41 @@ window.addEventListener('load', function(){ restoreCtFilters(); loadClosedTrades
             'Rata-rata sesudah 24 jam: ' + (l.avg_p24h === null || l.avg_p24h === undefined ? '-' : proofPctText(l.avg_p24h))
         ]);
         proofCard(host, 'Vonis', ['Diisi pada hari ke-3 setelah simulasi.']);
+    }
+    function proofRenderPerf(pe) {
+        var host = document.getElementById('proof-perf-cards');
+        var tb = document.getElementById('proof-perf-tbody');
+        if (!host || !tb) return;
+        host.textContent = ''; tb.textContent = '';
+        if (!pe) { proofCard(host, 'Percobaan performa', ['Data belum tersedia.']); proofEmptyRow(tb, 11, 'Data belum tersedia.'); return; }
+        var stateTxt = pe.state === 'selesai' ? 'SELESAI: ' + pe.recorded + ' dari ' + pe.target + ' deal sudah tertutup, siap ditinjau bersama Claude' :
+                       (pe.state === 'mati' ? 'DIMATIKAN (info performa tidak dikirim ke AI)' : 'BERJALAN: ' + pe.recorded + ' dari ' + pe.target + ' deal tercatat, ' + pe.closed + ' sudah tertutup');
+        var lines = [stateTxt, 'Dimulai: ' + (pe.started_wib || '-') + ' WIB',
+                     'Rata-rata hasil deal tertutup: ' + (pe.avg_all === null || pe.avg_all === undefined ? '-' : proofPctText(pe.avg_all)),
+                     'Yang untung: ' + (pe.win_all === null || pe.win_all === undefined ? '-' : proofNum(pe.win_all, 1) + '%')];
+        proofCard(host, 'Ringkasan percobaan', lines);
+        var gl = [];
+        ['A', 'B', 'C', 'D'].forEach(function(g) {
+            var b = (pe.by_grade || {})[g] || {};
+            gl.push('Grade ' + g + ': ' + (b.n || 0) + ' deal (' + (b.n_closed || 0) + ' tertutup), rata-rata ' + (b.avg === null || b.avg === undefined ? '-' : proofPctText(b.avg)) + ', untung ' + (b.win === null || b.win === undefined ? '-' : proofNum(b.win, 1) + '%'));
+        });
+        proofCard(host, 'Menurut grade', gl);
+        if (!pe.rows || !pe.rows.length) { proofEmptyRow(tb, 11, 'Belum ada deal TrenKonfirmasi-4h baru sejak percobaan dimulai.'); return; }
+        var total = pe.rows.length;
+        pe.rows.forEach(function(r, i) {
+            var tr = document.createElement('tr');
+            tr.style.borderBottom = '1px solid var(--border)';
+            proofCell(tr, String(total - i));
+            proofCell(tr, r.open_wib || '-');
+            proofCell(tr, r.symbol);
+            proofCell(tr, r.grade || '-');
+            proofCell(tr, proofNum(r.score, 2));
+            ['12h', '1D', '1W', '1M'].forEach(function(k) { var v = (r.chg || {})[k]; proofCell(tr, proofPctText(v === undefined ? null : v), v === null || v === undefined ? 'var(--muted)' : (v > 0 ? '#2ecc71' : (v < 0 ? '#e74c3c' : null))); });
+            if (r.closed) proofCell(tr, (r.profit_pct > 0 ? 'untung ' : (r.profit_pct < 0 ? 'rugi ' : '')) + Math.abs(r.profit_pct).toFixed(2).replace('.', ',') + '%', r.profit_pct > 0 ? '#2ecc71' : (r.profit_pct < 0 ? '#e74c3c' : null));
+            else proofCell(tr, 'masih berjalan', 'var(--muted)');
+            proofCell(tr, r.reason || '-');
+            tb.appendChild(tr);
+        });
     }
     function proofRenderDigests(rows) {
         var tb = document.getElementById('proof-digest-tbody');
@@ -28041,6 +28088,7 @@ window.addEventListener('load', function(){ restoreCtFilters(); loadClosedTrades
         fetch('/api/proof', {credentials: 'same-origin'}).then(function(r) { return r.json(); }).then(function(data) {
             if (!data || !data.ok) { if (st) st.textContent = 'Gagal memuat: ' + ((data && data.error) || 'tidak diketahui'); return; }
             proofRenderCards(data);
+            proofRenderPerf(data.perf_exp);
             proofRenderDigests(data.digests);
             proofRenderEvents(data.events);
             proofRenderPass(data.lolos);
@@ -43219,7 +43267,7 @@ def grade_kelayakan_line(symbol: str, strategy: str):
 # (almost every altcoin). New weights (Claude's judgement, NOT backtested): short/medium horizon dominates; long term is a single "since listing" entry
 # (5Y/10Y only when the coin is that old). Grade A >= 0.6, B >= 0.2, C >= -0.2, else D on the weighted score (-1..1). INFORMATION ONLY for the AI (no gate).
 # Applied only to strategies that call the AI at open AND are not contrarian by design: TrenKonfirmasi-4h (TG-Calm, Wyckoff-Spring and PanicBounce do not call AI at open).
-PERF_AI_INFO_ENABLED = True
+PERF_AI_INFO_ENABLED = os.environ.get('PERF_AI_INFO_ENABLED', '1').strip().lower() not in ('0', 'false', 'no', 'off')   # 28/12/2026 'perf-experiment-proof': Railway variable PERF_AI_INFO_ENABLED=0 returns to NO perf info for the AI
 PERF_AI_LABELS = ('TrenKonfirmasi-4h',)
 PERF_WEIGHTS = {'1h': 1.0, '4h': 1.5, '6h': 1.0, '12h': 2.0, '1D': 2.5, '1W': 2.5, '1M': 1.5, '3M': 1.0, '6M': 0.5,
                 'YTD': 0.5, '1Y': 0.5, '5Y': 0.25, '10Y': 0.25, 'All Time': 0.5}
@@ -43368,6 +43416,118 @@ def perf_ai_compact(symbol):
                 f"1W {_perf_pct_txt(p['chg'].get('1W'))}, 1M {_perf_pct_txt(p['chg'].get('1M'))}, grade {p['grade']}")
     except Exception:
         return ""
+
+
+# ── Performance experiment tracker (28/12/2026 'perf-experiment-proof', Mas Budi: "tetap live tapi percobaan sampai 15 deal, dimasukkan ke menu PROOF") ──────────
+# The AI-info block above stays LIVE. Every TrenKonfirmasi-4h deal that OPENS is recorded once (grade, score, 12h/1D/1W/1M as the AI saw them) until PERF_EXP_TARGET (15)
+# deals are recorded; its result is read from trades_forwardtest.csv when the deal closes. Pure logging + PROOF display: no gate, no order, no notification.
+# After 15: NOTHING changes by itself. Back to no experiment = Railway variable PERF_AI_INFO_ENABLED=0. Follow up = keep it on and/or raise PERF_EXP_TARGET (e.g. 30).
+PERF_EXP_TARGET = int(os.environ.get('PERF_EXP_TARGET', '15') or 15)
+PERF_EXP_FILE = os.path.join(DATA_DIR, "perf_experiment.json")
+_PERF_EXP_LOCK = threading.RLock()
+
+
+def _perf_exp_load():
+    try:
+        if os.path.exists(PERF_EXP_FILE):
+            with open(PERF_EXP_FILE, "r", encoding="utf-8") as f:
+                d = json.load(f)
+            if isinstance(d, dict) and isinstance(d.get('deals'), list):
+                return d
+    except Exception as e:
+        log(f"WARN [PERF-EXP] baca berkas gagal: {e}")
+    return {'started_wib': now_wib().strftime('%Y-%m-%d %H:%M:%S'), 'deals': []}
+
+
+def perf_exp_register(symbol, candle_open_ms=None):
+    """Record one just-opened TrenKonfirmasi-4h deal for the experiment. Log only, never raises."""
+    try:
+        if not PERF_AI_INFO_ENABLED or PERF_EXP_TARGET <= 0:
+            return
+        now_t = time.time()
+        with _PERF_EXP_LOCK:
+            d = _perf_exp_load()
+            if len(d['deals']) >= PERF_EXP_TARGET:
+                return
+            if any(x.get('symbol') == symbol and abs(float(x.get('open_epoch', 0)) - now_t) < 600 for x in d['deals']):
+                return
+        p = perf_state(symbol)   # cached 5 min, same numbers the AI just saw; network call kept outside the lock
+        chg = (p or {}).get('chg') or {}
+        row = {'symbol': symbol, 'open_epoch': now_t, 'open_wib': now_wib().strftime('%Y-%m-%d %H:%M:%S'),
+               'grade': (p or {}).get('grade'), 'score': (p or {}).get('score'),
+               'chg': {k: (round(chg[k], 3) if chg.get(k) is not None else None) for k in ('1h', '4h', '12h', '1D', '1W', '1M')}}
+        with _PERF_EXP_LOCK:
+            d = _perf_exp_load()
+            if len(d['deals']) >= PERF_EXP_TARGET:
+                return
+            d['deals'].append(row)
+            _proof_atomic_write(PERF_EXP_FILE, d)
+            n = len(d['deals'])
+        log(f"[PERF-EXP] {symbol} dicatat #{n}/{PERF_EXP_TARGET} grade {row['grade']} skor {row['score']} | 12h {row['chg'].get('12h')} | 1D {row['chg'].get('1D')} | 1W {row['chg'].get('1W')}")
+    except Exception as e:
+        try: log(f"WARN [PERF-EXP] register {symbol}: {e}")
+        except Exception: pass
+
+
+def _perf_exp_closed_result(symbol, open_epoch):
+    """(profit_pct, exit_reason, close_time_wib) of the CLOSED trades_forwardtest.csv row for this deal, else None."""
+    try:
+        if not os.path.exists(TRADES_CSV):
+            return None
+        best = None
+        with trades_csv_lock:
+            with open(TRADES_CSV, 'r', newline='', encoding='utf-8') as f:
+                for r in csv.DictReader(f):
+                    if r.get('status') != 'CLOSED' or (r.get('symbol') or '').replace('/', '').upper() != symbol:
+                        continue
+                    try:
+                        ot = datetime.strptime((r.get('open_time_wib') or '')[:19], '%Y-%m-%d %H:%M:%S').replace(tzinfo=_PROOF_WIB).timestamp()
+                    except Exception:
+                        continue
+                    if open_epoch - 300 <= ot <= open_epoch + 1800 and (best is None or ot < best[0]):
+                        best = (ot, r)
+        if not best:
+            return None
+        r = best[1]
+        return float(r.get('profit_pct') or 0.0), (r.get('exit_reason') or ''), (r.get('close_time_wib') or '')
+    except Exception:
+        return None
+
+
+def perf_exp_build():
+    """Payload for the PROOF tab. Never raises (None on failure)."""
+    try:
+        with _PERF_EXP_LOCK:
+            d = _perf_exp_load()
+        rows = []
+        for x in d['deals']:
+            res = _perf_exp_closed_result(x['symbol'], float(x.get('open_epoch', 0)))
+            rows.append({'symbol': x['symbol'], 'open_wib': x.get('open_wib'), 'grade': x.get('grade'), 'score': x.get('score'),
+                         'chg': x.get('chg') or {}, 'closed': res is not None,
+                         'profit_pct': res[0] if res else None, 'reason': res[1] if res else None, 'close_wib': res[2] if res else None})
+        done = [r for r in rows if r['closed']]
+        by = {}
+        for g in ('A', 'B', 'C', 'D'):
+            gs = [r['profit_pct'] for r in done if r['grade'] == g]
+            by[g] = {'n': len([r for r in rows if r['grade'] == g]), 'n_closed': len(gs),
+                     'avg': round(sum(gs) / len(gs), 3) if gs else None,
+                     'win': round(100.0 * sum(1 for v in gs if v > 0) / len(gs), 1) if gs else None}
+        allv = [r['profit_pct'] for r in done]
+        n_rec = len(rows)
+        if not PERF_AI_INFO_ENABLED:
+            state = 'mati'
+        elif PERF_EXP_TARGET > 0 and n_rec >= PERF_EXP_TARGET and len(done) >= n_rec:
+            state = 'selesai'
+        else:
+            state = 'berjalan'
+        return {'enabled': bool(PERF_AI_INFO_ENABLED), 'target': PERF_EXP_TARGET, 'recorded': n_rec, 'closed': len(done), 'state': state,
+                'started_wib': d.get('started_wib'), 'rows': list(reversed(rows)), 'by_grade': by,
+                'avg_all': round(sum(allv) / len(allv), 3) if allv else None,
+                'win_all': round(100.0 * sum(1 for v in allv if v > 0) / len(allv), 1) if allv else None}
+    except Exception as e:
+        try: log(f"WARN [PERF-EXP] build: {e}")
+        except Exception: pass
+        return None
 
 
 # ── TrenKonfirmasi-4h "close check" shadow log (26/12/2026 'tc4h-closecheck', Mas Budi: "mau" nomor 1) ──────────────────────────────────────
