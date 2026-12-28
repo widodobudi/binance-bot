@@ -1516,7 +1516,7 @@ def proof_fill_grades(now_ts=None, grade_fn=None, max_calls=6):
             try: p = grade_fn(ev['symbol'])
             except Exception: p = None
             with _PROOF_LOCK:
-                ev['perf_grade'] = (p or {}).get('grade'); ev['perf_score'] = (p or {}).get('score'); ev['perf_grade_done'] = True
+                ev['perf_grade'] = (p or {}).get('grade'); ev['perf_score'] = (p or {}).get('score'); ev['perf_grade_done'] = True; ev['perf_grade_version'] = 2
             changed = True
         if changed:
             with _PROOF_LOCK: _proof_save_events()
@@ -1559,6 +1559,43 @@ def proof_backfill_grades_once(grade_at_fn=None, force=False):
         return n
     except Exception as e:
         try: log(f"WARN [PROOF] backfill grade gagal: {e}")
+        except Exception: pass
+        return 0
+
+
+PROOF_REGRADE_V2_FILE = os.path.join(DATA_DIR, "proof_regrade_v2_done.json")
+
+
+def proof_regrade_v2_once(grade_at_fn=None, force=False):
+    """ONE-TIME (marker file, 28/12/2026 'perf-7levels-5tiers'): recompute the grade of every old PROOF event (letters A-D from the old weights, or '-') with the NEW seven-level weights and the
+    five tiers, as of the moment the event was recorded (perf_state_at, past candles only). Events younger than PROOF_GRADE_MAX_AGE are left to proof_fill_grades. Failures stay '-' (not retried).
+    Runs at the start of T-ProofOutcomes, never from the scan path. Never raises. Returns the number of events regraded."""
+    try:
+        if not force and os.path.exists(PROOF_REGRADE_V2_FILE):
+            return 0
+        grade_at_fn = grade_at_fn or perf_state_at
+        with _PROOF_LOCK:
+            evs = list(_proof_load_events())
+        todo = [e for e in evs if e.get('perf_grade_version') != 2 and e.get('perf_grade_done')
+                and (time.time() - (e.get('ts_epoch') or 0)) > PROOF_GRADE_MAX_AGE]
+        n = 0
+        for ev in todo:
+            try:
+                p = grade_at_fn(ev['symbol'], int((ev.get('ts_epoch') or 0) * 1000), ev.get('price_at_block'))
+            except Exception:
+                p = None
+            with _PROOF_LOCK:
+                ev['perf_grade_version'] = 2; ev['perf_grade_backfilled'] = True
+                ev['perf_grade'] = p.get('grade') if p else None
+                ev['perf_score'] = p.get('score') if p else None
+                if p: n += 1
+        if todo:
+            with _PROOF_LOCK: _proof_save_events()
+        _proof_atomic_write(PROOF_REGRADE_V2_FILE, {'done_wib': now_wib().strftime('%Y-%m-%d %H:%M:%S'), 'events': len(todo), 'regraded': n})
+        log(f"[PROOF] Hitung ulang tingkat (7 level, 5 tingkat) selesai: {n} dari {len(todo)} kejadian lama")
+        return n
+    except Exception as e:
+        try: log(f"WARN [PROOF] hitung ulang tingkat gagal: {e}")
         except Exception: pass
         return 0
 
@@ -1814,6 +1851,10 @@ def run_thread_proof_outcomes():
         pass
     try:
         proof_backfill_grades_once()   # 28/12 'proof-grade-backfill': one time
+    except Exception:
+        pass
+    try:
+        proof_regrade_v2_once()   # 28/12 'perf-7levels-5tiers': one time
     except Exception:
         pass
     while True:
@@ -27946,16 +27987,16 @@ window.addEventListener('load', function(){ restoreCtFilters(); loadClosedTrades
             <div id="proof-panel-perf" style="display:none">
             <div style="color:var(--muted);margin-bottom:12px;line-height:1.6;max-width:1100px">
                 <div style="font-weight:700;color:var(--text);margin:8px 0 2px">Latar belakangnya</div>
-                Skrip TradingView "Performance" menampilkan naik atau turunnya harga koin di 1 jam, 4 jam, 12 jam, 1 hari, 1 minggu, 1 bulan, sampai sejak listing, lengkap dengan grade A sampai D.
-                Info itu diberikan ke AI sebagai bahan memutuskan open TrenKonfirmasi-4h. Pembobotannya sudah disusun ulang di bot (jangka pendek paling berat) dan info itu dikirim hanya sebagai informasi tanpa gerbang.
-                Uji di data lama menunjukkan grade belum terbukti membedakan deal bagus dari buruk, maka info ini dinyalakan sebagai percobaan dengan bukti dari deal nyata. Percobaan ini terpisah dari filter BB%b.
+                Skrip TradingView "Performance" menampilkan naik atau turunnya harga koin di 1 jam, 4 jam, 12 jam, 1 hari, 1 minggu, 1 bulan, sampai sejak listing, lengkap dengan tingkat 5/5 Sangat kuat sampai 1/5 Sangat lemah.
+                Info itu diberikan ke AI sebagai bahan memutuskan open TrenKonfirmasi-4h. Skornya memakai tujuh time frame (4h, 1D, 1W, 1M, 3M, 1Y, All Time) dengan bobot 1D, 1W, dan 1M paling berat, dan info itu dikirim hanya sebagai informasi tanpa gerbang.
+                Uji di data lama menunjukkan tingkat ini belum terbukti membedakan deal bagus dari buruk, maka info ini dinyalakan sebagai percobaan dengan bukti dari deal nyata. Percobaan ini terpisah dari filter BB%b.
                 <div style="font-weight:700;color:var(--text);margin:8px 0 2px">Yang dibuktikan</div>
                 Pertanyaannya: apakah memberi info performa ke AI membuat keputusannya lebih baik?
                 <ul style="margin:4px 0 0 18px;padding:0">
                     <li><b>Tiap deal TrenKonfirmasi-4h baru</b> yang dibuka dicatat satu kali: koin, grade, skor, dan perubahan harga 12 jam, 1 hari, 1 minggu, 1 bulan, seperti yang dilihat AI.</li>
                     <li><b>Saat deal tertutup</b> hasilnya (untung atau rugi dan alasan tutup) ditambahkan ke barisnya.</li>
                     <li><b>Pencatatan berhenti di 15 deal.</b> Deal yang dibuka sebelum percobaan ini terpasang (PUMP, BMT, ARB) tidak ikut.</li>
-                    <li><b>Kartu ringkasan</b> menampilkan rata-rata hasil, persen yang untung, dan rata-rata menurut grade A, B, C, D.</li>
+                    <li><b>Kartu ringkasan</b> menampilkan rata-rata hasil, persen yang untung, dan rata-rata menurut tingkat 5/5, 4/5, 3/5, 2/5, 1/5.</li>
                 </ul>
                 <div style="font-weight:700;color:var(--text);margin:8px 0 2px">Cara membacanya</div>
                 Setelah 15 deal tertutup, dilihat apakah grade berpengaruh. Kalau grade A rata-rata lebih baik daripada D, info itu berguna. Kalau tidak ada bedanya, info itu tidak menolong dan sebaiknya dimatikan.
@@ -28020,7 +28061,9 @@ window.addEventListener('load', function(){ restoreCtFilters(); loadClosedTrades
     }
     function proofGradeCell(tr, e) {
         var g = e.perf_grade;
-        var td = proofCell(tr, g || '-', g === 'A' ? '#2ecc71' : (g === 'B' ? '#9bd36b' : (g === 'C' ? '#f39c12' : (g === 'D' ? '#e74c3c' : 'var(--muted)'))));
+        var TN = {'5/5': 'Sangat kuat', '4/5': 'Kuat', '3/5': 'Netral', '2/5': 'Lemah', '1/5': 'Sangat lemah'};
+        var TC = {'5/5': '#1f9d55', '4/5': '#7fbf3f', '3/5': '#f1c40f', '2/5': '#e67e22', '1/5': '#e74c3c'};
+        var td = proofCell(tr, g ? (g + (TN[g] ? ' ' + TN[g] : '')) : '-', TC[g] || 'var(--muted)');
         if (g) { td.style.fontWeight = '700'; td.title = (e.perf_grade_backfilled ? 'Grade dihitung ulang dari data harga saat koin tercatat, skor ' : 'Grade performa harga saat tercatat, skor ') + proofNum(e.perf_score, 2); }
         return td;
     }
@@ -28085,11 +28128,12 @@ window.addEventListener('load', function(){ restoreCtFilters(); loadClosedTrades
                      'Yang untung: ' + (pe.win_all === null || pe.win_all === undefined ? '-' : proofNum(pe.win_all, 1) + '%')];
         proofCard(host, 'Ringkasan percobaan', lines);
         var gl = [];
-        ['A', 'B', 'C', 'D'].forEach(function(g) {
+        [['5/5', 'Sangat kuat'], ['4/5', 'Kuat'], ['3/5', 'Netral'], ['2/5', 'Lemah'], ['1/5', 'Sangat lemah']].forEach(function(gn) {
+            var g = gn[0];
             var b = (pe.by_grade || {})[g] || {};
-            gl.push('Grade ' + g + ': ' + (b.n || 0) + ' deal (' + (b.n_closed || 0) + ' tertutup), rata-rata ' + (b.avg === null || b.avg === undefined ? '-' : proofPctText(b.avg)) + ', untung ' + (b.win === null || b.win === undefined ? '-' : proofNum(b.win, 1) + '%'));
+            gl.push('Tingkat ' + g + ' ' + gn[1] + ': ' + (b.n || 0) + ' deal (' + (b.n_closed || 0) + ' tertutup), rata-rata ' + (b.avg === null || b.avg === undefined ? '-' : proofPctText(b.avg)) + ', untung ' + (b.win === null || b.win === undefined ? '-' : proofNum(b.win, 1) + '%'));
         });
-        proofCard(host, 'Menurut grade', gl);
+        proofCard(host, 'Menurut tingkat', gl);
         if (!pe.rows || !pe.rows.length) { proofEmptyRow(tb, 11, 'Belum ada deal TrenKonfirmasi-4h baru sejak percobaan dimulai.'); return; }
         var total = pe.rows.length;
         pe.rows.forEach(function(r, i) {
@@ -43419,8 +43463,30 @@ def grade_kelayakan_line(symbol: str, strategy: str):
 # Applied only to strategies that call the AI at open AND are not contrarian by design: TrenKonfirmasi-4h (TG-Calm, Wyckoff-Spring and PanicBounce do not call AI at open).
 PERF_AI_INFO_ENABLED = os.environ.get('PERF_AI_INFO_ENABLED', '1').strip().lower() not in ('0', 'false', 'no', 'off')   # 28/12/2026 'perf-experiment-proof': Railway variable PERF_AI_INFO_ENABLED=0 returns to NO perf info for the AI
 PERF_AI_LABELS = ('TrenKonfirmasi-4h',)
-PERF_WEIGHTS = {'1h': 1.0, '4h': 1.5, '6h': 1.0, '12h': 2.0, '1D': 2.5, '1W': 2.5, '1M': 1.5, '3M': 1.0, '6M': 0.5,
-                'YTD': 0.5, '1Y': 0.5, '5Y': 0.25, '10Y': 0.25, 'All Time': 0.5}
+# 28/12/2026 'perf-7levels-5tiers' (Mas Budi's decision): SEVEN levels with uneven weights (1D, 1W and 1M heavy) and FIVE tiers named 5/5 Sangat kuat ... 1/5 Sangat lemah.
+# The other 7 horizons (1h, 6h, 12h, 6M, YTD, 5Y, 10Y) stay in the table the AI sees but do NOT enter the score. Identical-reference 1Y and All Time count once.
+# Backtest (1,365 V4 signals, 24h/48h price outcome only, no exit, no fees): this pattern is equal to equal-weight (Spearman 0.068 vs 0.070 on 48h), not better, not worse.
+PERF_WEIGHTS = {'4h': 10, '1D': 20, '1W': 20, '1M': 20, '3M': 10, '1Y': 10, 'All Time': 10}
+PERF_TIER_NAMES = {5: 'Sangat kuat', 4: 'Kuat', 3: 'Netral', 2: 'Lemah', 1: 'Sangat lemah'}
+
+
+def perf_score_from(chg, ref_1y=None, ref_all=None):
+    """Weighted score (-1..1) from the percent changes; None when no level has data. A zero change is a neutral vote. All Time is skipped when its reference equals 1Y's."""
+    tot_w = 0.0; sc = 0.0
+    for lbl, w in PERF_WEIGHTS.items():
+        v = chg.get(lbl)
+        if v is None:
+            continue
+        if lbl == 'All Time' and ref_1y is not None and ref_all is not None and round(ref_1y, 10) == round(ref_all, 10):
+            continue
+        tot_w += w
+        sc += w if v > 0 else (-w if v < 0 else 0.0)
+    return sc / tot_w if tot_w > 0 else None
+
+
+def perf_tier_of(score):
+    """Tier 5..1 from the score: 0.6 / 0.2 / -0.2 / -0.6."""
+    return 5 if score >= 0.6 else 4 if score >= 0.2 else 3 if score >= -0.2 else 2 if score >= -0.6 else 1
 PERF_CACHE_SEC = 300
 _perf_cache = {}
 _perf_lock = threading.Lock()
@@ -43480,8 +43546,11 @@ def perf_state(symbol):
         now_ms = int(now_t * 1000)
         day_ms = 86400000
         d1 = _perf_klines(symbol, '1d', 400)
+        ref1y = None
         for lbl, days in (('1M', 30), ('3M', 90), ('6M', 182), ('1Y', 365)):
             ref = _perf_ref_open(d1, now_ms - days * day_ms, day_ms)
+            if lbl == '1Y':
+                ref1y = ref
             chg[lbl] = (price / ref - 1) * 100 if ref and ref > 0 else None
         jan1 = int(datetime(datetime.utcnow().year, 1, 1, tzinfo=timezone.utc).timestamp() * 1000)
         ref = _perf_ref_open(d1, jan1, day_ms)
@@ -43497,18 +43566,13 @@ def perf_state(symbol):
                     ref = _perf_ref_open(wk, now_ms - yrs * 365 * day_ms, 7 * day_ms)
                     chg[lbl] = (price / ref - 1) * 100 if ref and ref > 0 else None
         chg['All Time'] = (price / list_open - 1) * 100 if list_open and list_open > 0 else None
-        tot_w = 0.0; sc = 0.0
-        for lbl, v in chg.items():
-            if v is None or lbl not in PERF_WEIGHTS:
-                continue
-            w = PERF_WEIGHTS[lbl]; tot_w += w
-            sc += w if v > 0 else (-w if v < 0 else 0.0)
-        score = sc / tot_w if tot_w > 0 else None
+        score = perf_score_from(chg, ref1y, list_open)
         if score is None:
             return None
-        grade = 'A' if score >= 0.6 else 'B' if score >= 0.2 else 'C' if score >= -0.2 else 'D'
+        tier = perf_tier_of(score)
+        grade = f"{tier}/5"
         avail3 = [chg.get(k) for k in ('12h', '1D', '1W') if chg.get(k) is not None]
-        res = {'chg': chg, 'score': round(score, 3), 'grade': grade, 'price': price,
+        res = {'chg': chg, 'score': round(score, 3), 'grade': grade, 'tier': tier, 'price': price,
                'neg3': sum(1 for v in avail3 if v < 0), 'n3': len(avail3), 'age_days': age_days}
         with _perf_lock:
             _perf_cache[symbol] = (now_t, res)
@@ -43539,8 +43603,11 @@ def perf_state_at(symbol, at_ms, price=None):
                 chg[lbl] = None
         day_ms = 86400000
         d1 = _perf_klines(symbol, '1d', 400, end_ms=at_ms)
+        ref1y = None
         for lbl, days in (('1M', 30), ('3M', 90), ('6M', 182), ('1Y', 365)):
             ref = _perf_ref_open(d1, at_ms - days * day_ms, day_ms)
+            if lbl == '1Y':
+                ref1y = ref
             chg[lbl] = (px / ref - 1) * 100 if ref and ref > 0 else None
         year = datetime.fromtimestamp(at_ms / 1000, tz=timezone.utc).year
         jan1 = int(datetime(year, 1, 1, tzinfo=timezone.utc).timestamp() * 1000)
@@ -43557,17 +43624,11 @@ def perf_state_at(symbol, at_ms, price=None):
                     ref = _perf_ref_open(wk, at_ms - yrs * 365 * day_ms, 7 * day_ms)
                     chg[lbl] = (px / ref - 1) * 100 if ref and ref > 0 else None
         chg['All Time'] = (px / list_open - 1) * 100 if list_open and list_open > 0 else None
-        tot_w = 0.0; sc = 0.0
-        for lbl, v in chg.items():
-            if v is None or lbl not in PERF_WEIGHTS:
-                continue
-            w = PERF_WEIGHTS[lbl]; tot_w += w
-            sc += w if v > 0 else (-w if v < 0 else 0.0)
-        if tot_w <= 0:
+        score = perf_score_from(chg, ref1y, list_open)
+        if score is None:
             return None
-        score = sc / tot_w
-        grade = 'A' if score >= 0.6 else 'B' if score >= 0.2 else 'C' if score >= -0.2 else 'D'
-        return {'chg': chg, 'score': round(score, 3), 'grade': grade, 'price': px}
+        tier = perf_tier_of(score)
+        return {'chg': chg, 'score': round(score, 3), 'grade': f"{tier}/5", 'tier': tier, 'price': px}
     except Exception as e:
         try: log(f"WARN [PERF] perf_state_at {symbol}: {e}")
         except Exception: pass
@@ -43597,15 +43658,16 @@ def perf_ai_text(symbol):
         order = ['1h', '4h', '6h', '12h', '1D', '1W', '1M', '3M', '6M', 'YTD', '1Y', '5Y', '10Y', 'All Time']
         row = " | ".join(f"{k}: {_perf_pct_txt(p['chg'].get(k))}" for k in order if k in p['chg'])
         short = f"{p['neg3']} dari {p['n3']} turun" if p['n3'] else "tidak ada data"
-        log(f"[PERF-INFO] {symbol} grade {p['grade']} skor {_perf_score_txt(p['score'])} | 12h {_perf_pct_txt(p['chg'].get('12h'))} | 1D {_perf_pct_txt(p['chg'].get('1D'))} | 1W {_perf_pct_txt(p['chg'].get('1W'))}")
+        log(f"[PERF-INFO] {symbol} tingkat {p['grade']} {PERF_TIER_NAMES.get(p.get('tier'), '')} skor {_perf_score_txt(p['score'])} | 12h {_perf_pct_txt(p['chg'].get('12h'))} | 1D {_perf_pct_txt(p['chg'].get('1D'))} | 1W {_perf_pct_txt(p['chg'].get('1W'))}")
         return (
             "Performa harga koin ini (informasi tambahan, BUKAN syarat wajib; perubahan harga sampai sekarang):\n"
             f"{row}\n"
-            f"Skor performa berbobot (jangka pendek paling berat): {_perf_score_txt(p['score'])} -> grade {p['grade']} (A terbaik, D terburuk). "
+            f"Skor performa berbobot (tujuh time frame: 4h, 1D, 1W, 1M, 3M, 1Y, All Time; paling berat 1D, 1W dan 1M): {_perf_score_txt(p['score'])} -> tingkat {p['grade']} {PERF_TIER_NAMES.get(p.get('tier'), '')} "
+            "(skala 5/5 Sangat kuat, 4/5 Kuat, 3/5 Netral, 2/5 Lemah, 1/5 Sangat lemah; 5/5 paling kuat dan 1/5 paling lemah). "
             f"Arah 12 jam, 1 hari dan 1 minggu: {short}.\n"
-            "Cara membaca: yang paling penting adalah arah 12h, 1D dan 1W. Perubahan jangka panjang yang turun (YTD, 1Y, sejak listing/All Time) adalah hal umum untuk "
-            "altcoin dan BUKAN alasan sendiri untuk menolak. Strategi ini mengikuti kekuatan harga: performa jangka pendek yang menguat mendukung OPEN, "
-            "sedangkan 12h, 1D dan 1W semuanya turun berarti perhatikan risiko melawan arus dan timbang bersama indikator lain.\n"
+            "Cara membaca: yang paling berbobot adalah arah 1D, 1W dan 1M. Perubahan jangka panjang yang turun (YTD, 1Y, sejak listing/All Time) adalah hal umum untuk "
+            "altcoin dan BUKAN alasan sendiri untuk menolak. Tingkat ini hanya informasi tambahan: uji pada data lama belum membuktikan bahwa tingkat tinggi atau rendah memperkirakan "
+            "harga sesudah open, jadi jangan dijadikan alasan tunggal untuk OPEN maupun menolak dan timbang bersama indikator lain.\n"
         )
     except Exception:
         return ""
@@ -43620,7 +43682,7 @@ def perf_ai_compact(symbol):
         if not p:
             return ""
         return (f" | Perf 12h {_perf_pct_txt(p['chg'].get('12h'))}, 1D {_perf_pct_txt(p['chg'].get('1D'))}, "
-                f"1W {_perf_pct_txt(p['chg'].get('1W'))}, 1M {_perf_pct_txt(p['chg'].get('1M'))}, grade {p['grade']}")
+                f"1W {_perf_pct_txt(p['chg'].get('1W'))}, 1M {_perf_pct_txt(p['chg'].get('1M'))}, tingkat {p['grade']} {PERF_TIER_NAMES.get(p.get('tier'), '')}")
     except Exception:
         return ""
 
@@ -43714,7 +43776,7 @@ def perf_exp_build():
                          'profit_pct': res[0] if res else None, 'reason': res[1] if res else None, 'close_wib': res[2] if res else None})
         done = [r for r in rows if r['closed']]
         by = {}
-        for g in ('A', 'B', 'C', 'D'):
+        for g in ('5/5', '4/5', '3/5', '2/5', '1/5'):
             gs = [r['profit_pct'] for r in done if r['grade'] == g]
             by[g] = {'n': len([r for r in rows if r['grade'] == g]), 'n_closed': len(gs),
                      'avg': round(sum(gs) / len(gs), 3) if gs else None,
