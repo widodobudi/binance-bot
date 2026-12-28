@@ -4817,6 +4817,48 @@ def backfill_mombreak_rsi_once():
         log(f"WARN backfill_mombreak_rsi_once: {e}")
 
 
+def migrate_arb_hold_row_superseded_once():
+    """ONE-TIME (28/12/2026 'arb-row-superseded', Mas Budi: "MAU" tandai baris lama): ARB/USDT TrenKonfirmasi-4h has TWO closed rows: the old Hold row (28/12 13:10 WIB, coins NOT sold, loss minus 3.81)
+    and the real sale (28/12 14:50 WIB, loss 4.58). The old row's status is changed from CLOSED to DIGANTIKAN (every reader that counts P&L, wins and statistics only reads status CLOSED, so the
+    loss is no longer counted twice) and a note is added to its exit_reason. The row stays in the file (and on Drive). Marker in config_migrations_done.json. Never raises."""
+    key = "arb_hold_row_superseded_20261228"
+    try:
+        done = {}
+        if os.path.exists(CONFIG_MIGRATIONS_FILE):
+            with open(CONFIG_MIGRATIONS_FILE) as f:
+                done = json.load(f)
+        if key in done or not os.path.exists(TRADES_CSV):
+            return
+        changed = 0; has_sale = False
+        with trades_csv_lock:
+            with open(TRADES_CSV, 'r', newline='', encoding='utf-8') as f:
+                rows = list(csv.DictReader(f))
+            for r in rows:
+                if (r.get('symbol') == 'ARB/USDT' and r.get('strategy') == 'trend_confirm_4h' and r.get('status') == 'CLOSED'
+                        and (r.get('close_time_wib') or '') >= '2026-12-28 14:00' and '[HOLD:' not in (r.get('exit_reason') or '')):
+                    has_sale = True
+            if not has_sale:
+                return   # the real sale row is not there (yet): do nothing, try again at the next start
+            for r in rows:
+                if (r.get('symbol') == 'ARB/USDT' and r.get('strategy') == 'trend_confirm_4h' and r.get('status') == 'CLOSED'
+                        and (r.get('close_time_wib') or '').startswith('2026-12-28 13:10') and '[HOLD:' in (r.get('exit_reason') or '')):
+                    r['status'] = 'DIGANTIKAN'
+                    r['exit_reason'] = (r.get('exit_reason') or '') + " [DIGANTIKAN: koin ARB akhirnya dijual 28/12/2026 14:50 WIB (lihat baris penjualan); baris Hold ini tidak dihitung di P&L dan statistik]"
+                    changed += 1
+            if changed:
+                with open(TRADES_CSV, 'w', newline='', encoding='utf-8') as f:
+                    w = csv.DictWriter(f, fieldnames=CSV_FIELDS, extrasaction='ignore'); w.writeheader(); w.writerows(rows)
+        done[key] = {"applied_wib": now_wib().strftime('%Y-%m-%d %H:%M:%S'), "rows_updated": changed}
+        with open(CONFIG_MIGRATIONS_FILE, "w") as f:
+            json.dump(done, f, indent=2)
+        log(f"[MIGRASI] baris Hold lama ARB/USDT ditandai DIGANTIKAN: {changed} baris")
+        if changed:
+            sync_trades_csv_to_drive()
+    except Exception as e:
+        try: log(f"WARN [MIGRASI] arb row superseded: {e}")
+        except Exception: pass
+
+
 def migrate_csv_hold_remark_once():
     """Sekali jalan (marker di config_migrations_done.json): tempel HOLD_NO_SELL_CSV_REMARK ke
     baris hold_no_sell zaman (C) yg SUDAH terlanjur tercatat sebelum remark ini ada (mis. XTZ,
@@ -45658,6 +45700,7 @@ if __name__ == '__main__':
         log("[MIGRASI] STG/USDT ditambahkan ke blacklist manual (delisting Binance 6/10/2026)")
     apply_one_time_config_migrations()
     migrate_csv_hold_remark_once()
+    migrate_arb_hold_row_superseded_once()   # 28/12/2026 'arb-row-superseded'
     backfill_orphaned_coin_price_once()   # 19/10/2026: catat entry_price TIA/RUNE/MANTRA (orphan sebelum fitur ini ada)
     backfill_sizecut_events_once()   # 20/10/2026: catat 20 event size-cut lama (16-20/10) sebelum fitur pie chart ada
     migrate_trim_reversal_2nd3rd_once()   # 02/10/2026: hapus closed deals "2nd"/"3rd" reversal-8h, permintaan Mas Budi
