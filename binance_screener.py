@@ -4288,6 +4288,83 @@ def get_total_capital_usd() -> float:
         log(f"WARN get_total_capital_usd auto_sell: {e}")
     return free_usdt + locked_usdt + deployed + auto_sell_value
 
+PNL_SINCE_DATE = '2026-12-15'      # 28/12/2026 'pnl-since' (Mas Budi: "MAU"): Tahap 2 start
+PNL_SINCE_LABEL = '15/12'
+_pnl_since_cache = {'ts': 0.0, 'val': None}
+_pnl_since_lock = threading.Lock()
+_pnl_wallet_cache = {}
+
+
+def _pnl_wallet_qty(asset, ttl=120):
+    now = time.time(); c = _pnl_wallet_cache.get(asset)
+    if c and now - c[0] < ttl:
+        return c[1]
+    q = binance_get_asset_qty_total(asset)
+    if q is not None and q >= 0:
+        _pnl_wallet_cache[asset] = (now, q)
+    return q if q is not None and q >= 0 else (c[1] if c else 0.0)
+
+
+def get_pnl_since_summary(force=False) -> dict:
+    """Total result since PNL_SINCE_DATE: REALISED (closed rows of trades_forwardtest.csv that were really SOLD, i.e. status CLOSED and no '[HOLD:' tag) plus FLOATING (active deals at their
+    last price, and coins still held in the wallet after an old-style Hold, at today's price). Cached 90 s (the dashboard polls often and the wallet call is not free). Never raises."""
+    try:
+        now = time.time()
+        with _pnl_since_lock:
+            if not force and _pnl_since_cache['val'] is not None and now - _pnl_since_cache['ts'] < 90:
+                return _pnl_since_cache['val']
+        realized = 0.0; n_real = 0
+        if os.path.exists(TRADES_CSV):
+            with trades_csv_lock:
+                with open(TRADES_CSV, 'r', newline='', encoding='utf-8') as f:
+                    rows = list(csv.DictReader(f))
+            for r in rows:
+                if r.get('status') != 'CLOSED' or (r.get('close_time_wib') or '') < PNL_SINCE_DATE:
+                    continue
+                if '[HOLD:' in (r.get('exit_reason') or ''):
+                    continue
+                try:
+                    realized += float(r.get('profit_pct') or 0) / 100 * float(r.get('base_usd') or 0); n_real += 1
+                except (ValueError, TypeError):
+                    pass
+        floating = 0.0; held = []
+        with active_deals_lock:
+            deals = dict(active_deals)
+        for sym, d in deals.items():
+            ep = float(d.get('entry_price', 0) or 0)
+            if ep <= 0:
+                continue
+            lp = float(d.get('last_price', ep) or ep)
+            floating += ((lp / ep - 1) * 100 - FEE_ROUND_TRIP_PCT) / 100 * estimate_deal_total_usd(d)
+        since_ts = datetime.strptime(PNL_SINCE_DATE, '%Y-%m-%d').replace(tzinfo=timezone(timedelta(hours=7))).timestamp()
+        with hold_no_sell_price_lock:
+            hns = dict(hold_no_sell_price)
+        for sym, v in hns.items():
+            try:
+                if sym in deals or float(v.get('ts', 0) or 0) < since_ts:
+                    continue
+                ep = float(v.get('entry_price', 0) or 0)
+                if ep <= 0:
+                    continue
+                qty = _pnl_wallet_qty(sym[:-4])
+                px = get_price_now(sym)
+                if not qty or px <= 0 or qty * px < 5.0:      # sold or dust
+                    continue
+                fl = ((px / ep - 1) * 100 - FEE_ROUND_TRIP_PCT) / 100 * (qty * ep)
+                floating += fl; held.append({'symbol': sym, 'usd': round(fl, 2)})
+            except Exception:
+                continue
+        val = {'since': PNL_SINCE_LABEL, 'realized': round(realized, 2), 'floating': round(floating, 2),
+               'total': round(realized + floating, 2), 'deals': n_real, 'held': held}
+        with _pnl_since_lock:
+            _pnl_since_cache['ts'] = now; _pnl_since_cache['val'] = val
+        return val
+    except Exception as e:
+        try: log(f"WARN [PNL-SINCE] {e}")
+        except Exception: pass
+        return {'since': PNL_SINCE_LABEL, 'realized': None, 'floating': None, 'total': None, 'deals': 0, 'held': []}
+
+
 def get_daily_loss_status() -> dict:
     """Ringkasan buat dashboard: pnl hari ini ($, %), limit ($ tetap sejak 17/09/2026),
     apakah tersulut. pnl_pct/capital_usd tetap dihitung & dikembalikan (informasi konteks
@@ -4313,6 +4390,7 @@ def get_daily_loss_status() -> dict:
                                 f"(slot per strategi {PCT_SIZING_MAX_DEALS_BY_STRAT}, lainnya 3, + 10), eksposur = saldo wallet"),
             "transfer_profit_to_master_enabled": is_transfer_profit_to_master_enabled(),
             "loss_debt_usd": loss_debt_get(),
+            "pnl_since": get_pnl_since_summary(),   # 28/12/2026 'pnl-since'
             "master_usdt_balance": get_master_usdt_balance()}
 
 def is_daily_loss_limit_breached() -> bool:
@@ -22193,7 +22271,8 @@ RECLAIM_AF_PAPER_DIP = {'turnpoint_4h': 1.0}
 # TG-Calm 439 deal +1,35 -> +2,25 (+1,19 / +0,54), -12,3 -> -24,6; TG-Surge 347 deal +2,33 -> +3,52 (+1,20 / +1,17), -7,9 -> -15,8.
 # Laba per modal terpakai tidak naik (1D +1,22 vs +1,36), jadi ini menambah ukuran posisi, bukan menambah efisiensi. KeltnerBreak-12h dan
 # TrenKonfirmasi-4h TIDAK ikut (12h sudah punya add-fund sendiri, TC4h pernah dicoba dan dimatikan).
-RECLAIM_AF_LIVE_EXTRA = {'trend_confirm_4h': (1.5, 5.25), 'kb1d': (1.0, 5.25), 'tg_calm_4h': (1.0, 5.25), 'tg_surge_4h': (1.0, 5.25)}
+# 28/12/2026 'tc4h-af-3.5' (Mas Budi: "MAU"): TrenKonfirmasi-4h reclaim add-fund fixed amount 5.25 -> 3.5 USD (base is now 20 USD, so the add stays about 17 percent of the base as before). Other strategies unchanged.
+RECLAIM_AF_LIVE_EXTRA = {'trend_confirm_4h': (1.5, 3.5), 'kb1d': (1.0, 5.25), 'tg_calm_4h': (1.0, 5.25), 'tg_surge_4h': (1.0, 5.25)}
 
 
 _paper_px_cache = {}
@@ -23884,6 +23963,7 @@ function confirmRule(parsed) {
             <span>Transfer Profit Closed-Deal ke Master Account</span>
         </label>
         <span id="dll-transfer-profit-status" style="color:var(--muted)"></span>
+        <span id="dll-pnl-since" style="color:var(--muted)" title="Hasil sejak mulai Tahap 2 (15/12/2026): NYATA = deal yang benar-benar dijual (baris Hold yang koinnya tidak dijual tidak dihitung di sini), MENGAMBANG = deal aktif dan koin yang masih tertahan di wallet pada harga sekarang. Beda dengan Utang rugi yang mulai 21/12, dibulatkan ke atas, dan tidak menghitung untung sebelumnya."></span>
         <span id="dll-loss-debt" style="color:var(--muted)" title="Utang kerugian: tiap deal Real/Live yang rugi menambah utang (dibulatkan ke atas ke dolar penuh). Untung deal berikutnya ditahan di Sub Account sampai utang lunas; baru setelah itu untung ditransfer ke Master lagi."></span>
         <span style="color:var(--border)">|</span>
         <span style="display:flex;align-items:center;gap:6px;color:var(--muted)" title="Saldo USDT Master Account saat ini: Spot + Simple Earn Flexible digabung (live dari Binance, cache maksimal 20 detik) -- sama seperti &quot;Est. Total Value&quot; di app Binance. Naik/turun otomatis ikut transfer dari fitur ini, Auto-Subscribe Binance sendiri, maupun aktivitas manual Mas Budi (withdraw, dsb).">
@@ -26237,6 +26317,12 @@ function loadDailyLossLimit() {
         if (transferCb && document.activeElement !== transferCb && d.transfer_profit_to_master_enabled !== undefined) transferCb.checked = d.transfer_profit_to_master_enabled;
         var masterBal = document.getElementById('dll-master-usdt-balance');
         if (masterBal && d.master_usdt_balance !== undefined) masterBal.textContent = '$' + d.master_usdt_balance.toFixed(2);
+        var pnlSinceEl = document.getElementById('dll-pnl-since');
+        if (pnlSinceEl && d.pnl_since && d.pnl_since.total !== null && d.pnl_since.total !== undefined) {
+            var _pf = function(v) { return (v >= 0 ? 'untung $' : 'rugi $') + Math.abs(v).toFixed(2); };
+            pnlSinceEl.textContent = 'Hasil sejak ' + d.pnl_since.since + ': ' + _pf(d.pnl_since.total) + ' (nyata ' + _pf(d.pnl_since.realized) + ', mengambang ' + _pf(d.pnl_since.floating) + ')';
+            pnlSinceEl.style.color = d.pnl_since.total >= 0 ? '#3fb950' : '#f85149';
+        }
         var lossDebtEl = document.getElementById('dll-loss-debt');
         if (lossDebtEl && d.loss_debt_usd !== undefined) lossDebtEl.textContent = d.loss_debt_usd > 0 ? ('Utang rugi: $' + d.loss_debt_usd.toFixed(2) + ' (untung ditahan di Sub)') : 'Utang rugi: lunas';
     }).catch(function(){});
