@@ -120,6 +120,8 @@
 - Status: usulan strategi baru "KeltnerBreak-1D", tunggu izin Mas Budi
 
 ## Riwayat Patch
+### remove-pnl-since (COMMIT_HASH)
+- 28/12: permintaan Mas Budi ("hilangkan saja"). Tulisan "Hasil sejak 15/12: ..." di Strategy Control dihapus (elemen HTML dll-pnl-since, kode JavaScript-nya, dan kunci pnl_since di payload daily_loss, sehingga tidak ada lagi pembacaan saldo wallet tambahan tiap penyegaran). Fungsi get_pnl_since_summary dibiarkan tak terpakai di kode. Utang rugi tidak berubah. Tag PRE-remove-pnl-since.
 ### fixed-badge-bmt (bdf0f1b)
 - 28/12: permintaan Mas Budi ("agar ditambahkan Fixed pada strategi terkait"). Lencana "FIXED" di kolom Strategi Closed Trades ditambahkan untuk BMT/USDT TrenKonfirmasi-4h (tutup 27/12 09:24) dengan tooltip jujur "SEBAGIAN": tier Ekstrem kini separuh base dan base 20 USD, rugi hard stop sekitar 1,1 USD bukan 3,83, open tetap terjadi. IOTX, EDEN, HOME, RESOLV, PUMP sudah berlencana; VIRTUAL tetap catatan "tidak tercakup"; ARB tidak diberi lencana karena penutupannya akibat pemulihan, bukan cacat strategi. Hanya tampilan. Tag PRE-fixed-badge-bmt.
 ### slippage-cap-risky-all4 (c8f59ac)

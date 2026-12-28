@@ -4390,7 +4390,6 @@ def get_daily_loss_status() -> dict:
                                 f"(slot per strategi {PCT_SIZING_MAX_DEALS_BY_STRAT}, lainnya 3, + 10), eksposur = saldo wallet"),
             "transfer_profit_to_master_enabled": is_transfer_profit_to_master_enabled(),
             "loss_debt_usd": loss_debt_get(),
-            "pnl_since": get_pnl_since_summary(),   # 28/12/2026 'pnl-since'
             "master_usdt_balance": get_master_usdt_balance()}
 
 def is_daily_loss_limit_breached() -> bool:
@@ -23965,7 +23964,6 @@ function confirmRule(parsed) {
             <span>Transfer Profit Closed-Deal ke Master Account</span>
         </label>
         <span id="dll-transfer-profit-status" style="color:var(--muted)"></span>
-        <span id="dll-pnl-since" style="color:var(--muted)" title="Hasil sejak mulai Tahap 2 (15/12/2026): NYATA = deal yang benar-benar dijual (baris Hold yang koinnya tidak dijual tidak dihitung di sini), MENGAMBANG = deal aktif dan koin yang masih tertahan di wallet pada harga sekarang. Beda dengan Utang rugi yang mulai 21/12, dibulatkan ke atas, dan tidak menghitung untung sebelumnya."></span>
         <span id="dll-loss-debt" style="color:var(--muted)" title="Utang kerugian: tiap deal Real/Live yang rugi menambah utang (dibulatkan ke atas ke dolar penuh). Untung deal berikutnya ditahan di Sub Account sampai utang lunas; baru setelah itu untung ditransfer ke Master lagi."></span>
         <span style="color:var(--border)">|</span>
         <span style="display:flex;align-items:center;gap:6px;color:var(--muted)" title="Saldo USDT Master Account saat ini: Spot + Simple Earn Flexible digabung (live dari Binance, cache maksimal 20 detik) -- sama seperti &quot;Est. Total Value&quot; di app Binance. Naik/turun otomatis ikut transfer dari fitur ini, Auto-Subscribe Binance sendiri, maupun aktivitas manual Mas Budi (withdraw, dsb).">
@@ -26319,12 +26317,6 @@ function loadDailyLossLimit() {
         if (transferCb && document.activeElement !== transferCb && d.transfer_profit_to_master_enabled !== undefined) transferCb.checked = d.transfer_profit_to_master_enabled;
         var masterBal = document.getElementById('dll-master-usdt-balance');
         if (masterBal && d.master_usdt_balance !== undefined) masterBal.textContent = '$' + d.master_usdt_balance.toFixed(2);
-        var pnlSinceEl = document.getElementById('dll-pnl-since');
-        if (pnlSinceEl && d.pnl_since && d.pnl_since.total !== null && d.pnl_since.total !== undefined) {
-            var _pf = function(v) { return (v >= 0 ? 'untung $' : 'rugi $') + Math.abs(v).toFixed(2); };
-            pnlSinceEl.textContent = 'Hasil sejak ' + d.pnl_since.since + ': ' + _pf(d.pnl_since.total) + ' (nyata ' + _pf(d.pnl_since.realized) + ', mengambang ' + _pf(d.pnl_since.floating) + ')';
-            pnlSinceEl.style.color = d.pnl_since.total >= 0 ? '#3fb950' : '#f85149';
-        }
         var lossDebtEl = document.getElementById('dll-loss-debt');
         if (lossDebtEl && d.loss_debt_usd !== undefined) lossDebtEl.textContent = d.loss_debt_usd > 0 ? ('Utang rugi: $' + d.loss_debt_usd.toFixed(2) + ' (untung ditahan di Sub)') : 'Utang rugi: lunas';
     }).catch(function(){});
