@@ -14502,7 +14502,8 @@ def quickbear_check(sym, d, strat, entry, price):
 # Asumsi sama dengan backtest putaran 2: jual di harga saat itu dikurangi slippage 0,1 persen, biaya proporsional. Saklar: B6_SHADOW=0.
 B6_SHADOW_ENABLED = os.environ.get("B6_SHADOW", "1") != "0"
 B6_SHADOW_FILE = os.path.join(DATA_DIR, "b6_shadow_tc4h.json")
-B6_SHADOW_MIN_PCT = 0.5
+B6_SHADOW_MIN_PCT = 0.5          # ambang B6, C7 dan D7
+B6_SHADOW_MIN03_PCT = 0.3        # ambang D3 (C7 potong 75 persen dengan ambang 0,3 persen), putaran 4
 B6_SHADOW_CUT_FRAC = 0.5
 B6_SHADOW_SLIP_PCT = 0.1
 B6_SHADOW_INTERVAL_SEC = 20
@@ -14598,20 +14599,25 @@ def b6_shadow_tick(force: bool = False) -> None:
                    "btc_st1d_down": _btc_down, "cut": None, "final": None}
             state[key] = rec
             changed = True
-        if rec["cut"] is not None or rec["final"] is not None:
+        if rec["final"] is not None or (rec["cut"] is not None and rec.get("cut03") is not None):
             continue
         price = get_price_now(sym)
         if price <= 0:
             continue
         gain = (price / entry - 1) * 100
-        if not (B6_SHADOW_MIN_PCT <= gain < x_live):
+        if not (B6_SHADOW_MIN03_PCT <= gain < x_live):
             continue
         rows = _qb_get_1m(sym, now)
         if not rows:
             continue
         k = quickbear_ltf_minutes("trend_confirm_4h") or 3
-        fire, info = quickbear_evaluate(rows, int(now * 1000), int(opened * 1000) // 60000 * 60000, entry, price, k, B6_SHADOW_MIN_PCT)
+        fire, info = quickbear_evaluate(rows, int(now * 1000), int(opened * 1000) // 60000 * 60000, entry, price, k, B6_SHADOW_MIN03_PCT)
         if not fire:
+            continue
+        if rec.get("cut03") is None:
+            rec["cut03"] = {"price": price, "gain_pct": round(gain, 4), "ts": now}
+            changed = True
+        if gain < B6_SHADOW_MIN_PCT or rec["cut"] is not None:
             continue
         rec["cut"] = {"price": price, "gain_pct": round(gain, 4), "ts": now, "wib": now_wib().strftime("%d/%m/%Y %H:%M:%S")}
         changed = True
@@ -14637,13 +14643,18 @@ def b6_shadow_tick(force: bool = False) -> None:
             fin["b6_pct"] = round(b6_shadow_result(base, rec["entry"], rec["cut"]["price"], exit_p), 4)
         else:
             fin["b6_pct"] = base
-        fin["c7_pct"] = fin["b6_pct"] if rec.get("btc_st1d_down") is True else base   # C7: B6 hanya bila BTC Supertrend 1D turun saat masuk
+        _btc = rec.get("btc_st1d_down") is True
+        fin["c7_pct"] = fin["b6_pct"] if _btc else base   # C7: B6 hanya bila BTC Supertrend 1D turun saat masuk
+        # putaran 4: D7 = C7 tutup penuh (potong 100 persen); D3 = C7 potong 75 persen dengan ambang 0,3 persen
+        fin["d7_pct"] = round(b6_shadow_result(base, rec["entry"], rec["cut"]["price"], exit_p, frac=1.0), 4) if (_btc and rec["cut"] and not held) else base
+        _c3 = rec.get("cut03")
+        fin["d3_pct"] = round(b6_shadow_result(base, rec["entry"], _c3["price"], exit_p, frac=0.75), 4) if (_btc and _c3 and not held) else base
         rec["final"] = fin
         changed = True
         aktif = [r for r in state.values() if r.get("final") and not r["final"].get("missing") and r.get("tier") == "Aktif"]
         cuts = [r for r in aktif if r.get("cut")]
         line = (f"[B6-SHADOW] selesai {rec['sym']} ({rec['tier']}): live {base:.2f}%"
-                + (f", dengan B6 {fin['b6_pct']:.2f}% (C7 {fin['c7_pct']:.2f}%)" if rec["cut"] else ", tidak ada pemotongan")
+                + (f", dengan B6 {fin['b6_pct']:.2f}% (C7 {fin['c7_pct']:.2f}% D7 {fin['d7_pct']:.2f}% D3 {fin['d3_pct']:.2f}%)" if (rec["cut"] or rec.get("cut03")) else ", tidak ada pemotongan")
                 + f" | kemajuan deal Aktif {len(aktif)}/{B6_SHADOW_TARGET_DEALS}, pemotongan {len(cuts)}/{B6_SHADOW_TARGET_CUTS}")
         log(line)
         if rec["cut"]:
