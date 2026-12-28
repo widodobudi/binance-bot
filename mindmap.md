@@ -124,7 +124,7 @@
 ### 29/12/2026 autosell-delete-after-sale (BUG fix, Mas Budi)
 - Sesudah Auto Sell Asset menjual dan tidak ada sisa yang bisa dijual (sisa dikonversi ke BNB, atau di bawah minimum qty/notional Binance = dust), barisnya DIHAPUS OTOMATIS dari daftar (remove_auto_sell_asset). Bila masih ada sisa yang bisa dijual (jual sebagian dari saldo besar), baris tetap aktif. Menggantikan catatan 08/09/2026 "entry tidak dihapus lagi". Telegram menyebut baris dihapus. Saklar AUTOSELL_DELETE_AFTER_SALE=0 = perilaku lama. Teks penjelasan panel diperbarui.
 - Penyebab laporan: PUMP terjual 29/12 03:49 WIB tetapi barisnya tetap tampil lalu menonaktifkan diri sesudah 5x gagal jual dust.
-- PRE tag: PRE-autosell-delete-after-sale. AFTER snapshot: AFTER_autosell-delete-after-sale_20261229. Commit: COMMIT_HASH
+- PRE tag: PRE-autosell-delete-after-sale. AFTER snapshot: AFTER_autosell-delete-after-sale_20261229. Commit: 5ad8d95
 
 ### 29/12/2026 autosell-intro-text (display text only)
 - Teks penjelasan di atas panel Auto Sell Asset diperbaiki: baris TIDAK dihapus otomatis sesudah menjual dan tetap aktif untuk saldo koin yang sama berikutnya (hapus lewat tombol Hapus); baris menonaktifkan diri hanya bila sisa pecahan gagal dijual 5x di bawah minimum Binance. Sebelumnya teks menyebut asset "dijual dan nonaktif" (tidak sesuai kode).
