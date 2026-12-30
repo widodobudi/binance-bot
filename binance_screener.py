@@ -1767,6 +1767,7 @@ def proof_build_payload(max_events=500):
                    'threshold': TC4H_BBP_MAX, 'enabled': bool(TC4H_BBP_MAX_ENABLED)},
         'summary': {'blocked': _proof_stats(blocked), 'lolos': _proof_stats(lolos),
                     'verdict': 'Vonis hari ke-3 (28/12/2026 malam, WIB): arah MENDUKUNG gerbang tetapi belum bukti. 15 kejadian disimulasikan sebagai deal penuh dengan cara keluar live: yang diblokir rata-rata minus 4,87% per deal (8 dari 10 rugi, profit factor 0,09), yang lolos rata-rata minus 0,74% per deal (1 dari 5 rugi, profit factor 0,66). Peluang kebetulan sekitar 7,6%, di atas batas 5%. Semua kejadian terjadi 25 sampai 26 Desember di pasar yang sama. Gerbang dipertahankan, ambang 0,90 jangan diubah sebelum sekitar 20 kejadian per kelompok yang lebih tersebar waktunya.'},
+        'sim_summary': {'blocked': _proof_sim_stats(blocked), 'lolos': _proof_sim_stats(lolos)},   # 30/12 'proof-sim-result'
         'events': blocked[:max_events], 'lolos': lolos[:max_events], 'digests': digs[:200],
         'perf_exp': perf_exp_build(),   # 28/12 'perf-experiment-proof'
         'b6_shadow': b6_shadow_build(),   # 28/12 'proof-b6-panel'
@@ -1846,6 +1847,182 @@ def proof_backfill_history(fetch_price=None, force=False):
         return 0
 
 
+# ── PROOF simulated full-deal result (30/12/2026 'proof-sim-result', Mas Budi: "angka itu dipasang ke tabel, lalu kejadian baru dihitung otomatis ... SETUJU") ──────────
+# For every blocked / passed BB%b event: what would a TrenKonfirmasi-4h deal opened at that price have returned with the LIVE exit rules (hard stop = tier ATR x1.5 cap 10.8,
+# QuickBear X=1% with 3 bearish 3-minute bars, timeout 15 x 4h = 60h, cost 0.2%)? Same engine as the 28/12 agent verdict (sim_plain.py), computed from PUBLIC 1-minute klines.
+# Stored in event['sim'] = {status 'selesai'|'berjalan', pct, why, hold_h, ts}. Display only: no order, no decision. Never raises.
+PROOF_SIM_MAX_PER_CYCLE = 2
+PROOF_SIM_MIN_AGE = 3600
+PROOF_SIM_RETRY = 10800
+_PROOF_SIM_H4 = 14400000
+
+
+def _proof_sim_bars_ok(ts, op, cc, i, ent_min, k=3, nb=3):
+    kms = k * 60000
+    cs = (ts[i] // kms) * kms
+    if cs < ent_min:
+        return False
+    m = int((ts[i] - cs) // 60000)
+    j0 = i - m
+    if j0 < 0 or ts[j0] != cs:
+        return False
+    if not cc[i] < op[j0]:
+        return False
+    for j in range(1, nb + 1):
+        bs = cs - j * kms
+        if bs < ent_min:
+            return False
+        f = j0 - j * k
+        l = f + k - 1
+        if f < 0 or l >= len(ts) or ts[f] != bs or ts[l] != bs + kms - 60000:
+            return False
+        if not cc[l] < op[f]:
+            return False
+    return True
+
+
+def proof_sim_walk(ts, op, hi, lo, cc, ep, t0, hsp):
+    """ts[0] = the minute of the event (reference only). t0 = start of the first minute after the event. Return (status, pct, why, idx, exit_px)."""
+    hs = ep * (1 - hsp / 100.0)
+    ent_min = ts[0] + 60000
+    n = len(ts)
+    for i in range(1, n):
+        el = ts[i] + 60000 - t0
+        k = (ts[i] - t0) // _PROOF_SIM_H4 + 1
+        if k > 15:
+            break
+        if lo[i] <= hs:
+            px = hs if hs < op[i] else op[i]
+            return 'selesai', (px / ep - 1) * 100 - 0.2, 'hard stop', i, px
+        if (cc[i] / ep - 1) * 100 >= 1.0 and _proof_sim_bars_ok(ts, op, cc, i, ent_min) and i + 1 < n:
+            px = op[i + 1]
+            return 'selesai', (px / ep - 1) * 100 - 0.2, 'QuickBear', i + 1, px
+        if el % _PROOF_SIM_H4 == 0 and k == 15:
+            return 'selesai', (cc[i] / ep - 1) * 100 - 0.2, 'batas 60 jam', i, cc[i]
+    last = cc[n - 1]
+    return 'berjalan', (last / ep - 1) * 100 - 0.2, 'mengambang', n - 1, last
+
+
+def _proof_fetch_1m(symbol, start_ms, end_ms):
+    """Public 1-minute klines from start_ms to end_ms (closed bars only). List of rows or None."""
+    rows = []
+    cur = int(start_ms)
+    now_ms = int(time.time() * 1000)
+    for _ in range(6):
+        r = _binance_get("/api/v3/klines", params={'symbol': symbol, 'interval': '1m', 'startTime': cur, 'limit': 1000}, timeout=20)
+        if r is None:
+            return None
+        data = r.json()
+        if not isinstance(data, list) or not data:
+            break
+        for k in data:
+            if float(k[6]) < now_ms and int(k[0]) <= end_ms:
+                rows.append(k)
+        last_open = int(data[-1][0])
+        if len(data) < 1000 or last_open >= end_ms:
+            break
+        cur = last_open + 60000
+    return rows or None
+
+
+def _proof_sim_atr_pct(symbol, tms):
+    """Fallback ATR% (Wilder 14 on closed 4h candles before the event) for events without a recorded atr_pct."""
+    r = _binance_get("/api/v3/klines", params={'symbol': symbol, 'interval': '4h', 'endTime': int(tms), 'limit': 120}, timeout=20)
+    if r is None:
+        return None
+    data = r.json()
+    rows = [k for k in data if int(k[0]) + _PROOF_SIM_H4 <= tms]
+    if len(rows) < 20:
+        return None
+    h = [float(k[2]) for k in rows]
+    l = [float(k[3]) for k in rows]
+    c = [float(k[4]) for k in rows]
+    tr = [h[0] - l[0]] + [max(h[i] - l[i], abs(h[i] - c[i - 1]), abs(l[i] - c[i - 1])) for i in range(1, len(c))]
+    a = sum(tr[:14]) / 14.0
+    for i in range(14, len(tr)):
+        a = (a * 13 + tr[i]) / 14.0
+    return a / c[-1] * 100.0
+
+
+def proof_sim_event(ev, now_ts=None):
+    """Compute and store ev['sim'] for one event. Return True when stored."""
+    now_ts = time.time() if now_ts is None else now_ts
+    sym = ev['symbol']
+    ep = ev.get('price_at_block')
+    if not ep:
+        return False
+    tms = int(ev['ts_epoch'] * 1000)
+    atr = (ev.get('indicators') or {}).get('atr_pct')
+    if atr is None:
+        atr = _proof_sim_atr_pct(sym, tms)
+    if atr is None:
+        return False
+    hsp = hard_stop_pct(float(atr), PROOF_STRATEGY_KEY)[2]
+    t0 = int((tms // 60000 + 1) * 60000)
+    rows = _proof_fetch_1m(sym, (tms // 60000) * 60000, t0 + 15 * _PROOF_SIM_H4 + 120000)
+    if not rows or len(rows) < 3:
+        return False
+    ts = [int(k[0]) for k in rows]
+    op = [float(k[1]) for k in rows]
+    hi = [float(k[2]) for k in rows]
+    lo = [float(k[3]) for k in rows]
+    cc = [float(k[4]) for k in rows]
+    if ts[0] != (tms // 60000) * 60000:
+        return False
+    cc[0] = float(ep)
+    st, pct, why, ix, xp = proof_sim_walk(ts, op, hi, lo, cc, float(ep), t0, hsp)
+    with _PROOF_LOCK:
+        ev['sim'] = {'status': st, 'pct': round(pct, 3), 'why': why, 'hold_h': round((ts[ix] - t0) / 3.6e6, 1), 'hs': round(hsp, 2), 'ts': now_ts}
+        _proof_save_events()
+    return True
+
+
+def proof_sim_cycle(now_ts=None, max_events=None):
+    """Simulate up to max_events events per cycle (oldest first). Returns the number stored. Never raises."""
+    n_ok = 0
+    try:
+        now_ts = time.time() if now_ts is None else now_ts
+        max_events = PROOF_SIM_MAX_PER_CYCLE if max_events is None else max_events
+        with _PROOF_LOCK:
+            evs = list(_proof_load_events())
+        todo = []
+        for ev in evs:
+            sm = ev.get('sim') or {}
+            if sm.get('status') == 'selesai':
+                continue
+            if now_ts - (ev.get('ts_epoch') or now_ts) < PROOF_SIM_MIN_AGE:
+                continue
+            if sm and now_ts - sm.get('ts', 0) < PROOF_SIM_RETRY:
+                continue
+            todo.append(ev)
+        todo.sort(key=lambda e: e.get('ts_epoch') or 0)
+        for ev in todo[:max_events]:
+            try:
+                if proof_sim_event(ev, now_ts):
+                    n_ok += 1
+            except Exception as e:
+                try: log(f"WARN [PROOF-SIM] {ev.get('symbol')}: {e}")
+                except Exception: pass
+        if n_ok:
+            log(f"[PROOF-SIM] {n_ok} kejadian dihitung ulang (sisa {max(len(todo) - n_ok, 0)})")
+    except Exception as e:
+        try: log(f"WARN [PROOF-SIM] siklus: {e}")
+        except Exception: pass
+    return n_ok
+
+
+def _proof_sim_stats(evs):
+    xs = [e['sim']['pct'] for e in evs if (e.get('sim') or {}).get('status') == 'selesai']
+    run = len([e for e in evs if (e.get('sim') or {}).get('status') == 'berjalan'])
+    out = {'n': len(xs), 'n_running': run, 'n_wait': len(evs) - len(xs) - run}
+    if xs:
+        w = sum(v for v in xs if v > 0)
+        l = sum(v for v in xs if v < 0)
+        out.update({'wins': sum(1 for v in xs if v > 0), 'win_sum': round(w, 2), 'loss_sum': round(l, 2), 'net': round(sum(xs), 2),
+                    'avg': round(sum(xs) / len(xs), 3), 'worst': round(min(xs), 2), 'pf': round(w / -l, 2) if l < 0 else None})
+    return out
+
+
 def run_thread_proof_outcomes():
     time.sleep(60)
     try:
@@ -1870,6 +2047,10 @@ def run_thread_proof_outcomes():
         except Exception as e:
             try: log(f"WARN [PROOF] outcome tracker error: {e}")
             except Exception: pass
+        try:
+            proof_sim_cycle()   # 30/12 'proof-sim-result': display only
+        except Exception:
+            pass
         time.sleep(PROOF_OUTCOME_INTERVAL)
 
 
@@ -29255,7 +29436,13 @@ window.addEventListener('load', function(){ restoreCtFilters(); loadClosedTrades
             'Rata-rata sesudah 4 jam: ' + (l.avg_p4h === null || l.avg_p4h === undefined ? '-' : proofPctText(l.avg_p4h)),
             'Rata-rata sesudah 24 jam: ' + (l.avg_p24h === null || l.avg_p24h === undefined ? '-' : proofPctText(l.avg_p24h))
         ]);
-        proofCard(host, 'Vonis', ['Diisi pada hari ke-3 setelah simulasi, yaitu Senin 28/12/2026 malam (WIB).', 'Simulasi dimulai Jumat 25/12/2026 sore (WIB).']);
+        var ss = data.sim_summary || {};
+        function simLine(nm, x) {
+            if (!x || !x.n) return nm + ': belum ada hasil simulasi selesai' + (x && x.n_running ? ' (' + x.n_running + ' masih berjalan)' : '') + '.';
+            return nm + ': ' + x.n + ' deal selesai, menang ' + x.wins + ', rata-rata ' + proofPctText(x.avg) + ', net ' + proofPctText(x.net) + ', PF ' + (x.pf === null || x.pf === undefined ? '-' : proofNum(x.pf, 2)) + ', terburuk ' + proofPctText(x.worst) + (x.n_running ? ' (' + x.n_running + ' masih berjalan)' : '');
+        }
+        proofCard(host, 'Hasil simulasi deal penuh (aturan keluar live, biaya 0,2%)', [simLine('Diblokir', ss.blocked), simLine('Lolos', ss.lolos), 'Dihitung otomatis oleh bot sesudah kejadian berumur 1 jam. Deal selesai bila kena hard stop atau QuickBear atau batas 60 jam.']);
+        proofCard(host, 'Vonis hari ke-3 (28/12/2026)', [((data.summary || {}).verdict) || 'Belum ada vonis.']);
     }
     function proofRenderPerf(pe) {
         var host = document.getElementById('proof-perf-cards');
@@ -29543,6 +29730,13 @@ window.addEventListener('load', function(){ restoreCtFilters(); loadClosedTrades
         td.appendChild(b1); td.appendChild(b2);
         if (idx !== undefined && tr.children && tr.children[idx]) tr.insertBefore(td, tr.children[idx]); else tr.appendChild(td);
     }
+    function proofSimCell(tr, sm) {
+        if (!sm) { proofCell(tr, 'dihitung otomatis (menunggu)', 'var(--muted)'); return; }
+        var v = Number(sm.pct);
+        var txt = (v > 0 ? 'untung ' : (v < 0 ? 'rugi ' : '')) + Math.abs(v).toFixed(2).replace('.', ',') + '%';
+        if (sm.status === 'selesai') proofCell(tr, txt + ' (' + sm.why + ', ' + String(sm.hold_h).replace('.', ',') + ' jam)', v > 0 ? '#2ecc71' : (v < 0 ? '#ff4f6a' : 'var(--text)'));
+        else proofCell(tr, 'berjalan, sementara ' + txt + ' (' + String(sm.hold_h).replace('.', ',') + ' jam)', 'var(--muted)');
+    }
     function proofRenderEvents(rows) {
         var tb = document.getElementById('proof-events-tbody');
         tb.textContent = '';
@@ -29563,7 +29757,7 @@ window.addEventListener('load', function(){ restoreCtFilters(); loadClosedTrades
             proofPctCell(tr, e.price_at_block, o.p48h);
             proofPctCell(tr, e.price_at_block, o.hi);
             proofPctCell(tr, e.price_at_block, o.lo);
-            proofCell(tr, 'diisi Senin 28/12 malam', 'var(--muted)');
+            proofSimCell(tr, e.sim);
             proofBtnCell(tr, e, 2);
             tb.appendChild(tr);
         });
