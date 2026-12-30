@@ -122,7 +122,7 @@
 ## Riwayat Patch
 
 ### 30/12/2026 proof-chart-buttons-all
-Panel 2, 3 dan 4 di tab PROOF (percobaan performa, B6 bayangan, FlushRebound-4h bayangan) kini punya kolom Grafik dengan tombol Open Chart dan Chart Deal seperti panel 1. Chart Deal memakai /api/deal_chart (candle 4h). Baris B6 membawa harga masuk (entry). Hanya tampilan, tanpa order. Rollback: tag PRE-proof-chart-buttons-all. Commit: (hash menyusul)
+Panel 2, 3 dan 4 di tab PROOF (percobaan performa, B6 bayangan, FlushRebound-4h bayangan) kini punya kolom Grafik dengan tombol Open Chart dan Chart Deal seperti panel 1. Chart Deal memakai /api/deal_chart (candle 4h). Baris B6 membawa harga masuk (entry). Hanya tampilan, tanpa order. Rollback: tag PRE-proof-chart-buttons-all. Commit: a1dc399
 
 
 ### 30/12/2026 flush-shadow (pengamatan bayangan strategi baru FlushRebound-4h, TANPA order)
