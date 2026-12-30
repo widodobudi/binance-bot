@@ -2846,6 +2846,16 @@ def apply_one_time_config_migrations():
         # 28/12/2026 'tc4h-base-20' (Mas Budi, after the Front Liners review: "SETUJU KURANGI BASE ORDER SIZE NYA" -> 20 USD): TrenKonfirmasi-4h base 30 -> 20 (REMARK old value: 30).
         # Reason: the backtest itself is never positive per dollar (minus 0.15% per deal, profit factor 0.93) and live is 7 deals, average minus 1.88%, 2 hard stops. Later dashboard edits are kept.
         "tc4h_base_usd_20_20261228":            ("trend_confirm_4h", "base_usd", 20),
+        # 31/12/2026 'bankroll-150-optionC' (Mas Budi: balance reduced from about USDT 400 to Rp 2.5 million, about USDT 150; he chose option "C", weighted to the strategies that did best in the backtests):
+        # PanicBounce-4h base 30 -> 20 (slots stay 3), TG-CalmOverbought-4h base 40 -> 25 and slots 5 -> 2, Wyckoff-Spring-4h base 30 -> 10 and slots 4 -> 2, TrenKonfirmasi-4h base 20 -> 10 and slots 4 -> 1.
+        # Worst case all slots full: 60 + 50 + 20 + 10 = USDT 140. REMARK old values: PB 30/3, TG 40/5, WK 30/4, TC4H 20/4. Open deals keep running; later dashboard edits are kept.
+        "pb4h_base_usd_20_20261231":            ("panic_bounce_4h",   "base_usd", 20),
+        "tgcalm_base_usd_25_20261231":          ("tg_calm_4h",        "base_usd", 25),
+        "tgcalm_max_deals_2_20261231":          ("tg_calm_4h",        "max_deals", 2),
+        "wyckoff_base_usd_10_20261231":         ("wyckoff_spring_4h", "base_usd", 10),
+        "wyckoff_max_deals_2_20261231":         ("wyckoff_spring_4h", "max_deals", 2),
+        "tc4h_base_usd_10_20261231":            ("trend_confirm_4h",  "base_usd", 10),
+        "tc4h_max_deals_1_20261231":            ("trend_confirm_4h",  "max_deals", 1),
     }
     try:
         done = {}
