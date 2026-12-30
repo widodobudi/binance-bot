@@ -121,6 +121,10 @@
 
 ## Riwayat Patch
 
+### 30/12/2026 numgate-sideways
+Status sideways (ADX 14 Wilder di bawah 25, nilai cocok dengan hitungan uji) ditambahkan ke informasi tren 4 jam untuk AI TrenKonfirmasi-4h (tahap 1 dan 2). Atas permintaan Mas Budi AI diberi PENEGASAN bahwa pemilik tidak mengizinkan open long pada koin yang masih sideways kecuali jelas sudah keluar dari sideways. Bukan gerbang keras: AI memutuskan, keputusannya dicatat di PROOF panel 5 (kartu Sideways dan keputusan AI, kolom Sideways). Uji historis (30/12) belum membuktikan aturan ini menguntungkan (ADX di bawah 25: net minus 40,2 menjadi minus 7,4, belum terbukti). Saklar: NUMGATE_SIDEWAYS_STRICT=0 (info saja tanpa penegasan), NUMGATE_SIDEWAYS_ADX (ambang), NUMGATE_AI_INFO=0 (matikan semua). Rollback: tag PRE-numgate-sideways. Commit: (hash menyusul)
+
+
 ### 30/12/2026 proof-sim-result
 Kolom "Hasil simulasi" di tabel koin diblokir (PROOF) kini terisi otomatis: bot menghitung hasil deal penuh seandainya deal dibuka di harga kejadian dengan aturan keluar live (hard stop tier ATR kali 1,5 batas 10,8 persen, QuickBear 1 persen, batas 60 jam, biaya 0,2 persen) dari kline 1 menit publik, tiap kejadian berumur 1 jam atau lebih, 2 kejadian per siklus 5 menit, disimpan di event.sim. Kartu "Hasil simulasi deal penuh" dan kartu Vonis hari ke-3 menampilkan ringkasannya. Dicocokkan dengan 15 hasil agen 28/12: 15 dari 15 sama. Hanya tampilan dan catatan, tanpa order. Rollback: tag PRE-proof-sim-result. Commit: c261392
 

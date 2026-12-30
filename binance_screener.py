@@ -29322,6 +29322,7 @@ window.addEventListener('load', function(){ restoreCtFilters(); loadClosedTrades
                     <li><b>Tiap deal TrenKonfirmasi-4h baru</b> yang dibuka dicatat satu kali dengan keadaan trennya: harga di atas EMA20 dan EMA50, arah Supertrend, jatuh 60 hari, dan dasar naik.</li>
                     <li><b>Saat deal tertutup</b> hasilnya (untung atau rugi dan alasan tutup) ditambahkan ke barisnya.</li>
                     <li><b>Tiap keputusan AI</b> (OPEN atau SKIP) dicatat bersama keadaan trennya, supaya terlihat apakah AI lebih sering SKIP saat trennya turun.</li>
+                    <li><b>Status sideways</b> (ADX 14 di bawah 25) juga dihitung. Atas permintaan Mas Budi (30/12) AI diberi penegasan bahwa pemilik tidak mengizinkan open long pada koin yang masih sideways, kecuali jelas sudah keluar dari sideways. Ini bukan gerbang keras: AI yang memutuskan dan keputusannya dicatat.</li>
                     <li><b>Pencatatan deal berhenti di 15 deal.</b> Setelah itu tidak ada yang berubah sendiri.</li>
                 </ul>
                 <div style="font-weight:700;color:var(--text);margin:8px 0 2px">Cara membacanya</div>
@@ -29336,10 +29337,10 @@ window.addEventListener('load', function(){ restoreCtFilters(); loadClosedTrades
             <div style="overflow-x:auto;margin-bottom:12px"><table style="width:100%;border-collapse:collapse">
                 <thead><tr style="text-align:left;color:var(--muted);border-bottom:1px solid var(--border)">
                     <th style="padding:4px 6px">#</th><th style="padding:4px 6px">Dibuka (WIB)</th><th style="padding:4px 6px">Koin</th><th style="padding:4px 6px">Grafik</th><th style="padding:4px 6px">Di atas EMA20</th><th style="padding:4px 6px">Di atas EMA50</th>
-                    <th style="padding:4px 6px">Supertrend</th><th style="padding:4px 6px">Jatuh 60 hari</th><th style="padding:4px 6px">Dasar naik</th><th style="padding:4px 6px">Syarat dasar (V5)</th><th style="padding:4px 6px">Syarat lengkap (V3)</th>
+                    <th style="padding:4px 6px">Supertrend</th><th style="padding:4px 6px">Jatuh 60 hari</th><th style="padding:4px 6px">Dasar naik</th><th style="padding:4px 6px">Sideways (ADX)</th><th style="padding:4px 6px">Syarat dasar (V5)</th><th style="padding:4px 6px">Syarat lengkap (V3)</th>
                     <th style="padding:4px 6px">Hasil deal</th><th style="padding:4px 6px">Alasan tutup</th>
                 </tr></thead>
-                <tbody id="proof-numgate-tbody"><tr><td colspan="13" style="padding:8px;color:var(--muted)">Memuat...</td></tr></tbody>
+                <tbody id="proof-numgate-tbody"><tr><td colspan="14" style="padding:8px;color:var(--muted)">Memuat...</td></tr></tbody>
             </table></div>
             </div>
         </div>
@@ -29550,7 +29551,7 @@ window.addEventListener('load', function(){ restoreCtFilters(); loadClosedTrades
         var tb = document.getElementById('proof-numgate-tbody');
         if (!host || !tb) return;
         host.textContent = ''; tb.textContent = '';
-        if (!b) { proofCard(host, 'Tren 4 jam ke AI', ['Data belum tersedia.']); proofEmptyRow(tb, 13, 'Data belum tersedia.'); return; }
+        if (!b) { proofCard(host, 'Tren 4 jam ke AI', ['Data belum tersedia.']); proofEmptyRow(tb, 14, 'Data belum tersedia.'); return; }
         var yn = function(v) { return v === null || v === undefined ? '-' : (v ? 'ya' : 'tidak'); };
         var st = b.state === 'selesai' ? 'SELESAI: ' + b.recorded + ' dari ' + b.target + ' deal sudah tertutup, siap ditinjau bersama Claude' :
                  (b.state === 'mati' ? 'DIMATIKAN (NUMGATE_AI_INFO=0, AI tidak menerima info ini)' : 'BERJALAN: ' + b.recorded + ' dari ' + b.target + ' deal tercatat, ' + b.closed + ' sudah tertutup');
@@ -29562,7 +29563,9 @@ window.addEventListener('load', function(){ restoreCtFilters(); loadClosedTrades
         proofCard(host, 'Hasil deal menurut syarat', gl('Syarat dasar (V5)', b.v5 || {yes: {n: 0}, no: {n: 0}}).concat(gl('Syarat lengkap (V3)', b.v3 || {yes: {n: 0}, no: {n: 0}})));
         var d5 = b.dec_v5 || {yes: {}, no: {}};
         proofCard(host, 'Keputusan AI (' + (b.n_dec || 0) + ' keputusan dicatat)', ['Syarat dasar terpenuhi: OPEN ' + (d5.yes.open || 0) + ', SKIP ' + (d5.yes.skip || 0), 'Syarat dasar tidak terpenuhi: OPEN ' + (d5.no.open || 0) + ', SKIP ' + (d5.no.skip || 0), 'Tanpa data tren: ' + (d5.unknown || 0)]);
-        if (!b.rows || !b.rows.length) { proofEmptyRow(tb, 13, 'Belum ada deal TrenKonfirmasi-4h baru sejak percobaan dimulai.'); return; }
+        var dsw = b.dec_sw || {yes: {}, no: {}};
+        proofCard(host, 'Sideways dan keputusan AI (ADX di bawah ' + (b.sw_adx || 25) + (b.sw_strict ? ', AI diberi penegasan menolak' : ', tanpa penegasan') + ')', ['Koin sideways: OPEN ' + (dsw.yes.open || 0) + ', SKIP ' + (dsw.yes.skip || 0), 'Koin tidak sideways: OPEN ' + (dsw.no.open || 0) + ', SKIP ' + (dsw.no.skip || 0), 'Bila koin sideways masih di-OPEN oleh AI itu tercatat di sini sebagai pengecualian.']);
+        if (!b.rows || !b.rows.length) { proofEmptyRow(tb, 14, 'Belum ada deal TrenKonfirmasi-4h baru sejak percobaan dimulai.'); return; }
         var total = b.rows.length;
         b.rows.forEach(function(r, i) {
             var tr = document.createElement('tr');
@@ -29575,6 +29578,7 @@ window.addEventListener('load', function(){ restoreCtFilters(); loadClosedTrades
             proofCell(tr, r.st_up === null || r.st_up === undefined ? '-' : (r.st_up ? 'naik' : 'turun'));
             proofCell(tr, r.drop === null || r.drop === undefined ? '-' : proofNum(r.drop, 1) + '%');
             proofCell(tr, yn(r.hl));
+            proofCell(tr, r.sw === null || r.sw === undefined ? '-' : (r.sw ? 'ya (ADX ' + proofNum(r.adx, 1) + ')' : 'tidak (ADX ' + proofNum(r.adx, 1) + ')'), r.sw ? '#ff4f6a' : 'var(--text)');
             proofCell(tr, yn(r.v5));
             proofCell(tr, yn(r.v3));
             if (r.closed) proofCell(tr, (r.profit_pct > 0 ? 'untung ' : (r.profit_pct < 0 ? 'rugi ' : '')) + Math.abs(r.profit_pct).toFixed(2).replace('.', ',') + '%', r.profit_pct > 0 ? '#2ecc71' : (r.profit_pct < 0 ? '#ff4f6a' : 'var(--text)'));
@@ -45385,6 +45389,8 @@ def perf_exp_build():
 # Switch off = Railway variable NUMGATE_AI_INFO=0 (no code change). After 15 deals nothing changes by itself.
 NUMGATE_AI_ENABLED = os.environ.get('NUMGATE_AI_INFO', '1').strip().lower() not in ('0', 'false', 'no', 'off')
 NUMGATE_AI_LABELS = ('TrenKonfirmasi-4h',)
+NUMGATE_SIDEWAYS_ADX = float(os.environ.get('NUMGATE_SIDEWAYS_ADX', '25') or 25)   # 30/12 'numgate-sideways': ADX(14) below this = still sideways
+NUMGATE_SIDEWAYS_STRICT = os.environ.get('NUMGATE_SIDEWAYS_STRICT', '1').strip().lower() not in ('0', 'false', 'no', 'off')   # owner's stated preference to the AI
 NUMGATE_EXP_TARGET = int(os.environ.get('NUMGATE_EXP_TARGET', '15') or 15)
 NUMGATE_EXP_FILE = os.path.join(DATA_DIR, "numgate_experiment.json")
 _NUMGATE_LOCK = threading.Lock()
@@ -45464,7 +45470,18 @@ def numgate_state(symbol):
         drop = 1.0 - float(c.iloc[-360:].min()) / float(h.iloc[-360:].max())
         hl = bool(float(l.iloc[-12:].min()) > float(l.iloc[-24:-12].min()))
         base = close > e20 and close > e50 and st_up
-        st = {'ts': int(ts[-1]), 'close': close, 'gap20': (close / e20 - 1.0) * 100.0, 'gap50': (close / e50 - 1.0) * 100.0,
+        up_ = h.diff()
+        dn_ = -l.diff()
+        pdm = up_.where((up_ > dn_) & (up_ > 0), 0.0)
+        mdm = dn_.where((dn_ > up_) & (dn_ > 0), 0.0)
+        pc_ = c.shift(1)
+        tr_ = pd.concat([h - l, (h - pc_).abs(), (l - pc_).abs()], axis=1).max(axis=1)
+        a14 = tr_.ewm(alpha=1 / 14, adjust=False).mean()
+        pdi = 100 * pdm.ewm(alpha=1 / 14, adjust=False).mean() / a14
+        mdi = 100 * mdm.ewm(alpha=1 / 14, adjust=False).mean() / a14
+        dx = 100 * (pdi - mdi).abs() / (pdi + mdi).replace(0, np.nan)
+        adx = float(dx.ewm(alpha=1 / 14, adjust=False).mean().iloc[-1])
+        st = {'ts': int(ts[-1]), 'adx': adx, 'sw': bool(adx < NUMGATE_SIDEWAYS_ADX), 'close': close, 'gap20': (close / e20 - 1.0) * 100.0, 'gap50': (close / e50 - 1.0) * 100.0,
               'a20': close > e20, 'a50': close > e50, 'st_up': bool(st_up), 'drop': drop * 100.0, 'hl': hl,
               'v5': bool(base), 'v3': bool(base and drop >= 0.20 and hl), 'v1': bool(base and drop >= 0.30 and hl)}
         with _NUMGATE_LOCK:
@@ -45480,6 +45497,15 @@ def _ng_yn(b):
     return 'ya' if b else 'tidak'
 
 
+def _ng_sw_note(s):
+    """Owner's stated preference about sideways coins, written for the AI (only when the coin is sideways and the strict switch is on)."""
+    if not (s.get('sw') and NUMGATE_SIDEWAYS_STRICT):
+        return ""
+    return ("PENEGASAN PEMILIK BOT (Mas Budi): pemilik TIDAK mengizinkan open long pada koin yang masih sideways. Koin ini berstatus SIDEWAYS, jadi jawab SKIP. "
+            "Hanya boleh OPEN bila ada alasan yang jelas dan kuat bahwa koin sudah KELUAR dari sideways (misalnya harga tutup menembus batas atas rentang beberapa candle terakhir dengan volume kuat) "
+            "dan sebutkan alasan itu eksplisit di jawaban. Catatan: uji historis belum membuktikan aturan ini menguntungkan, tetapi itu preferensi pemilik.\n")
+
+
 def numgate_ai_text(symbol):
     """Multi-line block for ai_decision_open (stage 1). '' when disabled or no data (fail-open). Information only."""
     try:
@@ -45491,6 +45517,7 @@ def numgate_ai_text(symbol):
         g20 = f"{abs(s['gap20']):.2f}".replace('.', ',') + '% ' + ('di atas' if s['gap20'] >= 0 else 'di bawah')
         g50 = f"{abs(s['gap50']):.2f}".replace('.', ',') + '% ' + ('di atas' if s['gap50'] >= 0 else 'di bawah')
         _dr = f"{s['drop']:.1f}".replace('.', ',')
+        _adx_txt = f"{s['adx']:.1f}".replace('.', ',')
         log(f"[NUMGATE-INFO] {symbol} EMA20 {_ng_yn(s['a20'])} EMA50 {_ng_yn(s['a50'])} Supertrend {'naik' if s['st_up'] else 'turun'} jatuh60h {s['drop']:.1f}% dasar_naik {_ng_yn(s['hl'])} V5 {_ng_yn(s['v5'])} V3 {_ng_yn(s['v3'])}")
         return (
             "Keadaan tren 4 jam koin ini (informasi tambahan, BUKAN syarat wajib; dihitung dari candle 4 jam yang baru tutup):\n"
@@ -45498,8 +45525,10 @@ def numgate_ai_text(symbol):
             f"- Supertrend (10,3): {'naik' if s['st_up'] else 'turun'}.\n"
             f"- Dalam 60 hari terakhir harga jatuh {_dr}% dari titik tertinggi ke titik terendah; dasar 12 candle terakhir lebih tinggi dari 12 candle sebelumnya: {_ng_yn(s['hl'])}.\n"
             f"- Ringkasan: harga di atas EMA20 dan EMA50 serta Supertrend naik = {_ng_yn(s['v5'])}; ditambah jatuh minimal 20% dan dasar naik = {_ng_yn(s['v3'])}.\n"
-            "Cara membaca: pada 725 deal TrenKonfirmasi-4h lama (2022 sampai 2026) deal yang memenuhi tiga syarat pertama hasil bersihnya lebih baik, tetapi sekitar 28% deal yang akhirnya untung juga tidak memenuhinya. "
-            "Jadi ini hanya informasi: jangan dijadikan alasan tunggal untuk OPEN maupun SKIP dan timbang bersama indikator lain.\n"
+            f"- Kondisi sideways: ADX(14) = {_adx_txt} (di bawah {NUMGATE_SIDEWAYS_ADX:g} berarti belum ada tren, koin masih sideways). STATUS SIDEWAYS: {_ng_yn(s['sw']).upper()}.\n"
+            + _ng_sw_note(s) +
+            "Cara membaca tiga syarat tren di atas: pada 725 deal TrenKonfirmasi-4h lama (2022 sampai 2026) deal yang memenuhi tiga syarat pertama hasil bersihnya lebih baik, tetapi sekitar 28% deal yang akhirnya untung juga tidak memenuhinya. "
+            "Jadi tiga syarat itu hanya informasi: jangan dijadikan alasan tunggal untuk OPEN maupun SKIP dan timbang bersama indikator lain.\n"
         )
     except Exception:
         return ""
@@ -45514,7 +45543,8 @@ def numgate_ai_compact(symbol):
         if not s:
             return ""
         return (f" | Tren4h EMA20 {_ng_yn(s['a20'])}, EMA50 {_ng_yn(s['a50'])}, Supertrend {'naik' if s['st_up'] else 'turun'}, "
-                f"jatuh60h {s['drop']:.0f}%, dasar naik {_ng_yn(s['hl'])}")
+                f"jatuh60h {s['drop']:.0f}%, dasar naik {_ng_yn(s['hl'])}, sideways {_ng_yn(s['sw'])} (ADX {s['adx']:.0f})"
+                + (" -> pemilik TIDAK mengizinkan open long pada koin sideways" if (s.get('sw') and NUMGATE_SIDEWAYS_STRICT) else ""))
     except Exception:
         return ""
 
@@ -45547,7 +45577,7 @@ def numgate_exp_register(symbol, candle_open_ms=None):
         s = numgate_state(symbol) or {}
         row = {'symbol': symbol, 'open_epoch': now_t, 'open_wib': now_wib().strftime('%Y-%m-%d %H:%M:%S'),
                'a20': s.get('a20'), 'a50': s.get('a50'), 'st_up': s.get('st_up'), 'drop': (round(s['drop'], 2) if s.get('drop') is not None else None),
-               'hl': s.get('hl'), 'v5': s.get('v5'), 'v3': s.get('v3'), 'v1': s.get('v1')}
+               'hl': s.get('hl'), 'v5': s.get('v5'), 'v3': s.get('v3'), 'v1': s.get('v1'), 'adx': (round(s['adx'], 1) if s.get('adx') is not None else None), 'sw': s.get('sw')}
         with _NUMGATE_LOCK:
             d = _numgate_load()
             if len(d['deals']) >= NUMGATE_EXP_TARGET:
@@ -45567,7 +45597,7 @@ def numgate_decision_log(symbol, strategy, decision):
         if not NUMGATE_AI_ENABLED or strategy not in NUMGATE_AI_LABELS:
             return
         s = numgate_state(symbol) or {}
-        rec = {'wib': now_wib().strftime('%Y-%m-%d %H:%M'), 'symbol': symbol, 'v5': s.get('v5'), 'v3': s.get('v3'), 'st_up': s.get('st_up'),
+        rec = {'wib': now_wib().strftime('%Y-%m-%d %H:%M'), 'symbol': symbol, 'v5': s.get('v5'), 'v3': s.get('v3'), 'sw': s.get('sw'), 'adx': (round(s['adx'], 1) if s.get('adx') is not None else None), 'st_up': s.get('st_up'),
                'drop': (round(s['drop'], 1) if s.get('drop') is not None else None), 'decision': 'OPEN' if decision else 'SKIP'}
         with _NUMGATE_LOCK:
             d = _numgate_load()
@@ -45588,7 +45618,7 @@ def numgate_exp_build():
         for x in d['deals']:
             res = _perf_exp_closed_result(x['symbol'], float(x.get('open_epoch', 0)))
             rows.append({'symbol': x['symbol'], 'open_wib': x.get('open_wib'), 'a20': x.get('a20'), 'a50': x.get('a50'), 'st_up': x.get('st_up'),
-                         'drop': x.get('drop'), 'hl': x.get('hl'), 'v5': x.get('v5'), 'v3': x.get('v3'), 'closed': res is not None,
+                         'drop': x.get('drop'), 'hl': x.get('hl'), 'v5': x.get('v5'), 'v3': x.get('v3'), 'adx': x.get('adx'), 'sw': x.get('sw'), 'closed': res is not None,
                          'profit_pct': res[0] if res else None, 'reason': res[1] if res else None, 'close_wib': res[2] if res else None})
         done = [r for r in rows if r['closed']]
         def _grp(flag):
@@ -45601,7 +45631,7 @@ def numgate_exp_build():
         def _dc(flag):
             out = {}
             for yn in (True, False):
-                sub = [x for x in dec if x.get('v5' if flag == 'v5' else 'v3') is yn]
+                sub = [x for x in dec if x.get(flag) is yn]
                 out['yes' if yn else 'no'] = {'open': len([x for x in sub if x['decision'] == 'OPEN']), 'skip': len([x for x in sub if x['decision'] == 'SKIP'])}
             out['unknown'] = len([x for x in dec if x.get('v5') is None])
             return out
@@ -45615,7 +45645,7 @@ def numgate_exp_build():
             state = 'berjalan'
         return {'enabled': bool(NUMGATE_AI_ENABLED), 'target': NUMGATE_EXP_TARGET, 'recorded': n_rec, 'closed': len(done), 'state': state,
                 'started_wib': d.get('started_wib'), 'rows': list(reversed(rows)), 'v5': _grp('v5'), 'v3': _grp('v3'),
-                'dec_v5': _dc('v5'), 'dec_v3': _dc('v3'), 'n_dec': len(dec), 'recent_dec': list(reversed(dec[-12:])),
+                'dec_v5': _dc('v5'), 'dec_v3': _dc('v3'), 'dec_sw': _dc('sw'), 'sw_adx': NUMGATE_SIDEWAYS_ADX, 'sw_strict': bool(NUMGATE_SIDEWAYS_STRICT), 'n_dec': len(dec), 'recent_dec': list(reversed(dec[-12:])),
                 'avg_all': round(sum(allv) / len(allv), 3) if allv else None,
                 'win_all': round(100.0 * sum(1 for v in allv if v > 0) / len(allv), 1) if allv else None}
     except Exception as e:
