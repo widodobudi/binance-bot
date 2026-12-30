@@ -29440,7 +29440,7 @@ window.addEventListener('load', function(){ restoreCtFilters(); loadClosedTrades
         var ss = data.sim_summary || {};
         function simLine(nm, x) {
             if (!x || !x.n) return nm + ': belum ada hasil simulasi selesai' + (x && x.n_running ? ' (' + x.n_running + ' masih berjalan)' : '') + '.';
-            return nm + ': ' + x.n + ' deal selesai, menang ' + x.wins + ', rata-rata ' + proofPctText(x.avg) + ', net ' + proofPctText(x.net) + ', PF ' + (x.pf === null || x.pf === undefined ? '-' : proofNum(x.pf, 2)) + ', terburuk ' + proofPctText(x.worst) + (x.n_running ? ' (' + x.n_running + ' masih berjalan)' : '');
+            return nm + ': ' + x.n + ' deal selesai, menang ' + x.wins + ', rata-rata ' + proofResPct(x.avg) + ', net ' + proofResPct(x.net) + ', PF ' + (x.pf === null || x.pf === undefined ? '-' : proofNum(x.pf, 2)) + ', terburuk ' + proofResPct(x.worst) + (x.n_running ? ' (' + x.n_running + ' masih berjalan)' : '');
         }
         proofCard(host, 'Hasil simulasi deal penuh (aturan keluar live, biaya 0,2%)', [simLine('Diblokir', ss.blocked), simLine('Lolos', ss.lolos), 'Dihitung otomatis oleh bot sesudah kejadian berumur 1 jam. Deal selesai bila kena hard stop atau QuickBear atau batas 60 jam.']);
         proofCard(host, 'Vonis hari ke-3 (28/12/2026)', [((data.summary || {}).verdict) || 'Belum ada vonis.']);
@@ -29555,9 +29555,9 @@ window.addEventListener('load', function(){ restoreCtFilters(); loadClosedTrades
         var yn = function(v) { return v === null || v === undefined ? '-' : (v ? 'ya' : 'tidak'); };
         var st = b.state === 'selesai' ? 'SELESAI: ' + b.recorded + ' dari ' + b.target + ' deal sudah tertutup, siap ditinjau bersama Claude' :
                  (b.state === 'mati' ? 'DIMATIKAN (NUMGATE_AI_INFO=0, AI tidak menerima info ini)' : 'BERJALAN: ' + b.recorded + ' dari ' + b.target + ' deal tercatat, ' + b.closed + ' sudah tertutup');
-        proofCard(host, 'Kemajuan', [st, 'Dimulai: ' + (b.started_wib || '-') + ' WIB', 'Rata-rata hasil deal tertutup: ' + (b.avg_all === null || b.avg_all === undefined ? '-' : proofPctText(b.avg_all)), 'Yang untung: ' + (b.win_all === null || b.win_all === undefined ? '-' : proofNum(b.win_all, 1) + '%')]);
+        proofCard(host, 'Kemajuan', [st, 'Dimulai: ' + (b.started_wib || '-') + ' WIB', 'Rata-rata hasil deal tertutup: ' + proofResPct(b.avg_all), 'Yang untung: ' + (b.win_all === null || b.win_all === undefined ? '-' : proofNum(b.win_all, 1) + '%')]);
         function gl(name, g) {
-            var f = function(x) { return x.n + ' deal tertutup, rata-rata ' + (x.avg === null || x.avg === undefined ? '-' : proofPctText(x.avg)) + ', untung ' + (x.win === null || x.win === undefined ? '-' : proofNum(x.win, 1) + '%'); };
+            var f = function(x) { return x.n + ' deal tertutup, rata-rata ' + (x.avg === null || x.avg === undefined ? '-' : proofResPct(x.avg)) + ', untung ' + (x.win === null || x.win === undefined ? '-' : proofNum(x.win, 1) + '%'); };
             return [name + ' memenuhi: ' + f(g.yes), name + ' tidak memenuhi: ' + f(g.no)];
         }
         proofCard(host, 'Hasil deal menurut syarat', gl('Syarat dasar (V5)', b.v5 || {yes: {n: 0}, no: {n: 0}}).concat(gl('Syarat lengkap (V3)', b.v3 || {yes: {n: 0}, no: {n: 0}})));
@@ -29733,6 +29733,11 @@ window.addEventListener('load', function(){ restoreCtFilters(); loadClosedTrades
         b2.onclick = function() { proofOpenChartDeal(o); };
         td.appendChild(b1); td.appendChild(b2);
         if (idx !== undefined && tr.children && tr.children[idx]) tr.insertBefore(td, tr.children[idx]); else tr.appendChild(td);
+    }
+    function proofResPct(v) {
+        if (v === null || v === undefined) return '-';
+        v = Number(v);
+        return (v > 0 ? 'untung ' : (v < 0 ? 'rugi ' : '')) + Math.abs(v).toFixed(2).replace('.', ',') + '%';
     }
     function proofSimCell(tr, sm) {
         if (!sm) { proofCell(tr, 'dihitung otomatis (menunggu)', 'var(--muted)'); return; }
