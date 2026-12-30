@@ -122,7 +122,7 @@
 ## Riwayat Patch
 
 ### 30/12/2026 proof-chart-btn-after-coin
-Kolom Grafik (tombol Open Chart dan Chart Deal) di semua tabel tab PROOF (blokir, lolos, percobaan performa, B6, FlushRebound, Tren 4 jam ke AI) dipindah tepat sesudah kolom Koin. Hanya tampilan. Rollback: tag PRE-proof-chart-btn-after-coin. Commit: (hash menyusul)
+Kolom Grafik (tombol Open Chart dan Chart Deal) di semua tabel tab PROOF (blokir, lolos, percobaan performa, B6, FlushRebound, Tren 4 jam ke AI) dipindah tepat sesudah kolom Koin. Hanya tampilan. Rollback: tag PRE-proof-chart-btn-after-coin. Commit: dbda51d
 
 
 ### 30/12/2026 numgate-ai-info
