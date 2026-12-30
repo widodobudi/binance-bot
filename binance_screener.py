@@ -29024,18 +29024,18 @@ window.addEventListener('load', function(){ restoreCtFilters(); loadClosedTrades
             <div style="font-weight:600;margin:14px 0 4px">Koin yang diblokir (detail)</div>
             <div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;white-space:nowrap">
                 <thead><tr style="text-align:left;color:var(--muted);border-bottom:1px solid var(--border)">
-                    <th style="padding:5px 6px">Waktu blokir (WIB)</th><th style="padding:5px 6px">Koin</th><th style="padding:5px 6px">Grade</th><th style="padding:5px 6px">Filter</th>
+                    <th style="padding:5px 6px">Waktu blokir (WIB)</th><th style="padding:5px 6px">Koin</th><th style="padding:5px 6px">Grafik</th><th style="padding:5px 6px">Grade</th><th style="padding:5px 6px">Filter</th>
                     <th style="padding:5px 6px">BB%b</th><th style="padding:5px 6px">Harga saat blokir</th><th style="padding:5px 6px">1 jam</th><th style="padding:5px 6px">4 jam</th>
-                    <th style="padding:5px 6px">24 jam</th><th style="padding:5px 6px">48 jam</th><th style="padding:5px 6px">Puncak</th><th style="padding:5px 6px">Lembah</th><th style="padding:5px 6px">Hasil simulasi</th><th style="padding:5px 6px">Grafik</th>
+                    <th style="padding:5px 6px">24 jam</th><th style="padding:5px 6px">48 jam</th><th style="padding:5px 6px">Puncak</th><th style="padding:5px 6px">Lembah</th><th style="padding:5px 6px">Hasil simulasi</th>
                 </tr></thead>
                 <tbody id="proof-events-tbody"><tr><td colspan="14" style="padding:8px;color:var(--muted)">Memuat...</td></tr></tbody>
             </table></div>
             <div style="font-weight:600;margin:14px 0 4px">Pembanding: kandidat yang LOLOS gerbang</div>
             <div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;white-space:nowrap">
                 <thead><tr style="text-align:left;color:var(--muted);border-bottom:1px solid var(--border)">
-                    <th style="padding:5px 6px">Waktu (WIB)</th><th style="padding:5px 6px">Koin</th><th style="padding:5px 6px">Grade</th><th style="padding:5px 6px">BB%b</th><th style="padding:5px 6px">Harga</th>
+                    <th style="padding:5px 6px">Waktu (WIB)</th><th style="padding:5px 6px">Koin</th><th style="padding:5px 6px">Grafik</th><th style="padding:5px 6px">Grade</th><th style="padding:5px 6px">BB%b</th><th style="padding:5px 6px">Harga</th>
                     <th style="padding:5px 6px">Deal dibuka</th><th style="padding:5px 6px">1 jam</th><th style="padding:5px 6px">4 jam</th><th style="padding:5px 6px">24 jam</th>
-                    <th style="padding:5px 6px">48 jam</th><th style="padding:5px 6px">Puncak</th><th style="padding:5px 6px">Lembah</th><th style="padding:5px 6px">Grafik</th>
+                    <th style="padding:5px 6px">48 jam</th><th style="padding:5px 6px">Puncak</th><th style="padding:5px 6px">Lembah</th>
                 </tr></thead>
                 <tbody id="proof-pass-tbody"><tr><td colspan="13" style="padding:8px;color:var(--muted)">Memuat...</td></tr></tbody>
             </table></div>
@@ -29068,10 +29068,9 @@ window.addEventListener('load', function(){ restoreCtFilters(); loadClosedTrades
             <div id="proof-perf-cards" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px"></div>
             <div style="overflow-x:auto;margin-bottom:12px"><table style="width:100%;border-collapse:collapse">
                 <thead><tr style="text-align:left;color:var(--muted);border-bottom:1px solid var(--border)">
-                    <th style="padding:4px 6px">#</th><th style="padding:4px 6px">Dibuka (WIB)</th><th style="padding:4px 6px">Koin</th><th style="padding:4px 6px">Grade</th><th style="padding:4px 6px">Skor</th>
+                    <th style="padding:4px 6px">#</th><th style="padding:4px 6px">Dibuka (WIB)</th><th style="padding:4px 6px">Koin</th><th style="padding:4px 6px">Grafik</th><th style="padding:4px 6px">Grade</th><th style="padding:4px 6px">Skor</th>
                     <th style="padding:4px 6px">12 jam</th><th style="padding:4px 6px">1 hari</th><th style="padding:4px 6px">1 minggu</th><th style="padding:4px 6px">1 bulan</th>
                     <th style="padding:4px 6px">Hasil deal</th><th style="padding:4px 6px">Alasan tutup</th>
-                    <th style="padding:4px 6px">Grafik</th>
                 </tr></thead>
                 <tbody id="proof-perf-tbody"><tr><td colspan="12" style="padding:8px;color:var(--muted)">Memuat...</td></tr></tbody>
             </table></div>
@@ -29097,9 +29096,8 @@ window.addEventListener('load', function(){ restoreCtFilters(); loadClosedTrades
             <div id="proof-b6-cards" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px"></div>
             <div style="overflow-x:auto;margin-bottom:12px"><table style="width:100%;border-collapse:collapse">
                 <thead><tr style="text-align:left;color:var(--muted);border-bottom:1px solid var(--border)">
-                    <th style="padding:4px 6px">Dibuka (WIB)</th><th style="padding:4px 6px">Koin</th><th style="padding:4px 6px">Tingkat</th><th style="padding:4px 6px">BTC turun saat masuk</th>
+                    <th style="padding:4px 6px">Dibuka (WIB)</th><th style="padding:4px 6px">Koin</th><th style="padding:4px 6px">Grafik</th><th style="padding:4px 6px">Tingkat</th><th style="padding:4px 6px">BTC turun saat masuk</th>
                     <th style="padding:4px 6px">Pemotongan bayangan</th><th style="padding:4px 6px">Live</th><th style="padding:4px 6px">B6</th><th style="padding:4px 6px">C7</th><th style="padding:4px 6px">D7</th><th style="padding:4px 6px">D3</th>
-                    <th style="padding:4px 6px">Grafik</th>
                 </tr></thead>
                 <tbody id="proof-b6-tbody"><tr><td colspan="11" style="padding:8px;color:var(--muted)">Memuat...</td></tr></tbody>
             </table></div>
@@ -29124,10 +29122,9 @@ window.addEventListener('load', function(){ restoreCtFilters(); loadClosedTrades
             <div id="proof-flush-cards" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px"></div>
             <div style="overflow-x:auto;margin-bottom:12px"><table style="width:100%;border-collapse:collapse">
                 <thead><tr style="text-align:left;color:var(--muted);border-bottom:1px solid var(--border)">
-                    <th style="padding:4px 6px">Candle tutup (WIB)</th><th style="padding:4px 6px">Koin</th><th style="padding:4px 6px">Stoch %K</th><th style="padding:4px 6px">RSI</th><th style="padding:4px 6px">RVOL</th><th style="padding:4px 6px">Badan</th>
+                    <th style="padding:4px 6px">Candle tutup (WIB)</th><th style="padding:4px 6px">Koin</th><th style="padding:4px 6px">Grafik</th><th style="padding:4px 6px">Stoch %K</th><th style="padding:4px 6px">RSI</th><th style="padding:4px 6px">RVOL</th><th style="padding:4px 6px">Badan</th>
                     <th style="padding:4px 6px">Harga tutup</th><th style="padding:4px 6px">Masuk menit ke-3</th><th style="padding:4px 6px">Ask saat cek</th><th style="padding:4px 6px">Status</th><th style="padding:4px 6px">Keluar</th>
                     <th style="padding:4px 6px">Hasil bersih</th><th style="padding:4px 6px">Hasil bila beli di ask</th><th style="padding:4px 6px">Hasil slippage 0,1% per sisi</th>
-                    <th style="padding:4px 6px">Grafik</th>
                 </tr></thead>
                 <tbody id="proof-flush-tbody"><tr><td colspan="15" style="padding:8px;color:var(--muted)">Memuat...</td></tr></tbody>
             </table></div>
@@ -29157,9 +29154,9 @@ window.addEventListener('load', function(){ restoreCtFilters(); loadClosedTrades
             <div id="proof-numgate-cards" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px"></div>
             <div style="overflow-x:auto;margin-bottom:12px"><table style="width:100%;border-collapse:collapse">
                 <thead><tr style="text-align:left;color:var(--muted);border-bottom:1px solid var(--border)">
-                    <th style="padding:4px 6px">#</th><th style="padding:4px 6px">Dibuka (WIB)</th><th style="padding:4px 6px">Koin</th><th style="padding:4px 6px">Di atas EMA20</th><th style="padding:4px 6px">Di atas EMA50</th>
+                    <th style="padding:4px 6px">#</th><th style="padding:4px 6px">Dibuka (WIB)</th><th style="padding:4px 6px">Koin</th><th style="padding:4px 6px">Grafik</th><th style="padding:4px 6px">Di atas EMA20</th><th style="padding:4px 6px">Di atas EMA50</th>
                     <th style="padding:4px 6px">Supertrend</th><th style="padding:4px 6px">Jatuh 60 hari</th><th style="padding:4px 6px">Dasar naik</th><th style="padding:4px 6px">Syarat dasar (V5)</th><th style="padding:4px 6px">Syarat lengkap (V3)</th>
-                    <th style="padding:4px 6px">Hasil deal</th><th style="padding:4px 6px">Alasan tutup</th><th style="padding:4px 6px">Grafik</th>
+                    <th style="padding:4px 6px">Hasil deal</th><th style="padding:4px 6px">Alasan tutup</th>
                 </tr></thead>
                 <tbody id="proof-numgate-tbody"><tr><td colspan="13" style="padding:8px;color:var(--muted)">Memuat...</td></tr></tbody>
             </table></div>
@@ -29293,7 +29290,7 @@ window.addEventListener('load', function(){ restoreCtFilters(); loadClosedTrades
             if (r.closed) proofCell(tr, (r.profit_pct > 0 ? 'untung ' : (r.profit_pct < 0 ? 'rugi ' : '')) + Math.abs(r.profit_pct).toFixed(2).replace('.', ',') + '%', r.profit_pct > 0 ? '#2ecc71' : (r.profit_pct < 0 ? '#e74c3c' : null));
             else proofCell(tr, 'masih berjalan', 'var(--muted)');
             proofCell(tr, r.reason || '-');
-            proofDealBtnCell(tr, {symbol: r.symbol, open_wib: r.open_wib, close_wib: r.close_wib, base: null, title: 'TrenKonfirmasi-4h percobaan performa, grade ' + (r.grade || '-')});
+            proofDealBtnCell(tr, {symbol: r.symbol, open_wib: r.open_wib, close_wib: r.close_wib, base: null, title: 'TrenKonfirmasi-4h percobaan performa, grade ' + (r.grade || '-')}, 3);
             tb.appendChild(tr);
         });
     }
@@ -29324,7 +29321,7 @@ window.addEventListener('load', function(){ restoreCtFilters(); loadClosedTrades
                 var wt = r.missing ? 'data hilang' : 'masih berjalan';
                 for (var i = 0; i < 5; i++) proofCell(tr, wt, 'var(--muted)');
             }
-            proofDealBtnCell(tr, {symbol: r.symbol, open_wib: r.open_wib, close_wib: null, base: r.entry, title: 'TrenKonfirmasi-4h pengamatan B6'});
+            proofDealBtnCell(tr, {symbol: r.symbol, open_wib: r.open_wib, close_wib: null, base: r.entry, title: 'TrenKonfirmasi-4h pengamatan B6'}, 2);
             tb.appendChild(tr);
         });
     }
@@ -29357,7 +29354,7 @@ window.addEventListener('load', function(){ restoreCtFilters(); loadClosedTrades
             proofCell(tr, r.exit_reason || '-');
             if (r.status === 'selesai') { pc(tr, r.net); pc(tr, r.net_ask); pc(tr, r.net_slip); }
             else { for (var i = 0; i < 3; i++) proofCell(tr, '-', 'var(--muted)'); }
-            proofDealBtnCell(tr, {symbol: r.symbol, open_wib: proofAddMinWib(r.sig_wib, 3), close_wib: null, base: (r.entry_open || r.close), title: 'FlushRebound-4h bayangan'});
+            proofDealBtnCell(tr, {symbol: r.symbol, open_wib: proofAddMinWib(r.sig_wib, 3), close_wib: null, base: (r.entry_open || r.close), title: 'FlushRebound-4h bayangan'}, 2);
             tb.appendChild(tr);
         });
     }
@@ -29396,7 +29393,7 @@ window.addEventListener('load', function(){ restoreCtFilters(); loadClosedTrades
             if (r.closed) proofCell(tr, (r.profit_pct > 0 ? 'untung ' : (r.profit_pct < 0 ? 'rugi ' : '')) + Math.abs(r.profit_pct).toFixed(2).replace('.', ',') + '%', r.profit_pct > 0 ? '#2ecc71' : (r.profit_pct < 0 ? '#ff4f6a' : 'var(--text)'));
             else proofCell(tr, 'masih berjalan', 'var(--muted)');
             proofCell(tr, r.reason || '-');
-            proofDealBtnCell(tr, {symbol: r.symbol, open_wib: r.open_wib, close_wib: r.close_wib, base: null, title: 'TrenKonfirmasi-4h tren 4 jam ke AI'});
+            proofDealBtnCell(tr, {symbol: r.symbol, open_wib: r.open_wib, close_wib: r.close_wib, base: null, title: 'TrenKonfirmasi-4h tren 4 jam ke AI'}, 3);
             tb.appendChild(tr);
         });
     }
@@ -29462,7 +29459,7 @@ window.addEventListener('load', function(){ restoreCtFilters(); loadClosedTrades
                 '<br>BB%b saat itu ' + proofNum(e.value, 2) + ' (batas 0,90). Candle ' + (d.interval || '-') + ' \u2014 jam ditampilkan WIB.';
         }).catch(function(err) { msg('Gagal memuat chart: ' + err, 'var(--red)'); });
     }
-    function proofBtnCell(tr, e) {
+    function proofBtnCell(tr, e, idx) {
         var td = document.createElement('td');
         td.style.padding = '4px 6px';
         var b1 = document.createElement('button');
@@ -29474,7 +29471,7 @@ window.addEventListener('load', function(){ restoreCtFilters(); loadClosedTrades
         b2.style.cssText = 'background:var(--yellow);color:#1a1300;border:none;border-radius:4px;padding:4px 8px;font-size:10px;cursor:pointer;font-family:var(--font);white-space:nowrap';
         b2.onclick = function() { proofOpenChart(e); };
         td.appendChild(b1); td.appendChild(b2);
-        tr.appendChild(td);
+        if (idx !== undefined && tr.children && tr.children[idx]) tr.insertBefore(td, tr.children[idx]); else tr.appendChild(td);
     }
     // 30/12/2026 'proof-chart-buttons-all' (Mas Budi: "pada 4 menu proof ini dikasih tombol Open Chart dan Chart Deal"):
     // panel 2 (percobaan performa), 3 (B6 bayangan) dan 4 (FlushRebound-4h bayangan) ikut punya dua tombol seperti panel 1.
@@ -29532,7 +29529,7 @@ window.addEventListener('load', function(){ restoreCtFilters(); loadClosedTrades
                 '<br>Candle ' + (d.interval || '-') + ' \u2014 jam ditampilkan WIB.';
         }).catch(function(err) { msg('Gagal memuat chart: ' + err, 'var(--red)'); });
     }
-    function proofDealBtnCell(tr, o) {
+    function proofDealBtnCell(tr, o, idx) {
         var td = document.createElement('td');
         td.style.padding = '4px 6px';
         var b1 = document.createElement('button');
@@ -29544,7 +29541,7 @@ window.addEventListener('load', function(){ restoreCtFilters(); loadClosedTrades
         b2.style.cssText = 'background:var(--yellow);color:#1a1300;border:none;border-radius:4px;padding:4px 8px;font-size:10px;cursor:pointer;font-family:var(--font);white-space:nowrap';
         b2.onclick = function() { proofOpenChartDeal(o); };
         td.appendChild(b1); td.appendChild(b2);
-        tr.appendChild(td);
+        if (idx !== undefined && tr.children && tr.children[idx]) tr.insertBefore(td, tr.children[idx]); else tr.appendChild(td);
     }
     function proofRenderEvents(rows) {
         var tb = document.getElementById('proof-events-tbody');
@@ -29567,7 +29564,7 @@ window.addEventListener('load', function(){ restoreCtFilters(); loadClosedTrades
             proofPctCell(tr, e.price_at_block, o.hi);
             proofPctCell(tr, e.price_at_block, o.lo);
             proofCell(tr, 'diisi Senin 28/12 malam', 'var(--muted)');
-            proofBtnCell(tr, e);
+            proofBtnCell(tr, e, 2);
             tb.appendChild(tr);
         });
     }
@@ -29591,7 +29588,7 @@ window.addEventListener('load', function(){ restoreCtFilters(); loadClosedTrades
             proofPctCell(tr, e.price_at_block, o.p48h);
             proofPctCell(tr, e.price_at_block, o.hi);
             proofPctCell(tr, e.price_at_block, o.lo);
-            proofBtnCell(tr, e);
+            proofBtnCell(tr, e, 2);
             tb.appendChild(tr);
         });
     }
