@@ -122,7 +122,7 @@
 ## Riwayat Patch
 
 ### 30/12/2026 numgate-sideways
-Status sideways (ADX 14 Wilder di bawah 25, nilai cocok dengan hitungan uji) ditambahkan ke informasi tren 4 jam untuk AI TrenKonfirmasi-4h (tahap 1 dan 2). Atas permintaan Mas Budi AI diberi PENEGASAN bahwa pemilik tidak mengizinkan open long pada koin yang masih sideways kecuali jelas sudah keluar dari sideways. Bukan gerbang keras: AI memutuskan, keputusannya dicatat di PROOF panel 5 (kartu Sideways dan keputusan AI, kolom Sideways). Uji historis (30/12) belum membuktikan aturan ini menguntungkan (ADX di bawah 25: net minus 40,2 menjadi minus 7,4, belum terbukti). Saklar: NUMGATE_SIDEWAYS_STRICT=0 (info saja tanpa penegasan), NUMGATE_SIDEWAYS_ADX (ambang), NUMGATE_AI_INFO=0 (matikan semua). Rollback: tag PRE-numgate-sideways. Commit: (hash menyusul)
+Status sideways (ADX 14 Wilder di bawah 25, nilai cocok dengan hitungan uji) ditambahkan ke informasi tren 4 jam untuk AI TrenKonfirmasi-4h (tahap 1 dan 2). Atas permintaan Mas Budi AI diberi PENEGASAN bahwa pemilik tidak mengizinkan open long pada koin yang masih sideways kecuali jelas sudah keluar dari sideways. Bukan gerbang keras: AI memutuskan, keputusannya dicatat di PROOF panel 5 (kartu Sideways dan keputusan AI, kolom Sideways). Uji historis (30/12) belum membuktikan aturan ini menguntungkan (ADX di bawah 25: net minus 40,2 menjadi minus 7,4, belum terbukti). Saklar: NUMGATE_SIDEWAYS_STRICT=0 (info saja tanpa penegasan), NUMGATE_SIDEWAYS_ADX (ambang), NUMGATE_AI_INFO=0 (matikan semua). Rollback: tag PRE-numgate-sideways. Commit: f8709f6
 
 
 ### 30/12/2026 proof-sim-result
