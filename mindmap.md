@@ -122,7 +122,7 @@
 ## Riwayat Patch
 
 ### 31/12/2026 bankroll-150-optionC
-Saldo bot diperkecil dari sekitar USDT 400 menjadi sekitar USDT 150 (Rp 2,5 juta) atas permintaan Mas Budi, pilihan C (condong ke strategi yang terbaik di backtest). Migrasi sekali jalan: PanicBounce-4h base 30 jadi 20 (slot 3), TG-Calm base 40 jadi 25 dan slot 5 jadi 2, Wyckoff-Spring base 30 jadi 10 dan slot 4 jadi 2, TrenKonfirmasi-4h base 20 jadi 10 dan slot 4 jadi 1. Total terburuk bila semua slot penuh: USDT 140. Deal yang sedang berjalan tidak diubah (ZEC TG-Calm 40 tetap). Perubahan dashboard sesudahnya dipertahankan. Rollback: tag PRE-bankroll-150-optionC atau ubah angka di panel Control. Commit: (hash menyusul)
+Saldo bot diperkecil dari sekitar USDT 400 menjadi sekitar USDT 150 (Rp 2,5 juta) atas permintaan Mas Budi, pilihan C (condong ke strategi yang terbaik di backtest). Migrasi sekali jalan: PanicBounce-4h base 30 jadi 20 (slot 3), TG-Calm base 40 jadi 25 dan slot 5 jadi 2, Wyckoff-Spring base 30 jadi 10 dan slot 4 jadi 2, TrenKonfirmasi-4h base 20 jadi 10 dan slot 4 jadi 1. Total terburuk bila semua slot penuh: USDT 140. Deal yang sedang berjalan tidak diubah (ZEC TG-Calm 40 tetap). Perubahan dashboard sesudahnya dipertahankan. Rollback: tag PRE-bankroll-150-optionC atau ubah angka di panel Control. Commit: 08be05d
 
 
 ### 31/12/2026 proof-result-wording
