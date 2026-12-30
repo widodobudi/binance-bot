@@ -122,7 +122,7 @@
 ## Riwayat Patch
 
 ### 31/12/2026 proof-result-wording
-Kartu hasil simulasi PROOF dan kartu Tren 4 jam ke AI memakai kata untung atau rugi (bukan turun) untuk hasil deal. Hanya tampilan. Rollback: tag PRE-proof-result-wording. Commit: (hash menyusul)
+Kartu hasil simulasi PROOF dan kartu Tren 4 jam ke AI memakai kata untung atau rugi (bukan turun) untuk hasil deal. Hanya tampilan. Rollback: tag PRE-proof-result-wording. Commit: 1471853
 
 
 ### 30/12/2026 numgate-sideways
