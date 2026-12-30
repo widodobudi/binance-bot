@@ -1770,6 +1770,7 @@ def proof_build_payload(max_events=500):
         'events': blocked[:max_events], 'lolos': lolos[:max_events], 'digests': digs[:200],
         'perf_exp': perf_exp_build(),   # 28/12 'perf-experiment-proof'
         'b6_shadow': b6_shadow_build(),   # 28/12 'proof-b6-panel'
+        'flush_shadow': flush_shadow_build(),   # 30/12 'flush-shadow'
     }
 
 
@@ -9671,6 +9672,10 @@ def check_auto_sell_crossing() -> None:
         b6_shadow_tick()
     except Exception as error:
         log(f"WARN [B6-SHADOW] {error}")
+    try:
+        flush_shadow_tick()   # 30/12 'flush-shadow': pengamatan bayangan FlushRebound-4h, tanpa order
+    except Exception as error:
+        log(f"WARN [FLUSH-SHADOW] {error}")
     config = load_auto_sell_config()
     for asset, cfg in config.get("assets", {}).items():
         if not cfg.get("enabled"):
@@ -14752,6 +14757,370 @@ def b6_shadow_tick(force: bool = False) -> None:
                     log(f"WARN [B6-SHADOW] email laporan gagal: {_e}")
     if changed:
         _b6_shadow_save()
+
+
+# ── 30/12/2026 'flush-shadow' (permintaan Mas Budi): pengamatan BAYANGAN strategi baru FlushRebound-4h. TIDAK ADA ORDER, tidak menyentuh Front Liners.
+# Aturan masuk (candle 4h TUTUP): Stoch %K(14, mentah, tanpa smoothing) di bawah 20, 35 < RSI14 < 55, RVOL (volume / SMA20 volume termasuk candle itu) di atas 1,5,
+# badan candle (close/open - 1) turun 4% atau lebih. Pembelian bayangan = HARGA BUKA candle 1 menit ke-3 sesudah candle 4h tutup (backtest "masuk 3 menit").
+# Cara keluar bayangan: target untung 10%, hard stop live TrenKonfirmasi-4h (tier ATR x 1,5, batas 10,8%), atau batas 24 jam; bila stop dan target kena di candle 1 menit
+# yang sama, stop dihitung lebih dulu (konservatif). Hasil bersih = kotor dikurangi biaya 0,2% (pergi-pulang). Dicatat juga hasil bila beli di harga ask saat dicek (slippage nyata)
+# dan hasil dengan slippage 0,1% per sisi. Batas: 20 deal, maksimum 14 hari, paling banyak 5 sinyal per candle. Saklar: FLUSH_SHADOW=0.
+FLUSH_SHADOW_ENABLED = os.environ.get("FLUSH_SHADOW", "1") != "0"
+FLUSH_SHADOW_FILE = os.path.join(DATA_DIR, "flush_shadow.json")
+FLUSH_SHADOW_INTERVAL_SEC = 20
+FLUSH_SHADOW_MAX_DEALS = 20
+FLUSH_SHADOW_MAX_DAYS = 14
+FLUSH_SHADOW_PER_CANDLE_CAP = 5
+FLUSH_SHADOW_DELAY_MIN = 3
+FLUSH_SHADOW_TP_PCT = 10.0
+FLUSH_SHADOW_HOLD_HOURS = 24
+FLUSH_SHADOW_FEE_PCT = 0.2
+FLUSH_SHADOW_SLIP_SIDE_PCT = 0.1
+FLUSH_SHADOW_STOCH_MAX = 20.0
+FLUSH_SHADOW_RSI_MIN = 35.0
+FLUSH_SHADOW_RSI_MAX = 55.0
+FLUSH_SHADOW_RVOL_MIN = 1.5
+FLUSH_SHADOW_BODY_MAX = -4.0
+FLUSH_SHADOW_MIN_VOL_USD = TRENDCONFIRM_MIN_VOL_USD
+FLUSH_SHADOW_STRATEGY_KEY = "trend_confirm_4h"   # hanya untuk tabel hard stop
+_flush_shadow_state = None
+_flush_shadow_last = 0.0
+_flush_shadow_lock = threading.Lock()
+
+
+def _flush_shadow_load() -> dict:
+    global _flush_shadow_state
+    if _flush_shadow_state is None:
+        try:
+            if os.path.exists(FLUSH_SHADOW_FILE):
+                with open(FLUSH_SHADOW_FILE, encoding="utf-8") as file:
+                    _flush_shadow_state = json.load(file)
+        except Exception:
+            _flush_shadow_state = None
+        if not isinstance(_flush_shadow_state, dict):
+            _flush_shadow_state = {}
+        _flush_shadow_state.setdefault("started", time.time())
+        _flush_shadow_state.setdefault("processed", [])
+        _flush_shadow_state.setdefault("deals", {})
+        _flush_shadow_state.setdefault("stopped_new", False)
+        _flush_shadow_state.setdefault("limit_notified", False)
+    return _flush_shadow_state
+
+
+def _flush_shadow_save() -> None:
+    tmp = FLUSH_SHADOW_FILE + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as file:
+        json.dump(_flush_shadow_state, file)
+    os.replace(tmp, FLUSH_SHADOW_FILE)
+
+
+def flush_shadow_signal(df):
+    """Fungsi murni: df = candle 4h TUTUP (kolom open, high, low, close, vol). Return (lolos, rincian). Tidak pernah raise."""
+    try:
+        import pandas_ta as _pta
+        if df is None or len(df) < 40:
+            return False, {}
+        c = df["close"].astype(float)
+        h = df["high"].astype(float)
+        l = df["low"].astype(float)
+        o = df["open"].astype(float)
+        v = df["vol"].astype(float)
+        ll = float(l.rolling(14).min().iloc[-1])
+        hh = float(h.rolling(14).max().iloc[-1])
+        if not (hh > ll):
+            return False, {}
+        stoch = (float(c.iloc[-1]) - ll) / (hh - ll) * 100.0
+        rsi = float(_pta.rsi(c, length=14).iloc[-1])
+        vma = float(v.rolling(20).mean().iloc[-1])
+        if not (vma > 0) or not (float(o.iloc[-1]) > 0):
+            return False, {}
+        rvol = float(v.iloc[-1]) / vma
+        body = (float(c.iloc[-1]) / float(o.iloc[-1]) - 1.0) * 100.0
+        atr = float((_pta.atr(h, l, c, length=14) / c * 100.0).iloc[-1])
+        vals = (stoch, rsi, rvol, body, atr)
+        if any(x != x for x in vals):
+            return False, {}
+        ok = (stoch < FLUSH_SHADOW_STOCH_MAX and FLUSH_SHADOW_RSI_MIN < rsi < FLUSH_SHADOW_RSI_MAX
+              and rvol > FLUSH_SHADOW_RVOL_MIN and body <= FLUSH_SHADOW_BODY_MAX)
+        return bool(ok), {"stoch": round(stoch, 2), "rsi": round(rsi, 2), "rvol": round(rvol, 2), "body": round(body, 2),
+                          "atr_pct": round(atr, 3), "close": float(c.iloc[-1])}
+    except Exception:
+        return False, {}
+
+
+def _flush_shadow_scan(state: dict, t0: int) -> int:
+    """Satu kali per candle 4h: baca candle yang baru tutup (jam t0) di semua USDT likuid, catat sinyal sebagai deal bayangan 'menunggu'. Mengembalikan jumlah sinyal tercatat."""
+    ticker = get_ticker_24h()
+    if not ticker:
+        return 0
+    if not (BX4H_WS_BACKFILL_DONE[0] and (time.time() - BX4H_WS_LAST_ANY_MSG[0]) <= BX4H_WS_GLOBAL_STALE_SEC):
+        log("[FLUSH-SHADOW] cache WebSocket 4h belum siap, candle ini dilewati (tidak ada pemindaian REST massal)")
+        return 0
+    hits = []
+    total = 0
+    for t in ticker:
+        sym = t.get("symbol", "")
+        if not sym.endswith("USDT") or sym in SYMBOL_BLACKLIST or is_bstock_symbol(sym):
+            continue
+        try:
+            qv = float(t.get("quoteVolume", 0))
+        except Exception:
+            continue
+        if qv < FLUSH_SHADOW_MIN_VOL_USD:
+            continue
+        try:
+            df = get_ohlcv_4h_bx4h_ws(sym, limit=60)
+            if df is None or len(df) < 41:
+                continue
+            df = df[df["ts"].astype("int64") < t0].reset_index(drop=True)
+            if len(df) < 40 or int(df.iloc[-1]["ts"]) != t0 - STRAT4H_SECONDS * 1000:
+                continue
+            total += 1
+            ok, sig = flush_shadow_signal(df)
+        except Exception:
+            continue
+        if ok:
+            sig["sym"] = sym
+            sig["qv"] = qv
+            hits.append(sig)
+    hits.sort(key=lambda x: x["qv"], reverse=True)
+    n_deals = len([r for r in state["deals"].values() if r.get("status") != "gagal"])
+    room = max(0, FLUSH_SHADOW_MAX_DEALS - n_deals)
+    take = hits[:min(FLUSH_SHADOW_PER_CANDLE_CAP, room)]
+    for sig in take:
+        key = f"{sig['sym']}|{t0}"
+        if key in state["deals"]:
+            continue
+        state["deals"][key] = {"sym": sig["sym"], "t0": t0, "signal": {k: sig[k] for k in ("stoch", "rsi", "rvol", "body", "atr_pct", "close")},
+                               "status": "menunggu", "created": time.time()}
+        log(f"[FLUSH-SHADOW] sinyal {sig['sym']}: Stoch {sig['stoch']:.1f}, RSI {sig['rsi']:.1f}, RVOL {sig['rvol']:.2f}, badan {sig['body']:.2f}% (bayangan, TIDAK ada order)")
+    log(f"[FLUSH-SHADOW] candle {datetime.fromtimestamp(t0 / 1000, timezone(timedelta(hours=7))).strftime('%d/%m %H:%M')} WIB: {total} koin dibaca, {len(hits)} lolos aturan, {len(take)} dicatat")
+    return len(take)
+
+
+def _flush_shadow_enter(rec: dict, now_ms: int) -> bool:
+    """Isi harga beli bayangan = harga buka candle 1 menit ke-3. Return True bila rec berubah."""
+    entry_ms = int(rec["t0"]) + FLUSH_SHADOW_DELAY_MIN * 60000
+    if now_ms < entry_ms + 8000:
+        return False
+    sym = rec["sym"]
+    open_px = None
+    try:
+        r = _binance_get("/api/v3/klines", params={"symbol": sym, "interval": "1m", "startTime": entry_ms, "limit": 1}, timeout=15)
+        raw = r.json() if r is not None else None
+        if isinstance(raw, list) and raw and int(raw[0][0]) == entry_ms:
+            open_px = float(raw[0][1])
+    except Exception:
+        open_px = None
+    if open_px is None or open_px <= 0:
+        if now_ms > entry_ms + 10 * 60000:
+            rec["status"] = "gagal"
+            rec["fail_reason"] = "harga menit ke-3 tidak terbaca"
+            log(f"[FLUSH-SHADOW] {sym}: harga menit ke-3 tidak terbaca, deal bayangan dibatalkan")
+            return True
+        return False
+    bid = ask = None
+    try:
+        rb = _binance_get("/api/v3/ticker/bookTicker", params={"symbol": sym}, timeout=10)
+        jb = rb.json() if rb is not None else None
+        if isinstance(jb, dict):
+            bid = float(jb.get("bidPrice", 0)) or None
+            ask = float(jb.get("askPrice", 0)) or None
+    except Exception:
+        pass
+    atr = float(rec["signal"].get("atr_pct", 0) or 0)
+    tier, _base, stop_pct = hard_stop_pct(atr, FLUSH_SHADOW_STRATEGY_KEY)
+    rec.update({"status": "buka", "entry_ms": entry_ms, "entry_open": open_px, "bid": bid, "ask": ask,
+                "ask_vs_open_pct": round((ask / open_px - 1) * 100, 4) if ask else None,
+                "open_vs_close_pct": round((open_px / float(rec["signal"]["close"]) - 1) * 100, 4),
+                "spread_pct": round((ask / bid - 1) * 100, 4) if (ask and bid) else None,
+                "tier": tier, "stop_pct": float(stop_pct), "checked_until_ms": entry_ms, "last_fetch": 0.0, "mfe_pct": 0.0, "mae_pct": 0.0})
+    log(f"[FLUSH-SHADOW] {sym} ({tier}) masuk bayangan di {open_px:.8g} (menit ke-3; {rec['open_vs_close_pct']:.2f}% dari harga tutup candle; ask {ask if ask else '-'}), stop {stop_pct:g}%, target {FLUSH_SHADOW_TP_PCT:g}%. TIDAK ada order.")
+    send_telegram(f"FLUSHREBOUND BAYANGAN (bukan order) | {to_display_pair(sym)} ({tier})\n"
+                  f"Seandainya dibeli di menit ke-3: {open_px:.8g} ({rec['open_vs_close_pct']:.2f}% dari harga tutup candle). Target {FLUSH_SHADOW_TP_PCT:g}%, stop {stop_pct:g}%, maksimum {FLUSH_SHADOW_HOLD_HOURS} jam.\n"
+                  f"Stoch {rec['signal']['stoch']:.1f}, RSI {rec['signal']['rsi']:.1f}, RVOL {rec['signal']['rvol']:.2f}, badan {rec['signal']['body']:.2f}%.")
+    return True
+
+
+def _flush_shadow_net(entry: float, exit_px: float, pct_side_slip: float = 0.0) -> float:
+    gross = (exit_px / entry - 1.0) * 100.0
+    return round(gross - FLUSH_SHADOW_FEE_PCT - 2.0 * pct_side_slip, 4)
+
+
+def _flush_shadow_monitor(rec: dict, now_ms: int) -> bool:
+    """Telusuri candle 1 menit yang sudah tutup sejak pengecekan terakhir. Return True bila rec berubah."""
+    now = time.time()
+    if now - float(rec.get("last_fetch", 0)) < 55:
+        return False
+    rec["last_fetch"] = now
+    sym = rec["sym"]
+    try:
+        r = _binance_get("/api/v3/klines", params={"symbol": sym, "interval": "1m", "startTime": int(rec["checked_until_ms"]), "limit": 1000}, timeout=20)
+        raw = r.json() if r is not None else None
+    except Exception:
+        raw = None
+    if not isinstance(raw, list):
+        return True
+    entry = float(rec["entry_open"])
+    stop_level = entry * (1.0 - float(rec["stop_pct"]) / 100.0)
+    tp_level = entry * (1.0 + FLUSH_SHADOW_TP_PCT / 100.0)
+    last_open = int(rec["entry_ms"]) + FLUSH_SHADOW_HOLD_HOURS * 3600000 - 60000
+    exit_px = None
+    reason = None
+    exit_ms = None
+    for x in raw:
+        ot = int(x[0])
+        if ot + 60000 > now_ms:
+            break
+        hi, lo, cl = float(x[2]), float(x[3]), float(x[4])
+        rec["checked_until_ms"] = ot + 60000
+        rec["mfe_pct"] = round(max(float(rec.get("mfe_pct", 0)), (hi / entry - 1) * 100), 4)
+        rec["mae_pct"] = round(min(float(rec.get("mae_pct", 0)), (lo / entry - 1) * 100), 4)
+        if lo <= stop_level:
+            exit_px, reason, exit_ms = stop_level, "hard stop", ot
+        elif hi >= tp_level:
+            exit_px, reason, exit_ms = tp_level, "target", ot
+        elif ot >= last_open:
+            exit_px, reason, exit_ms = cl, "batas 24 jam", ot
+        if exit_px is not None:
+            break
+    if exit_px is None:
+        return True
+    ask = rec.get("ask")
+    rec.update({"status": "selesai", "exit_px": exit_px, "exit_reason": reason, "exit_ms": exit_ms,
+                "net_pct": _flush_shadow_net(entry, exit_px),
+                "net_slip_pct": _flush_shadow_net(entry, exit_px, FLUSH_SHADOW_SLIP_SIDE_PCT),
+                "net_ask_pct": _flush_shadow_net(float(ask), exit_px) if ask else None})
+    done = [r2 for r2 in _flush_shadow_load()["deals"].values() if r2.get("status") == "selesai"]
+    log(f"[FLUSH-SHADOW] selesai {sym}: {reason}, hasil bersih {rec['net_pct']:.2f}% (beli di ask {rec['net_ask_pct'] if rec['net_ask_pct'] is not None else '-'}%, slippage 0,1% per sisi {rec['net_slip_pct']:.2f}%) | deal selesai {len(done)}/{FLUSH_SHADOW_MAX_DEALS}")
+    send_telegram(f"FLUSHREBOUND BAYANGAN selesai (bukan order) | {to_display_pair(sym)}\nKeluar: {reason}. Hasil bersih {rec['net_pct']:.2f}% (sesudah biaya 0,2%). Kemajuan {len(done)} dari {FLUSH_SHADOW_MAX_DEALS} deal.")
+    return True
+
+
+def flush_shadow_limit_report(state: dict) -> str:
+    """Laporan lengkap (ditulis ulang dari awal, karena Mas Budi mungkin sudah lupa) saat batas pengamatan tercapai."""
+    done = [r for r in state["deals"].values() if r.get("status") == "selesai"]
+    n = len(done)
+    def _sum(k):
+        return sum(float(r[k]) for r in done if r.get(k) is not None)
+    def _avg(k):
+        vals = [float(r[k]) for r in done if r.get(k) is not None]
+        return (sum(vals) / len(vals)) if vals else None
+    reasons = {}
+    for r in done:
+        reasons[r["exit_reason"]] = reasons.get(r["exit_reason"], 0) + 1
+    wins = len([r for r in done if float(r["net_pct"]) > 0])
+    worst = min((float(r["net_pct"]) for r in done), default=None)
+    def _f(x, d=2):
+        return "-" if x is None else f"{x:.{d}f}"
+    lines = [
+        "LAPORAN PENGAMATAN BAYANGAN FlushRebound-4h, bukan order",
+        "",
+        "Kenapa ada: Mas Budi ingin menguji strategi baru FlushRebound-4h (pantulan sesudah candle 4 jam jatuh keras) tanpa memakai uang. Uji di data lama (141 koin, 4156 deal, 2021 sampai 2026) menunjukkan untung rata-rata sekitar 0,315% per deal sebelum slippage, tetapi belum terbukti (sekitar 290 variasi pernah dicoba). Bot hanya mencatat, FlushRebound-4h bukan bagian Front Liners.",
+        "",
+        "Aturan masuk (candle 4 jam TUTUP): Stoch %K(14) di bawah 20, RSI 14 di atas 35 dan di bawah 55, RVOL di atas 1,5, badan candle turun 4% atau lebih. Pembelian bayangan di harga buka menit ke-3 sesudah candle tutup.",
+        f"Cara keluar: target untung {FLUSH_SHADOW_TP_PCT:g}%, hard stop live TrenKonfirmasi-4h (tier ATR x 1,5, batas 10,8%), atau batas {FLUSH_SHADOW_HOLD_HOURS} jam. Hasil bersih sudah dikurangi biaya 0,2%.",
+        f"Batas pengamatan: {FLUSH_SHADOW_MAX_DEALS} deal atau {FLUSH_SHADOW_MAX_DAYS} hari, paling banyak {FLUSH_SHADOW_PER_CANDLE_CAP} sinyal per candle. Saklar FLUSH_SHADOW=0.",
+        "",
+        f"Hasil: {n} deal selesai, menang {wins}, keluar lewat " + (", ".join(f"{k} {v}" for k, v in reasons.items()) if reasons else "belum ada") + ".",
+        f"  Jumlah hasil bersih (acuan backtest, beli di harga buka menit ke-3): {_f(_sum('net_pct'))} poin persen, rata-rata {_f(_avg('net_pct'), 3)}% per deal, terburuk {_f(worst)}%.",
+        f"  Jumlah hasil bila beli di harga ask saat dicek: {_f(_sum('net_ask_pct'))} poin persen.",
+        f"  Jumlah hasil dengan slippage 0,1% per sisi: {_f(_sum('net_slip_pct'))} poin persen.",
+        f"  Rata-rata harga menit ke-3 terhadap harga tutup candle: {_f(_avg('open_vs_close_pct'), 3)}% (backtest sekitar minus 0,22%). Rata-rata ask terhadap harga buka menit ke-3: {_f(_avg('ask_vs_open_pct'), 3)}%. Rata-rata selisih beli-jual (spread): {_f(_avg('spread_pct'), 3)}%.",
+        "",
+        "Cara membaca: dua puluh deal tidak bisa membuktikan untung rugi (margin kesalahan sekitar 2,5 poin per deal, jauh di atas keuntungan 0,315%). Yang bisa dilihat hanya apakah sinyal muncul sesering dugaan (sekitar 2 per hari di 141 koin), apakah harga menit ke-3 dan slippage sesuai dugaan (titik impas backtest sekitar 0,157% per sisi), dan apakah cara keluar bekerja benar.",
+        "",
+        "Langkah berikutnya: buka sesi Claude Code dan minta laporan lengkap FlushRebound-4h bayangan (tabel per kriteria, peringkat 3 terbaik). Keputusan memasang di Real/Live ada di Mas Budi dan butuh aturan persis serta izin tertulis.",
+    ]
+    return chr(10).join(lines)
+
+
+def flush_shadow_tick(force: bool = False) -> None:
+    global _flush_shadow_last
+    if not FLUSH_SHADOW_ENABLED:
+        return
+    now = time.time()
+    with _flush_shadow_lock:
+        if not force and now - _flush_shadow_last < FLUSH_SHADOW_INTERVAL_SEC:
+            return
+        _flush_shadow_last = now
+    first_run = not os.path.exists(FLUSH_SHADOW_FILE)
+    state = _flush_shadow_load()
+    changed = bool(first_run)
+    now_ms = int(now * 1000)
+    # 1. candle 4 jam baru tutup: baca sinyal (sekali per candle, mulai 3 menit 15 detik sesudah tutup)
+    t0 = (now_ms // (STRAT4H_SECONDS * 1000)) * (STRAT4H_SECONDS * 1000)
+    if (not state["stopped_new"]) and t0 not in state["processed"] and now_ms >= t0 + FLUSH_SHADOW_DELAY_MIN * 60000 + 15000:
+        if now_ms - t0 <= 25 * 60000:
+            _flush_shadow_scan(state, t0)
+        state["processed"] = (state["processed"] + [t0])[-50:]
+        changed = True
+    # 2. isi harga masuk menit ke-3 dan telusuri deal yang berjalan
+    for key, rec in list(state["deals"].items()):
+        try:
+            if rec.get("status") == "menunggu":
+                if _flush_shadow_enter(rec, now_ms):
+                    changed = True
+            elif rec.get("status") == "buka":
+                if _flush_shadow_monitor(rec, now_ms):
+                    changed = True
+        except Exception as error:
+            log(f"WARN [FLUSH-SHADOW] {rec.get('sym')}: {error}")
+    # 3. batas: berhenti mencatat sinyal baru, lalu laporan penuh sesudah semua deal selesai
+    n_deals = len([r for r in state["deals"].values() if r.get("status") != "gagal"])
+    if (not state["stopped_new"]) and (n_deals >= FLUSH_SHADOW_MAX_DEALS or now - float(state["started"]) >= FLUSH_SHADOW_MAX_DAYS * 86400):
+        state["stopped_new"] = True
+        changed = True
+        log(f"[FLUSH-SHADOW] batas tercapai ({n_deals} deal, mulai {datetime.fromtimestamp(float(state['started']), timezone(timedelta(hours=7))).strftime('%d/%m %H:%M')} WIB): sinyal baru tidak dicatat lagi")
+    if state["stopped_new"] and (not state["limit_notified"]) and not any(r.get("status") in ("menunggu", "buka") for r in state["deals"].values()):
+        state["limit_notified"] = True
+        changed = True
+        _rep = flush_shadow_limit_report(state)
+        done = len([r for r in state["deals"].values() if r.get("status") == "selesai"])
+        send_telegram("FLUSHREBOUND BAYANGAN: batas pengamatan tercapai (" + str(done) + " deal selesai)." + chr(10) + _rep)
+        try:
+            threading.Thread(target=send_email_open_long, args=("[Bot] Pengamatan bayangan FlushRebound-4h selesai: laporan lengkap", _rep), daemon=True).start()
+        except Exception as _e:
+            log(f"WARN [FLUSH-SHADOW] email laporan gagal: {_e}")
+    if changed:
+        _flush_shadow_save()
+
+
+def flush_shadow_build() -> dict:
+    """Data untuk tab PROOF panel 4 (hanya baca)."""
+    try:
+        state = _flush_shadow_load()
+        rows = []
+        for key, r in state["deals"].items():
+            sig = r.get("signal", {})
+            rows.append({
+                "sig_wib": datetime.fromtimestamp(int(r["t0"]) / 1000, timezone(timedelta(hours=7))).strftime("%Y-%m-%d %H:%M"),
+                "t0": int(r["t0"]), "symbol": r.get("sym"), "stoch": sig.get("stoch"), "rsi": sig.get("rsi"), "rvol": sig.get("rvol"), "body": sig.get("body"),
+                "close": sig.get("close"), "status": r.get("status"), "entry_open": r.get("entry_open"), "ask": r.get("ask"),
+                "open_vs_close": r.get("open_vs_close_pct"), "ask_vs_open": r.get("ask_vs_open_pct"), "stop_pct": r.get("stop_pct"), "tier": r.get("tier"),
+                "exit_reason": r.get("exit_reason"), "net": r.get("net_pct"), "net_ask": r.get("net_ask_pct"), "net_slip": r.get("net_slip_pct"),
+                "mfe": r.get("mfe_pct"), "mae": r.get("mae_pct"), "fail": r.get("fail_reason"),
+            })
+        rows.sort(key=lambda x: x["t0"], reverse=True)
+        done = [x for x in rows if x["status"] == "selesai"]
+        def _sum(k):
+            return round(sum(float(x[k]) for x in done if x[k] is not None), 2)
+        n_open = len([x for x in rows if x["status"] in ("menunggu", "buka")])
+        if not FLUSH_SHADOW_ENABLED:
+            st = "mati"
+        elif state.get("limit_notified"):
+            st = "selesai"
+        elif state.get("stopped_new"):
+            st = "menunggu sisa deal selesai"
+        else:
+            st = "berjalan"
+        days_left = max(0.0, FLUSH_SHADOW_MAX_DAYS - (time.time() - float(state["started"])) / 86400.0)
+        return {"enabled": bool(FLUSH_SHADOW_ENABLED), "state": st, "max_deals": FLUSH_SHADOW_MAX_DEALS, "max_days": FLUSH_SHADOW_MAX_DAYS,
+                "done": len(done), "open": n_open, "total_rows": len(rows), "days_left": round(days_left, 1), "tp_pct": FLUSH_SHADOW_TP_PCT,
+                "sums": {"net": _sum("net"), "net_ask": _sum("net_ask"), "net_slip": _sum("net_slip")}, "rows": rows[:60]}
+    except Exception as error:
+        log(f"WARN [FLUSH-SHADOW] build: {error}")
+        return {"enabled": False, "state": "galat", "rows": [], "done": 0, "open": 0, "sums": {}}
 
 
 def kb12h_ekstrem_st1d_down(symbol: str):
@@ -28619,6 +28988,7 @@ window.addEventListener('load', function(){ restoreCtFilters(); loadClosedTrades
                 <button type="button" id="proof-tabbtn-bbp" onclick="proofShowPanel('bbp')" style="background:var(--accent);color:#000;border:none;border-radius:4px 4px 0 0;padding:7px 16px;font-size:12px;cursor:pointer;font-weight:700">1. Filter BB%b</button>
                 <button type="button" id="proof-tabbtn-perf" onclick="proofShowPanel('perf')" style="background:var(--surface);color:var(--muted);border:none;border-radius:4px 4px 0 0;padding:7px 16px;font-size:12px;cursor:pointer;font-weight:700">2. Percobaan info performa AI</button>
                 <button type="button" id="proof-tabbtn-b6" onclick="proofShowPanel('b6')" style="background:var(--surface);color:var(--muted);border:none;border-radius:4px 4px 0 0;padding:7px 16px;font-size:12px;cursor:pointer;font-weight:700">3. Pengamatan B6 bayangan</button>
+                <button type="button" id="proof-tabbtn-flush" onclick="proofShowPanel('flush')" style="background:var(--surface);color:var(--muted);border:none;border-radius:4px 4px 0 0;padding:7px 16px;font-size:12px;cursor:pointer;font-weight:700">4. FlushRebound-4h bayangan</button>
             </div>
             <div id="proof-panel-bbp">
             <div style="color:var(--muted);margin-bottom:12px;line-height:1.6;max-width:1100px">
@@ -28729,12 +29099,39 @@ window.addEventListener('load', function(){ restoreCtFilters(); loadClosedTrades
                 <tbody id="proof-b6-tbody"><tr><td colspan="10" style="padding:8px;color:var(--muted)">Memuat...</td></tr></tbody>
             </table></div>
             </div>
+            <div id="proof-panel-flush" style="display:none">
+            <div style="color:var(--muted);margin-bottom:12px;line-height:1.6;max-width:1100px">
+                <div style="font-weight:700;color:var(--text);margin:8px 0 2px">Latar belakangnya</div>
+                FlushRebound-4h adalah calon strategi baru (masuk dan keluar satu paket, bukan bagian Front Liners): membeli pantulan sesudah candle 4 jam jatuh keras. Uji di data lama (141 koin, 4.156 deal, 2021 sampai 2026) menunjukkan untung rata-rata sekitar 0,315% per deal sebelum slippage, tetapi belum terbukti (sekitar 290 variasi pernah dicoba). Karena itu dicoba lebih dulu sebagai pengamatan tanpa order.
+                <div style="font-weight:700;color:var(--text);margin:8px 0 2px">Yang diamati (bot hanya mencatat, tidak membeli apa pun)</div>
+                <ul style="margin:4px 0 0 18px;padding:0">
+                    <li><b>Aturan masuk</b> (candle 4 jam yang sudah TUTUP): Stoch %K(14) di bawah 20, RSI 14 di atas 35 dan di bawah 55, RVOL (volume dibanding rata-rata 20 candle) di atas 1,5, dan badan candle turun 4% atau lebih.</li>
+                    <li><b>Beli bayangan:</b> di harga buka menit ke-3 sesudah candle 4 jam tutup (di data lama, harga rata-rata turun sekitar 0,22% dalam 3 menit pertama, jadi menunggu 3 menit memberi harga lebih murah).</li>
+                    <li><b>Keluar bayangan:</b> target untung 10%, hard stop live TrenKonfirmasi-4h (tier ATR dikali 1,5, batas 10,8%), atau batas 24 jam, mana yang kena lebih dulu. Bila stop dan target kena di menit yang sama, stop dihitung lebih dulu.</li>
+                    <li><b>Hasil bersih:</b> sudah dikurangi biaya 0,2% (pergi-pulang). Dicatat juga hasil bila beli di harga ask saat dicek (slippage nyata) dan hasil dengan slippage 0,1% per sisi.</li>
+                </ul>
+                <div style="font-weight:700;color:var(--text);margin:8px 0 2px">Batas pengamatan</div>
+                Sampai 20 deal atau 14 hari (mana yang lebih dulu), paling banyak 5 sinyal per candle supaya satu kejadian pasar tidak memenuhi semuanya. Sesudah semua deal bayangan selesai, Telegram dan email mengirim laporan lengkap, lalu Mas Budi memutuskan bersama Claude.
+                <div style="font-weight:700;color:var(--text);margin:8px 0 2px">Cara membacanya</div>
+                Dua puluh deal tidak bisa membuktikan untung rugi (margin kesalahan sekitar 2,5 poin per deal, jauh di atas keuntungan 0,315%). Yang bisa dilihat: apakah sinyal muncul sekitar 2 per hari, apakah harga menit ke-3 dan slippage sesuai dugaan (titik impas di data lama sekitar 0,157% per sisi), dan apakah cara keluar bekerja benar.
+                <div style="margin-top:6px">Tab ini hanya mencatat. Tidak ada order dan tidak ada gerbang. Saklar: variabel Railway FLUSH_SHADOW=0.</div>
+            </div>
+            <div id="proof-flush-cards" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px"></div>
+            <div style="overflow-x:auto;margin-bottom:12px"><table style="width:100%;border-collapse:collapse">
+                <thead><tr style="text-align:left;color:var(--muted);border-bottom:1px solid var(--border)">
+                    <th style="padding:4px 6px">Candle tutup (WIB)</th><th style="padding:4px 6px">Koin</th><th style="padding:4px 6px">Stoch %K</th><th style="padding:4px 6px">RSI</th><th style="padding:4px 6px">RVOL</th><th style="padding:4px 6px">Badan</th>
+                    <th style="padding:4px 6px">Harga tutup</th><th style="padding:4px 6px">Masuk menit ke-3</th><th style="padding:4px 6px">Ask saat cek</th><th style="padding:4px 6px">Status</th><th style="padding:4px 6px">Keluar</th>
+                    <th style="padding:4px 6px">Hasil bersih</th><th style="padding:4px 6px">Hasil bila beli di ask</th><th style="padding:4px 6px">Hasil slippage 0,1% per sisi</th>
+                </tr></thead>
+                <tbody id="proof-flush-tbody"><tr><td colspan="14" style="padding:8px;color:var(--muted)">Memuat...</td></tr></tbody>
+            </table></div>
+            </div>
         </div>
     </div>
     <script>
     var _proofTimer = null;
     function proofShowPanel(which) {
-        var ids = {bbp: ['proof-panel-bbp', 'proof-tabbtn-bbp'], perf: ['proof-panel-perf', 'proof-tabbtn-perf'], b6: ['proof-panel-b6', 'proof-tabbtn-b6']};
+        var ids = {bbp: ['proof-panel-bbp', 'proof-tabbtn-bbp'], perf: ['proof-panel-perf', 'proof-tabbtn-perf'], b6: ['proof-panel-b6', 'proof-tabbtn-b6'], flush: ['proof-panel-flush', 'proof-tabbtn-flush']};
         Object.keys(ids).forEach(function(k) {
             var pn = document.getElementById(ids[k][0]), bt = document.getElementById(ids[k][1]);
             var on = (k === which);
@@ -28891,6 +29288,38 @@ window.addEventListener('load', function(){ restoreCtFilters(); loadClosedTrades
             tb.appendChild(tr);
         });
     }
+    function proofRenderFlush(b) {
+        var host = document.getElementById('proof-flush-cards');
+        var tb = document.getElementById('proof-flush-tbody');
+        if (!host || !tb) return;
+        host.textContent = ''; tb.textContent = '';
+        if (!b) { proofCard(host, 'FlushRebound-4h bayangan', ['Data belum tersedia.']); proofEmptyRow(tb, 14, 'Data belum tersedia.'); return; }
+        var st = b.state === 'selesai' ? 'SELESAI: laporan lengkap sudah dikirim' : (b.state === 'mati' ? 'DIMATIKAN (FLUSH_SHADOW=0)' : (b.state === 'menunggu sisa deal selesai' ? 'BATAS TERCAPAI: menunggu sisa deal selesai' : 'BERJALAN'));
+        proofCard(host, 'Kemajuan', [st, 'Deal selesai: ' + b.done + ' dari ' + b.max_deals, 'Deal masih berjalan: ' + b.open, 'Sisa waktu: ' + proofNum(b.days_left, 1) + ' hari dari ' + b.max_days]);
+        var sm = b.sums || {};
+        proofCard(host, 'Jumlah hasil deal selesai (poin persen)', ['Beli di harga buka menit ke-3: ' + proofNum(sm.net, 2), 'Beli di ask saat cek: ' + proofNum(sm.net_ask, 2), 'Slippage 0,1% per sisi: ' + proofNum(sm.net_slip, 2)]);
+        if (!b.rows || !b.rows.length) { proofEmptyRow(tb, 14, 'Belum ada sinyal FlushRebound-4h sejak pengamatan dimulai.'); return; }
+        function pc(tr, v) { proofCell(tr, v === null || v === undefined ? '-' : proofPctText(v), v === null || v === undefined ? 'var(--muted)' : (v > 0 ? '#2ecc71' : (v < 0 ? '#ff4f6a' : 'var(--text)'))); }
+        b.rows.forEach(function(r) {
+            var tr = document.createElement('tr');
+            tr.style.borderBottom = '1px solid var(--border)';
+            proofCell(tr, r.sig_wib || '-');
+            proofCell(tr, r.symbol || '-');
+            proofCell(tr, proofNum(r.stoch, 1));
+            proofCell(tr, proofNum(r.rsi, 1));
+            proofCell(tr, proofNum(r.rvol, 2));
+            proofCell(tr, r.body === null || r.body === undefined ? '-' : proofPctText(r.body));
+            proofCell(tr, r.close ? proofPrice(r.close) : '-');
+            proofCell(tr, r.entry_open ? (proofPrice(r.entry_open) + ' (' + proofNum(r.open_vs_close, 2) + '% dari tutup)') : '-');
+            proofCell(tr, r.ask ? (proofPrice(r.ask) + ' (' + proofNum(r.ask_vs_open, 3) + '%)') : '-');
+            var stt = r.status === 'selesai' ? 'selesai' : (r.status === 'buka' ? 'berjalan (stop ' + proofNum(r.stop_pct, 1) + '%)' : (r.status === 'gagal' ? 'batal: ' + (r.fail || '') : 'menunggu menit ke-3'));
+            proofCell(tr, stt, r.status === 'selesai' ? 'var(--text)' : 'var(--muted)');
+            proofCell(tr, r.exit_reason || '-');
+            if (r.status === 'selesai') { pc(tr, r.net); pc(tr, r.net_ask); pc(tr, r.net_slip); }
+            else { for (var i = 0; i < 3; i++) proofCell(tr, '-', 'var(--muted)'); }
+            tb.appendChild(tr);
+        });
+    }
     function proofRenderDigests(rows) {
         var tb = document.getElementById('proof-digest-tbody');
         tb.textContent = '';
@@ -29024,6 +29453,7 @@ window.addEventListener('load', function(){ restoreCtFilters(); loadClosedTrades
             proofRenderCards(data);
             proofRenderPerf(data.perf_exp);
             proofRenderB6(data.b6_shadow);
+            proofRenderFlush(data.flush_shadow);
             proofRenderDigests(data.digests);
             proofRenderEvents(data.events);
             proofRenderPass(data.lolos);
