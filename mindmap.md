@@ -122,7 +122,7 @@
 ## Riwayat Patch
 
 ### 30/12/2026 proof-sim-result
-Kolom "Hasil simulasi" di tabel koin diblokir (PROOF) kini terisi otomatis: bot menghitung hasil deal penuh seandainya deal dibuka di harga kejadian dengan aturan keluar live (hard stop tier ATR kali 1,5 batas 10,8 persen, QuickBear 1 persen, batas 60 jam, biaya 0,2 persen) dari kline 1 menit publik, tiap kejadian berumur 1 jam atau lebih, 2 kejadian per siklus 5 menit, disimpan di event.sim. Kartu "Hasil simulasi deal penuh" dan kartu Vonis hari ke-3 menampilkan ringkasannya. Dicocokkan dengan 15 hasil agen 28/12: 15 dari 15 sama. Hanya tampilan dan catatan, tanpa order. Rollback: tag PRE-proof-sim-result. Commit: (hash menyusul)
+Kolom "Hasil simulasi" di tabel koin diblokir (PROOF) kini terisi otomatis: bot menghitung hasil deal penuh seandainya deal dibuka di harga kejadian dengan aturan keluar live (hard stop tier ATR kali 1,5 batas 10,8 persen, QuickBear 1 persen, batas 60 jam, biaya 0,2 persen) dari kline 1 menit publik, tiap kejadian berumur 1 jam atau lebih, 2 kejadian per siklus 5 menit, disimpan di event.sim. Kartu "Hasil simulasi deal penuh" dan kartu Vonis hari ke-3 menampilkan ringkasannya. Dicocokkan dengan 15 hasil agen 28/12: 15 dari 15 sama. Hanya tampilan dan catatan, tanpa order. Rollback: tag PRE-proof-sim-result. Commit: c261392
 
 
 ### 30/12/2026 proof-chart-btn-after-coin
