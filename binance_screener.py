@@ -1770,6 +1770,7 @@ def proof_build_payload(max_events=500):
         'events': blocked[:max_events], 'lolos': lolos[:max_events], 'digests': digs[:200],
         'perf_exp': perf_exp_build(),   # 28/12 'perf-experiment-proof'
         'b6_shadow': b6_shadow_build(),   # 28/12 'proof-b6-panel'
+        'numgate': numgate_exp_build(),   # 30/12 'numgate-ai-info'
         'flush_shadow': flush_shadow_build(),   # 30/12 'flush-shadow'
     }
 
@@ -21678,7 +21679,8 @@ def thread_trendconfirm_scan():
         if not ok: continue
         proof_mark_deal_opened(sym, candle_open_ms)   # 25/12 'proof-tab': log only, never raises
         tc4h_closecheck_register(sym, candle_open_ms, signal_price, detail)   # 26/12 'tc4h-closecheck': log only, never raises
-        perf_exp_register(sym, candle_open_ms)   # 28/12 'perf-experiment-proof': log only, never raises
+        perf_exp_register(sym, candle_open_ms)
+        numgate_exp_register(sym, candle_open_ms)   # 30/12 'numgate-ai-info': log only, never raises   # 28/12 'perf-experiment-proof': log only, never raises
 
         try:
             entry_price = get_price_now(sym)
@@ -28989,6 +28991,7 @@ window.addEventListener('load', function(){ restoreCtFilters(); loadClosedTrades
                 <button type="button" id="proof-tabbtn-perf" onclick="proofShowPanel('perf')" style="background:var(--surface);color:var(--muted);border:none;border-radius:4px 4px 0 0;padding:7px 16px;font-size:12px;cursor:pointer;font-weight:700">2. Percobaan info performa AI</button>
                 <button type="button" id="proof-tabbtn-b6" onclick="proofShowPanel('b6')" style="background:var(--surface);color:var(--muted);border:none;border-radius:4px 4px 0 0;padding:7px 16px;font-size:12px;cursor:pointer;font-weight:700">3. Pengamatan B6 bayangan</button>
                 <button type="button" id="proof-tabbtn-flush" onclick="proofShowPanel('flush')" style="background:var(--surface);color:var(--muted);border:none;border-radius:4px 4px 0 0;padding:7px 16px;font-size:12px;cursor:pointer;font-weight:700">4. FlushRebound-4h bayangan</button>
+                <button type="button" id="proof-tabbtn-numgate" onclick="proofShowPanel('numgate')" style="background:var(--surface);color:var(--muted);border:none;border-radius:4px 4px 0 0;padding:7px 16px;font-size:12px;cursor:pointer;font-weight:700">5. Tren 4 jam ke AI</button>
             </div>
             <div id="proof-panel-bbp">
             <div style="color:var(--muted);margin-bottom:12px;line-height:1.6;max-width:1100px">
@@ -29129,12 +29132,44 @@ window.addEventListener('load', function(){ restoreCtFilters(); loadClosedTrades
                 <tbody id="proof-flush-tbody"><tr><td colspan="15" style="padding:8px;color:var(--muted)">Memuat...</td></tr></tbody>
             </table></div>
             </div>
+
+            <div id="proof-panel-numgate" style="display:none">
+            <div style="color:var(--muted);margin-bottom:12px;line-height:1.6;max-width:1100px">
+                <div style="font-weight:700;color:var(--text);margin:8px 0 2px">Latar belakangnya</div>
+                Uji gerbang "awal fase naik" pada 725 deal TrenKonfirmasi-4h lama (2022 sampai 2026) menunjukkan: deal yang harganya di atas EMA20 dan EMA50 dengan Supertrend naik hasilnya lebih baik, tetapi sekitar 28% deal yang akhirnya untung juga tidak memenuhinya.
+                Karena itu hal ini tidak dijadikan gerbang keras. Keadaan tren 4 jam itu diberikan ke AI sebagai informasi tambahan saat memutuskan OPEN atau SKIP, khusus TrenKonfirmasi-4h. Indikator Wyckoff sengaja tidak dipakai karena pada uji tidak berguna.
+                <div style="font-weight:700;color:var(--text);margin:8px 0 2px">Yang dibuktikan</div>
+                Pertanyaannya: apakah AI memakai informasi ini dengan benar dan apakah deal yang dibuka sesudahnya lebih baik?
+                <ul style="margin:4px 0 0 18px;padding:0">
+                    <li><b>Tiap deal TrenKonfirmasi-4h baru</b> yang dibuka dicatat satu kali dengan keadaan trennya: harga di atas EMA20 dan EMA50, arah Supertrend, jatuh 60 hari, dan dasar naik.</li>
+                    <li><b>Saat deal tertutup</b> hasilnya (untung atau rugi dan alasan tutup) ditambahkan ke barisnya.</li>
+                    <li><b>Tiap keputusan AI</b> (OPEN atau SKIP) dicatat bersama keadaan trennya, supaya terlihat apakah AI lebih sering SKIP saat trennya turun.</li>
+                    <li><b>Pencatatan deal berhenti di 15 deal.</b> Setelah itu tidak ada yang berubah sendiri.</li>
+                </ul>
+                <div style="font-weight:700;color:var(--text);margin:8px 0 2px">Cara membacanya</div>
+                Lima belas deal tidak bisa membuktikan untung atau rugi (terlalu sedikit). Yang bisa dilihat: apakah deal yang memenuhi syarat rata-rata lebih baik daripada yang tidak, dan apakah AI menolak deal yang ternyata akan untung. Hasilnya ditinjau bersama Claude lalu diputuskan:
+                <ul style="margin:4px 0 0 18px;padding:0">
+                    <li><b>Balik tanpa percobaan:</b> variabel Railway NUMGATE_AI_INFO diubah menjadi 0. AI berhenti menerima info ini tanpa ubah kode.</li>
+                    <li><b>Tindak lanjut:</b> biarkan menyala atau naikkan NUMGATE_EXP_TARGET (misalnya 30) supaya pencatatan berlanjut.</li>
+                </ul>
+                <div style="margin-top:6px">Tab ini hanya mencatat. Tidak ada gerbang keras dan tidak ada notifikasi tambahan.</div>
+            </div>
+            <div id="proof-numgate-cards" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px"></div>
+            <div style="overflow-x:auto;margin-bottom:12px"><table style="width:100%;border-collapse:collapse">
+                <thead><tr style="text-align:left;color:var(--muted);border-bottom:1px solid var(--border)">
+                    <th style="padding:4px 6px">#</th><th style="padding:4px 6px">Dibuka (WIB)</th><th style="padding:4px 6px">Koin</th><th style="padding:4px 6px">Di atas EMA20</th><th style="padding:4px 6px">Di atas EMA50</th>
+                    <th style="padding:4px 6px">Supertrend</th><th style="padding:4px 6px">Jatuh 60 hari</th><th style="padding:4px 6px">Dasar naik</th><th style="padding:4px 6px">Syarat dasar (V5)</th><th style="padding:4px 6px">Syarat lengkap (V3)</th>
+                    <th style="padding:4px 6px">Hasil deal</th><th style="padding:4px 6px">Alasan tutup</th><th style="padding:4px 6px">Grafik</th>
+                </tr></thead>
+                <tbody id="proof-numgate-tbody"><tr><td colspan="13" style="padding:8px;color:var(--muted)">Memuat...</td></tr></tbody>
+            </table></div>
+            </div>
         </div>
     </div>
     <script>
     var _proofTimer = null;
     function proofShowPanel(which) {
-        var ids = {bbp: ['proof-panel-bbp', 'proof-tabbtn-bbp'], perf: ['proof-panel-perf', 'proof-tabbtn-perf'], b6: ['proof-panel-b6', 'proof-tabbtn-b6'], flush: ['proof-panel-flush', 'proof-tabbtn-flush']};
+        var ids = {bbp: ['proof-panel-bbp', 'proof-tabbtn-bbp'], perf: ['proof-panel-perf', 'proof-tabbtn-perf'], b6: ['proof-panel-b6', 'proof-tabbtn-b6'], flush: ['proof-panel-flush', 'proof-tabbtn-flush'], numgate: ['proof-panel-numgate', 'proof-tabbtn-numgate']};
         Object.keys(ids).forEach(function(k) {
             var pn = document.getElementById(ids[k][0]), bt = document.getElementById(ids[k][1]);
             var on = (k === which);
@@ -29323,6 +29358,45 @@ window.addEventListener('load', function(){ restoreCtFilters(); loadClosedTrades
             if (r.status === 'selesai') { pc(tr, r.net); pc(tr, r.net_ask); pc(tr, r.net_slip); }
             else { for (var i = 0; i < 3; i++) proofCell(tr, '-', 'var(--muted)'); }
             proofDealBtnCell(tr, {symbol: r.symbol, open_wib: proofAddMinWib(r.sig_wib, 3), close_wib: null, base: (r.entry_open || r.close), title: 'FlushRebound-4h bayangan'});
+            tb.appendChild(tr);
+        });
+    }
+    function proofRenderNumgate(b) {
+        var host = document.getElementById('proof-numgate-cards');
+        var tb = document.getElementById('proof-numgate-tbody');
+        if (!host || !tb) return;
+        host.textContent = ''; tb.textContent = '';
+        if (!b) { proofCard(host, 'Tren 4 jam ke AI', ['Data belum tersedia.']); proofEmptyRow(tb, 13, 'Data belum tersedia.'); return; }
+        var yn = function(v) { return v === null || v === undefined ? '-' : (v ? 'ya' : 'tidak'); };
+        var st = b.state === 'selesai' ? 'SELESAI: ' + b.recorded + ' dari ' + b.target + ' deal sudah tertutup, siap ditinjau bersama Claude' :
+                 (b.state === 'mati' ? 'DIMATIKAN (NUMGATE_AI_INFO=0, AI tidak menerima info ini)' : 'BERJALAN: ' + b.recorded + ' dari ' + b.target + ' deal tercatat, ' + b.closed + ' sudah tertutup');
+        proofCard(host, 'Kemajuan', [st, 'Dimulai: ' + (b.started_wib || '-') + ' WIB', 'Rata-rata hasil deal tertutup: ' + (b.avg_all === null || b.avg_all === undefined ? '-' : proofPctText(b.avg_all)), 'Yang untung: ' + (b.win_all === null || b.win_all === undefined ? '-' : proofNum(b.win_all, 1) + '%')]);
+        function gl(name, g) {
+            var f = function(x) { return x.n + ' deal tertutup, rata-rata ' + (x.avg === null || x.avg === undefined ? '-' : proofPctText(x.avg)) + ', untung ' + (x.win === null || x.win === undefined ? '-' : proofNum(x.win, 1) + '%'); };
+            return [name + ' memenuhi: ' + f(g.yes), name + ' tidak memenuhi: ' + f(g.no)];
+        }
+        proofCard(host, 'Hasil deal menurut syarat', gl('Syarat dasar (V5)', b.v5 || {yes: {n: 0}, no: {n: 0}}).concat(gl('Syarat lengkap (V3)', b.v3 || {yes: {n: 0}, no: {n: 0}})));
+        var d5 = b.dec_v5 || {yes: {}, no: {}};
+        proofCard(host, 'Keputusan AI (' + (b.n_dec || 0) + ' keputusan dicatat)', ['Syarat dasar terpenuhi: OPEN ' + (d5.yes.open || 0) + ', SKIP ' + (d5.yes.skip || 0), 'Syarat dasar tidak terpenuhi: OPEN ' + (d5.no.open || 0) + ', SKIP ' + (d5.no.skip || 0), 'Tanpa data tren: ' + (d5.unknown || 0)]);
+        if (!b.rows || !b.rows.length) { proofEmptyRow(tb, 13, 'Belum ada deal TrenKonfirmasi-4h baru sejak percobaan dimulai.'); return; }
+        var total = b.rows.length;
+        b.rows.forEach(function(r, i) {
+            var tr = document.createElement('tr');
+            tr.style.borderBottom = '1px solid var(--border)';
+            proofCell(tr, String(total - i));
+            proofCell(tr, r.open_wib || '-');
+            proofCell(tr, r.symbol);
+            proofCell(tr, yn(r.a20));
+            proofCell(tr, yn(r.a50));
+            proofCell(tr, r.st_up === null || r.st_up === undefined ? '-' : (r.st_up ? 'naik' : 'turun'));
+            proofCell(tr, r.drop === null || r.drop === undefined ? '-' : proofNum(r.drop, 1) + '%');
+            proofCell(tr, yn(r.hl));
+            proofCell(tr, yn(r.v5));
+            proofCell(tr, yn(r.v3));
+            if (r.closed) proofCell(tr, (r.profit_pct > 0 ? 'untung ' : (r.profit_pct < 0 ? 'rugi ' : '')) + Math.abs(r.profit_pct).toFixed(2).replace('.', ',') + '%', r.profit_pct > 0 ? '#2ecc71' : (r.profit_pct < 0 ? '#ff4f6a' : 'var(--text)'));
+            else proofCell(tr, 'masih berjalan', 'var(--muted)');
+            proofCell(tr, r.reason || '-');
+            proofDealBtnCell(tr, {symbol: r.symbol, open_wib: r.open_wib, close_wib: r.close_wib, base: null, title: 'TrenKonfirmasi-4h tren 4 jam ke AI'});
             tb.appendChild(tr);
         });
     }
@@ -29530,6 +29604,7 @@ window.addEventListener('load', function(){ restoreCtFilters(); loadClosedTrades
             proofRenderPerf(data.perf_exp);
             proofRenderB6(data.b6_shadow);
             proofRenderFlush(data.flush_shadow);
+            proofRenderNumgate(data.numgate);
             proofRenderDigests(data.digests);
             proofRenderEvents(data.events);
             proofRenderPass(data.lolos);
@@ -45112,6 +45187,252 @@ def perf_exp_build():
         return None
 
 
+# ── Numeric trend info to the AI (30/12/2026 'numgate-ai-info', Mas Budi: "dibuat sesuai saran saya (aturan angka saja untuk TrenKonfirmasi-4h)") ──────────────
+# INFORMATION ONLY, NEVER A GATE. Only TrenKonfirmasi-4h. The AI (stage 1 open decision and stage 2 batch ranking) receives, from the just-closed 4h candle: close vs EMA20 and EMA50,
+# Supertrend(10,3) direction, the fall from the 60-day high to the 60-day low and whether the last 12 lows are higher than the 12 before (backtest variants V5/V3/V1 of 30/12).
+# Every TrenKonfirmasi-4h deal that OPENS is recorded once until NUMGATE_EXP_TARGET (15); every AI open decision (OPEN or SKIP) is logged with the same flags.
+# Switch off = Railway variable NUMGATE_AI_INFO=0 (no code change). After 15 deals nothing changes by itself.
+NUMGATE_AI_ENABLED = os.environ.get('NUMGATE_AI_INFO', '1').strip().lower() not in ('0', 'false', 'no', 'off')
+NUMGATE_AI_LABELS = ('TrenKonfirmasi-4h',)
+NUMGATE_EXP_TARGET = int(os.environ.get('NUMGATE_EXP_TARGET', '15') or 15)
+NUMGATE_EXP_FILE = os.path.join(DATA_DIR, "numgate_experiment.json")
+_NUMGATE_LOCK = threading.Lock()
+_NUMGATE_CACHE = {}
+_NUMGATE_4H_MS = 4 * 3600 * 1000
+
+
+def _numgate_st_up(df):
+    """Supertrend(10,3) direction of the LAST candle (True = up). Same recursion as the backtest st_core (ATR Wilder 10)."""
+    h = df['high'].astype(float).to_numpy()
+    l = df['low'].astype(float).to_numpy()
+    c = df['close'].astype(float).to_numpy()
+    hs, ls, cs = pd.Series(h), pd.Series(l), pd.Series(c)
+    pc = cs.shift(1)
+    tr = pd.concat([hs - ls, (hs - pc).abs(), (ls - pc).abs()], axis=1).max(axis=1)
+    atr = tr.ewm(alpha=1 / 10, adjust=False, min_periods=10).mean().to_numpy()
+    n = len(c)
+    sp = 10
+    if n <= sp + 1:
+        return None
+    hl2 = (h + l) / 2.0
+    ub = hl2 + 3 * atr
+    lb = hl2 - 3 * atr
+    fu = np.full(n, np.nan)
+    fl = np.full(n, np.nan)
+    d = np.zeros(n, dtype=np.int8)
+    fu[sp] = ub[sp]
+    fl[sp] = lb[sp]
+    d[sp] = 1
+    for i in range(sp + 1, n):
+        fu[i] = ub[i] if (ub[i] < fu[i - 1] or c[i - 1] > fu[i - 1]) else fu[i - 1]
+        fl[i] = lb[i] if (lb[i] > fl[i - 1] or c[i - 1] < fl[i - 1]) else fl[i - 1]
+        if d[i - 1] == -1 and c[i] > fu[i - 1]:
+            d[i] = 1
+        elif d[i - 1] == 1 and c[i] < fl[i - 1]:
+            d[i] = -1
+        else:
+            d[i] = d[i - 1]
+    return bool(d[-1] == 1)
+
+
+def numgate_state(symbol):
+    """Trend facts from the last CLOSED 4h candle (cached 10 min). None when not enough clean history. Never raises."""
+    try:
+        now = time.time()
+        with _NUMGATE_LOCK:
+            hit = _NUMGATE_CACHE.get(symbol)
+            if hit and now - hit[0] < 600:
+                return hit[1]
+        df = None
+        try:
+            if BX4H_WS_BACKFILL_DONE[0]:
+                with bx4h_ws_lock:
+                    dfc = BX4H_WS_CLOSED.get(symbol)
+                    df = dfc.copy() if dfc is not None else None
+        except Exception:
+            df = None
+        if df is None or len(df) < 373:
+            r = get_ohlcv_4h(symbol, limit=420)
+            if r is None:
+                return None
+            df = r[pd.to_numeric(r['ct'], errors='coerce') < int(now * 1000)].reset_index(drop=True)   # closed candles only
+        if len(df) < 373:
+            return None
+        ts = pd.to_numeric(df['ts'], errors='coerce').to_numpy('int64')
+        if int(ts[-1] - ts[-361]) != 360 * _NUMGATE_4H_MS:   # gap in the last 360 candles: not reliable
+            return None
+        c = df['close'].astype(float)
+        h = df['high'].astype(float)
+        l = df['low'].astype(float)
+        close = float(c.iloc[-1])
+        e20 = float(c.ewm(span=20, adjust=False).mean().iloc[-1])
+        e50 = float(c.ewm(span=50, adjust=False).mean().iloc[-1])
+        st_up = _numgate_st_up(df)
+        if st_up is None:
+            return None
+        drop = 1.0 - float(c.iloc[-360:].min()) / float(h.iloc[-360:].max())
+        hl = bool(float(l.iloc[-12:].min()) > float(l.iloc[-24:-12].min()))
+        base = close > e20 and close > e50 and st_up
+        st = {'ts': int(ts[-1]), 'close': close, 'gap20': (close / e20 - 1.0) * 100.0, 'gap50': (close / e50 - 1.0) * 100.0,
+              'a20': close > e20, 'a50': close > e50, 'st_up': bool(st_up), 'drop': drop * 100.0, 'hl': hl,
+              'v5': bool(base), 'v3': bool(base and drop >= 0.20 and hl), 'v1': bool(base and drop >= 0.30 and hl)}
+        with _NUMGATE_LOCK:
+            _NUMGATE_CACHE[symbol] = (now, st)
+        return st
+    except Exception as e:
+        try: log(f"WARN [NUMGATE] state {symbol}: {e}")
+        except Exception: pass
+        return None
+
+
+def _ng_yn(b):
+    return 'ya' if b else 'tidak'
+
+
+def numgate_ai_text(symbol):
+    """Multi-line block for ai_decision_open (stage 1). '' when disabled or no data (fail-open). Information only."""
+    try:
+        if not NUMGATE_AI_ENABLED:
+            return ""
+        s = numgate_state(symbol)
+        if not s:
+            return ""
+        g20 = f"{abs(s['gap20']):.2f}".replace('.', ',') + '% ' + ('di atas' if s['gap20'] >= 0 else 'di bawah')
+        g50 = f"{abs(s['gap50']):.2f}".replace('.', ',') + '% ' + ('di atas' if s['gap50'] >= 0 else 'di bawah')
+        _dr = f"{s['drop']:.1f}".replace('.', ',')
+        log(f"[NUMGATE-INFO] {symbol} EMA20 {_ng_yn(s['a20'])} EMA50 {_ng_yn(s['a50'])} Supertrend {'naik' if s['st_up'] else 'turun'} jatuh60h {s['drop']:.1f}% dasar_naik {_ng_yn(s['hl'])} V5 {_ng_yn(s['v5'])} V3 {_ng_yn(s['v3'])}")
+        return (
+            "Keadaan tren 4 jam koin ini (informasi tambahan, BUKAN syarat wajib; dihitung dari candle 4 jam yang baru tutup):\n"
+            f"- Harga tutup di atas EMA20: {_ng_yn(s['a20'])} (posisi {g20}); di atas EMA50: {_ng_yn(s['a50'])} (posisi {g50}).\n"
+            f"- Supertrend (10,3): {'naik' if s['st_up'] else 'turun'}.\n"
+            f"- Dalam 60 hari terakhir harga jatuh {_dr}% dari titik tertinggi ke titik terendah; dasar 12 candle terakhir lebih tinggi dari 12 candle sebelumnya: {_ng_yn(s['hl'])}.\n"
+            f"- Ringkasan: harga di atas EMA20 dan EMA50 serta Supertrend naik = {_ng_yn(s['v5'])}; ditambah jatuh minimal 20% dan dasar naik = {_ng_yn(s['v3'])}.\n"
+            "Cara membaca: pada 725 deal TrenKonfirmasi-4h lama (2022 sampai 2026) deal yang memenuhi tiga syarat pertama hasil bersihnya lebih baik, tetapi sekitar 28% deal yang akhirnya untung juga tidak memenuhinya. "
+            "Jadi ini hanya informasi: jangan dijadikan alasan tunggal untuk OPEN maupun SKIP dan timbang bersama indikator lain.\n"
+        )
+    except Exception:
+        return ""
+
+
+def numgate_ai_compact(symbol):
+    """Short ' | Tren4h ...' fragment for the batch-rank candidate list (stage 2). '' when disabled or no data."""
+    try:
+        if not NUMGATE_AI_ENABLED:
+            return ""
+        s = numgate_state(symbol)
+        if not s:
+            return ""
+        return (f" | Tren4h EMA20 {_ng_yn(s['a20'])}, EMA50 {_ng_yn(s['a50'])}, Supertrend {'naik' if s['st_up'] else 'turun'}, "
+                f"jatuh60h {s['drop']:.0f}%, dasar naik {_ng_yn(s['hl'])}")
+    except Exception:
+        return ""
+
+
+def _numgate_load():
+    try:
+        if os.path.exists(NUMGATE_EXP_FILE):
+            with open(NUMGATE_EXP_FILE, "r", encoding="utf-8") as f:
+                d = json.load(f)
+            if isinstance(d, dict) and isinstance(d.get('deals'), list):
+                d.setdefault('decisions', [])
+                return d
+    except Exception as e:
+        log(f"WARN [NUMGATE] baca berkas gagal: {e}")
+    return {'started_wib': now_wib().strftime('%Y-%m-%d %H:%M:%S'), 'deals': [], 'decisions': []}
+
+
+def numgate_exp_register(symbol, candle_open_ms=None):
+    """Record one just-opened TrenKonfirmasi-4h deal with the flags the AI saw. Log only, never raises."""
+    try:
+        if not NUMGATE_AI_ENABLED or NUMGATE_EXP_TARGET <= 0:
+            return
+        now_t = time.time()
+        with _NUMGATE_LOCK:
+            d = _numgate_load()
+            if len(d['deals']) >= NUMGATE_EXP_TARGET:
+                return
+            if any(x.get('symbol') == symbol and abs(float(x.get('open_epoch', 0)) - now_t) < 600 for x in d['deals']):
+                return
+        s = numgate_state(symbol) or {}
+        row = {'symbol': symbol, 'open_epoch': now_t, 'open_wib': now_wib().strftime('%Y-%m-%d %H:%M:%S'),
+               'a20': s.get('a20'), 'a50': s.get('a50'), 'st_up': s.get('st_up'), 'drop': (round(s['drop'], 2) if s.get('drop') is not None else None),
+               'hl': s.get('hl'), 'v5': s.get('v5'), 'v3': s.get('v3'), 'v1': s.get('v1')}
+        with _NUMGATE_LOCK:
+            d = _numgate_load()
+            if len(d['deals']) >= NUMGATE_EXP_TARGET:
+                return
+            d['deals'].append(row)
+            _proof_atomic_write(NUMGATE_EXP_FILE, d)
+            n = len(d['deals'])
+        log(f"[NUMGATE-EXP] {symbol} dicatat #{n}/{NUMGATE_EXP_TARGET} V5 {_ng_yn(row['v5'])} V3 {_ng_yn(row['v3'])} Supertrend {'naik' if row['st_up'] else 'turun'}")
+    except Exception as e:
+        try: log(f"WARN [NUMGATE-EXP] register {symbol}: {e}")
+        except Exception: pass
+
+
+def numgate_decision_log(symbol, strategy, decision):
+    """Log each AI open decision (OPEN or SKIP) of TrenKonfirmasi-4h with the flags the AI saw. Never raises."""
+    try:
+        if not NUMGATE_AI_ENABLED or strategy not in NUMGATE_AI_LABELS:
+            return
+        s = numgate_state(symbol) or {}
+        rec = {'wib': now_wib().strftime('%Y-%m-%d %H:%M'), 'symbol': symbol, 'v5': s.get('v5'), 'v3': s.get('v3'), 'st_up': s.get('st_up'),
+               'drop': (round(s['drop'], 1) if s.get('drop') is not None else None), 'decision': 'OPEN' if decision else 'SKIP'}
+        with _NUMGATE_LOCK:
+            d = _numgate_load()
+            d['decisions'].append(rec)
+            d['decisions'] = d['decisions'][-300:]
+            _proof_atomic_write(NUMGATE_EXP_FILE, d)
+    except Exception as e:
+        try: log(f"WARN [NUMGATE-EXP] decision {symbol}: {e}")
+        except Exception: pass
+
+
+def numgate_exp_build():
+    """Payload for the PROOF tab. Never raises (None on failure)."""
+    try:
+        with _NUMGATE_LOCK:
+            d = _numgate_load()
+        rows = []
+        for x in d['deals']:
+            res = _perf_exp_closed_result(x['symbol'], float(x.get('open_epoch', 0)))
+            rows.append({'symbol': x['symbol'], 'open_wib': x.get('open_wib'), 'a20': x.get('a20'), 'a50': x.get('a50'), 'st_up': x.get('st_up'),
+                         'drop': x.get('drop'), 'hl': x.get('hl'), 'v5': x.get('v5'), 'v3': x.get('v3'), 'closed': res is not None,
+                         'profit_pct': res[0] if res else None, 'reason': res[1] if res else None, 'close_wib': res[2] if res else None})
+        done = [r for r in rows if r['closed']]
+        def _grp(flag):
+            xs = [r['profit_pct'] for r in done if bool(r.get(flag))]
+            ys = [r['profit_pct'] for r in done if not bool(r.get(flag))]
+            f = lambda a: {'n': len(a), 'avg': round(sum(a) / len(a), 3) if a else None, 'win': round(100.0 * sum(1 for v in a if v > 0) / len(a), 1) if a else None}
+            return {'yes': f(xs), 'no': f(ys), 'n_rec_yes': len([r for r in rows if r.get('v5' if flag == 'v5' else 'v3')]),
+                    'n_rec_no': len([r for r in rows if not r.get('v5' if flag == 'v5' else 'v3')])}
+        dec = d.get('decisions', [])
+        def _dc(flag):
+            out = {}
+            for yn in (True, False):
+                sub = [x for x in dec if x.get('v5' if flag == 'v5' else 'v3') is yn]
+                out['yes' if yn else 'no'] = {'open': len([x for x in sub if x['decision'] == 'OPEN']), 'skip': len([x for x in sub if x['decision'] == 'SKIP'])}
+            out['unknown'] = len([x for x in dec if x.get('v5') is None])
+            return out
+        n_rec = len(rows)
+        allv = [r['profit_pct'] for r in done]
+        if not NUMGATE_AI_ENABLED:
+            state = 'mati'
+        elif NUMGATE_EXP_TARGET > 0 and n_rec >= NUMGATE_EXP_TARGET and len(done) >= n_rec:
+            state = 'selesai'
+        else:
+            state = 'berjalan'
+        return {'enabled': bool(NUMGATE_AI_ENABLED), 'target': NUMGATE_EXP_TARGET, 'recorded': n_rec, 'closed': len(done), 'state': state,
+                'started_wib': d.get('started_wib'), 'rows': list(reversed(rows)), 'v5': _grp('v5'), 'v3': _grp('v3'),
+                'dec_v5': _dc('v5'), 'dec_v3': _dc('v3'), 'n_dec': len(dec), 'recent_dec': list(reversed(dec[-12:])),
+                'avg_all': round(sum(allv) / len(allv), 3) if allv else None,
+                'win_all': round(100.0 * sum(1 for v in allv if v > 0) / len(allv), 1) if allv else None}
+    except Exception as e:
+        try: log(f"WARN [NUMGATE-EXP] build: {e}")
+        except Exception: pass
+        return None
+
+
 # ── TrenKonfirmasi-4h "close check" shadow log (26/12/2026 'tc4h-closecheck', Mas Budi: "mau" nomor 1) ──────────────────────────────────────
 # TrenKonfirmasi-4h opens INTRABAR (it judges the still-forming 4h candle). For every deal it opens, this logs ONE extra line after that candle has CLOSED: do the
 # mandatory conditions (ATR% >= median100, gap EMA20 >= 0, RVOL >= 1.0, RSI < 75) and the BB%b gate STILL hold on the closed candle? Pure logging: no order, no
@@ -45613,6 +45934,7 @@ def ai_decision_open(symbol: str, strategy: str, indicators: dict, n_active: int
     ltf_str  = fetch_ltf_context_for_ai(symbol)
     ind4h_str = get_full_4h_indicator_context(symbol)
     _grade_line = grade_kelayakan_line(symbol, strategy)
+    _ng_line = (numgate_ai_text(symbol) if strategy in NUMGATE_AI_LABELS else "")   # 30/12/2026 'numgate-ai-info': information only, never a gate
     _perf_line = perf_ai_text(symbol) if strategy in PERF_AI_LABELS else ""   # 26/12/2026 'perf-ai-info': information only, never a gate
     htf_section  = f"\nKonteks HTF (1D/3D/1W):\n{htf_str}\n" if htf_str else ""
     ltf_section  = f"\nKonteks LTF (1h):\n{ltf_str}\n" if ltf_str else ""
@@ -45641,6 +45963,7 @@ def ai_decision_open(symbol: str, strategy: str, indicators: dict, n_active: int
         f"{sentimen_section}\n"
         f"{_grade_line}"
         f"{_perf_line}"
+        f"{_ng_line}"
         f"Semua filter rule sudah lolos.\n\n"
         f"Format jawaban (ikuti persis):\n"
         f"OPEN atau SKIP\n"
@@ -45717,6 +46040,7 @@ def ai_decision_open(symbol: str, strategy: str, indicators: dict, n_active: int
     if ltf_str: _full_ctx_log += "Konteks LTF (1h):\n" + ltf_str + "\n"
     if _grade_line: _full_ctx_log += _grade_line
     if _perf_line: _full_ctx_log += _perf_line
+    if _ng_line: _full_ctx_log += _ng_line
     log_ai_decision(
         f"[{now_wib().strftime('%Y-%m-%d %H:%M:%S')} WIB] OPEN-DECISION | {strategy} | "
         f"{to_display_pair(symbol)} | {'OPEN' if decision else 'SKIP'} | notify={notify}\n"
@@ -45734,6 +46058,7 @@ def ai_decision_open(symbol: str, strategy: str, indicators: dict, n_active: int
     # masih notify=False di situ, 6 strategi lain default notify=True).
     # 15/10/2026 (permintaan Mas Budi): SKIP sekarang DITAMPUNG (bukan dikirim langsung) ke buffer
     # rangkuman berkala -- lihat run_ai_skip_summary_notifier(), dikirim 1x/jam sbg 1 pesan gabungan.
+    numgate_decision_log(symbol, strategy, decision)   # 30/12/2026 'numgate-ai-info': log only, never raises
     if not decision:
         _skip_entry = {
             'strategy': strategy, 'symbol': symbol,
@@ -45952,7 +46277,8 @@ def ai_decision_batch_rank(candidates: list, strategy_label: str, max_approve: i
             f"RSI={det.get('rsi',0):.1f}"
             + (f" | LTF merah (berurutan/dari-6/perubahan-6-candle) {_lb_txt}" if _lb else "")
             + _sent_compact
-            + (perf_ai_compact(c['symbol']) if strategy_label in PERF_AI_LABELS else "")   # 26/12/2026 'perf-ai-info': information only
+            + (perf_ai_compact(c['symbol']) if strategy_label in PERF_AI_LABELS else "")
+            + (numgate_ai_compact(c['symbol']) if strategy_label in NUMGATE_AI_LABELS else "")   # 26/12/2026 'perf-ai-info': information only
         )
     daftar_str = "\n".join(lines_desc)
     if any("LTF merah" in ln for ln in lines_desc):

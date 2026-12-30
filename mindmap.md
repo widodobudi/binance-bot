@@ -121,6 +121,10 @@
 
 ## Riwayat Patch
 
+### 30/12/2026 numgate-ai-info
+Keadaan tren 4 jam (harga di atas EMA20 dan EMA50, Supertrend naik, jatuh 60 hari, dasar naik; varian V5 dan V3 dari uji 30/12) diberikan ke AI sebagai INFORMASI saja pada TrenKonfirmasi-4h (tahap 1 dan tahap 2), tanpa gerbang keras. Tiap deal baru dicatat sampai 15 deal dan tiap keputusan AI (OPEN atau SKIP) dicatat; tampil di PROOF panel 5 "Tren 4 jam ke AI". Saklar: Railway NUMGATE_AI_INFO=0, jumlah deal NUMGATE_EXP_TARGET. Berkas data: numgate_experiment.json. Wyckoff sengaja tidak dipakai. Rollback: tag PRE-numgate-ai-info. Commit: (hash menyusul)
+
+
 ### 30/12/2026 proof-chart-buttons-all
 Panel 2, 3 dan 4 di tab PROOF (percobaan performa, B6 bayangan, FlushRebound-4h bayangan) kini punya kolom Grafik dengan tombol Open Chart dan Chart Deal seperti panel 1. Chart Deal memakai /api/deal_chart (candle 4h). Baris B6 membawa harga masuk (entry). Hanya tampilan, tanpa order. Rollback: tag PRE-proof-chart-buttons-all. Commit: a1dc399
 
