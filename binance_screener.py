@@ -14597,7 +14597,7 @@ def b6_shadow_build() -> dict:
             fin = r.get("final") or {}
             rows.append({
                 "open_wib": datetime.fromtimestamp(float(r.get("opened", 0)), timezone(timedelta(hours=7))).strftime("%Y-%m-%d %H:%M"),
-                "opened": float(r.get("opened", 0)), "symbol": r.get("sym"), "tier": r.get("tier"),
+                "opened": float(r.get("opened", 0)), "symbol": r.get("sym"), "tier": r.get("tier"), "entry": r.get("entry"),
                 "btc_down": r.get("btc_st1d_down"),
                 "cut": r.get("cut"), "cut03": r.get("cut03"),
                 "done": bool(r.get("final")) and not fin.get("missing"), "missing": bool(fin.get("missing")),
@@ -29068,8 +29068,9 @@ window.addEventListener('load', function(){ restoreCtFilters(); loadClosedTrades
                     <th style="padding:4px 6px">#</th><th style="padding:4px 6px">Dibuka (WIB)</th><th style="padding:4px 6px">Koin</th><th style="padding:4px 6px">Grade</th><th style="padding:4px 6px">Skor</th>
                     <th style="padding:4px 6px">12 jam</th><th style="padding:4px 6px">1 hari</th><th style="padding:4px 6px">1 minggu</th><th style="padding:4px 6px">1 bulan</th>
                     <th style="padding:4px 6px">Hasil deal</th><th style="padding:4px 6px">Alasan tutup</th>
+                    <th style="padding:4px 6px">Grafik</th>
                 </tr></thead>
-                <tbody id="proof-perf-tbody"><tr><td colspan="11" style="padding:8px;color:var(--muted)">Memuat...</td></tr></tbody>
+                <tbody id="proof-perf-tbody"><tr><td colspan="12" style="padding:8px;color:var(--muted)">Memuat...</td></tr></tbody>
             </table></div>
             </div>
             <div id="proof-panel-b6" style="display:none">
@@ -29095,8 +29096,9 @@ window.addEventListener('load', function(){ restoreCtFilters(); loadClosedTrades
                 <thead><tr style="text-align:left;color:var(--muted);border-bottom:1px solid var(--border)">
                     <th style="padding:4px 6px">Dibuka (WIB)</th><th style="padding:4px 6px">Koin</th><th style="padding:4px 6px">Tingkat</th><th style="padding:4px 6px">BTC turun saat masuk</th>
                     <th style="padding:4px 6px">Pemotongan bayangan</th><th style="padding:4px 6px">Live</th><th style="padding:4px 6px">B6</th><th style="padding:4px 6px">C7</th><th style="padding:4px 6px">D7</th><th style="padding:4px 6px">D3</th>
+                    <th style="padding:4px 6px">Grafik</th>
                 </tr></thead>
-                <tbody id="proof-b6-tbody"><tr><td colspan="10" style="padding:8px;color:var(--muted)">Memuat...</td></tr></tbody>
+                <tbody id="proof-b6-tbody"><tr><td colspan="11" style="padding:8px;color:var(--muted)">Memuat...</td></tr></tbody>
             </table></div>
             </div>
             <div id="proof-panel-flush" style="display:none">
@@ -29122,8 +29124,9 @@ window.addEventListener('load', function(){ restoreCtFilters(); loadClosedTrades
                     <th style="padding:4px 6px">Candle tutup (WIB)</th><th style="padding:4px 6px">Koin</th><th style="padding:4px 6px">Stoch %K</th><th style="padding:4px 6px">RSI</th><th style="padding:4px 6px">RVOL</th><th style="padding:4px 6px">Badan</th>
                     <th style="padding:4px 6px">Harga tutup</th><th style="padding:4px 6px">Masuk menit ke-3</th><th style="padding:4px 6px">Ask saat cek</th><th style="padding:4px 6px">Status</th><th style="padding:4px 6px">Keluar</th>
                     <th style="padding:4px 6px">Hasil bersih</th><th style="padding:4px 6px">Hasil bila beli di ask</th><th style="padding:4px 6px">Hasil slippage 0,1% per sisi</th>
+                    <th style="padding:4px 6px">Grafik</th>
                 </tr></thead>
-                <tbody id="proof-flush-tbody"><tr><td colspan="14" style="padding:8px;color:var(--muted)">Memuat...</td></tr></tbody>
+                <tbody id="proof-flush-tbody"><tr><td colspan="15" style="padding:8px;color:var(--muted)">Memuat...</td></tr></tbody>
             </table></div>
             </div>
         </div>
@@ -29227,7 +29230,7 @@ window.addEventListener('load', function(){ restoreCtFilters(); loadClosedTrades
         var tb = document.getElementById('proof-perf-tbody');
         if (!host || !tb) return;
         host.textContent = ''; tb.textContent = '';
-        if (!pe) { proofCard(host, 'Percobaan performa', ['Data belum tersedia.']); proofEmptyRow(tb, 11, 'Data belum tersedia.'); return; }
+        if (!pe) { proofCard(host, 'Percobaan performa', ['Data belum tersedia.']); proofEmptyRow(tb, 12, 'Data belum tersedia.'); return; }
         var stateTxt = pe.state === 'selesai' ? 'SELESAI: ' + pe.recorded + ' dari ' + pe.target + ' deal sudah tertutup, siap ditinjau bersama Claude' :
                        (pe.state === 'mati' ? 'DIMATIKAN (info performa tidak dikirim ke AI)' : 'BERJALAN: ' + pe.recorded + ' dari ' + pe.target + ' deal tercatat, ' + pe.closed + ' sudah tertutup');
         var lines = [stateTxt, 'Dimulai: ' + (pe.started_wib || '-') + ' WIB',
@@ -29241,7 +29244,7 @@ window.addEventListener('load', function(){ restoreCtFilters(); loadClosedTrades
             gl.push('Tingkat ' + g + ' ' + gn[1] + ': ' + (b.n || 0) + ' deal (' + (b.n_closed || 0) + ' tertutup), rata-rata ' + (b.avg === null || b.avg === undefined ? '-' : proofPctText(b.avg)) + ', untung ' + (b.win === null || b.win === undefined ? '-' : proofNum(b.win, 1) + '%'));
         });
         proofCard(host, 'Menurut tingkat', gl);
-        if (!pe.rows || !pe.rows.length) { proofEmptyRow(tb, 11, 'Belum ada deal TrenKonfirmasi-4h baru sejak percobaan dimulai.'); return; }
+        if (!pe.rows || !pe.rows.length) { proofEmptyRow(tb, 12, 'Belum ada deal TrenKonfirmasi-4h baru sejak percobaan dimulai.'); return; }
         var total = pe.rows.length;
         pe.rows.forEach(function(r, i) {
             var tr = document.createElement('tr');
@@ -29255,6 +29258,7 @@ window.addEventListener('load', function(){ restoreCtFilters(); loadClosedTrades
             if (r.closed) proofCell(tr, (r.profit_pct > 0 ? 'untung ' : (r.profit_pct < 0 ? 'rugi ' : '')) + Math.abs(r.profit_pct).toFixed(2).replace('.', ',') + '%', r.profit_pct > 0 ? '#2ecc71' : (r.profit_pct < 0 ? '#e74c3c' : null));
             else proofCell(tr, 'masih berjalan', 'var(--muted)');
             proofCell(tr, r.reason || '-');
+            proofDealBtnCell(tr, {symbol: r.symbol, open_wib: r.open_wib, close_wib: r.close_wib, base: null, title: 'TrenKonfirmasi-4h percobaan performa, grade ' + (r.grade || '-')});
             tb.appendChild(tr);
         });
     }
@@ -29263,12 +29267,12 @@ window.addEventListener('load', function(){ restoreCtFilters(); loadClosedTrades
         var tb = document.getElementById('proof-b6-tbody');
         if (!host || !tb) return;
         host.textContent = ''; tb.textContent = '';
-        if (!b) { proofCard(host, 'Pengamatan B6 bayangan', ['Data belum tersedia.']); proofEmptyRow(tb, 10, 'Data belum tersedia.'); return; }
+        if (!b) { proofCard(host, 'Pengamatan B6 bayangan', ['Data belum tersedia.']); proofEmptyRow(tb, 11, 'Data belum tersedia.'); return; }
         var st = b.state === 'selesai' ? 'SELESAI: batas pengamatan tercapai, siap ditinjau bersama Claude' : (b.state === 'mati' ? 'DIMATIKAN (B6_SHADOW=0)' : 'BERJALAN');
         proofCard(host, 'Kemajuan', [st, 'Deal Aktif selesai: ' + b.aktif_done + ' dari ' + b.target_deals + ' (maksimum ' + b.max_deals + ')', 'Pemotongan bayangan: ' + b.cuts_aktif + ' dari ' + b.target_cuts]);
         var sm = b.sums || {};
         proofCard(host, 'Jumlah hasil deal Aktif selesai (poin persen)', ['Live: ' + proofNum(sm.base, 2), 'B6: ' + proofNum(sm.b6, 2), 'C7: ' + proofNum(sm.c7, 2), 'D7: ' + proofNum(sm.d7, 2), 'D3: ' + proofNum(sm.d3, 2)]);
-        if (!b.rows || !b.rows.length) { proofEmptyRow(tb, 10, 'Belum ada deal TrenKonfirmasi-4h live yang tercatat sejak pengamatan dimulai.'); return; }
+        if (!b.rows || !b.rows.length) { proofEmptyRow(tb, 11, 'Belum ada deal TrenKonfirmasi-4h live yang tercatat sejak pengamatan dimulai.'); return; }
         function pc(tr, v, dim) { proofCell(tr, v === null || v === undefined ? (dim || '-') : proofPctText(v), v === null || v === undefined ? 'var(--muted)' : (v > 0 ? '#2ecc71' : (v < 0 ? '#ff4f6a' : 'var(--text)'))); }
         b.rows.forEach(function(r) {
             var tr = document.createElement('tr');
@@ -29285,6 +29289,7 @@ window.addEventListener('load', function(){ restoreCtFilters(); loadClosedTrades
                 var wt = r.missing ? 'data hilang' : 'masih berjalan';
                 for (var i = 0; i < 5; i++) proofCell(tr, wt, 'var(--muted)');
             }
+            proofDealBtnCell(tr, {symbol: r.symbol, open_wib: r.open_wib, close_wib: null, base: r.entry, title: 'TrenKonfirmasi-4h pengamatan B6'});
             tb.appendChild(tr);
         });
     }
@@ -29293,12 +29298,12 @@ window.addEventListener('load', function(){ restoreCtFilters(); loadClosedTrades
         var tb = document.getElementById('proof-flush-tbody');
         if (!host || !tb) return;
         host.textContent = ''; tb.textContent = '';
-        if (!b) { proofCard(host, 'FlushRebound-4h bayangan', ['Data belum tersedia.']); proofEmptyRow(tb, 14, 'Data belum tersedia.'); return; }
+        if (!b) { proofCard(host, 'FlushRebound-4h bayangan', ['Data belum tersedia.']); proofEmptyRow(tb, 15, 'Data belum tersedia.'); return; }
         var st = b.state === 'selesai' ? 'SELESAI: laporan lengkap sudah dikirim' : (b.state === 'mati' ? 'DIMATIKAN (FLUSH_SHADOW=0)' : (b.state === 'menunggu sisa deal selesai' ? 'BATAS TERCAPAI: menunggu sisa deal selesai' : 'BERJALAN'));
         proofCard(host, 'Kemajuan', [st, 'Deal selesai: ' + b.done + ' dari ' + b.max_deals, 'Deal masih berjalan: ' + b.open, 'Sisa waktu: ' + proofNum(b.days_left, 1) + ' hari dari ' + b.max_days]);
         var sm = b.sums || {};
         proofCard(host, 'Jumlah hasil deal selesai (poin persen)', ['Beli di harga buka menit ke-3: ' + proofNum(sm.net, 2), 'Beli di ask saat cek: ' + proofNum(sm.net_ask, 2), 'Slippage 0,1% per sisi: ' + proofNum(sm.net_slip, 2)]);
-        if (!b.rows || !b.rows.length) { proofEmptyRow(tb, 14, 'Belum ada sinyal FlushRebound-4h sejak pengamatan dimulai.'); return; }
+        if (!b.rows || !b.rows.length) { proofEmptyRow(tb, 15, 'Belum ada sinyal FlushRebound-4h sejak pengamatan dimulai.'); return; }
         function pc(tr, v) { proofCell(tr, v === null || v === undefined ? '-' : proofPctText(v), v === null || v === undefined ? 'var(--muted)' : (v > 0 ? '#2ecc71' : (v < 0 ? '#ff4f6a' : 'var(--text)'))); }
         b.rows.forEach(function(r) {
             var tr = document.createElement('tr');
@@ -29317,6 +29322,7 @@ window.addEventListener('load', function(){ restoreCtFilters(); loadClosedTrades
             proofCell(tr, r.exit_reason || '-');
             if (r.status === 'selesai') { pc(tr, r.net); pc(tr, r.net_ask); pc(tr, r.net_slip); }
             else { for (var i = 0; i < 3; i++) proofCell(tr, '-', 'var(--muted)'); }
+            proofDealBtnCell(tr, {symbol: r.symbol, open_wib: proofAddMinWib(r.sig_wib, 3), close_wib: null, base: (r.entry_open || r.close), title: 'FlushRebound-4h bayangan'});
             tb.appendChild(tr);
         });
     }
@@ -29393,6 +29399,76 @@ window.addEventListener('load', function(){ restoreCtFilters(); loadClosedTrades
         b2.type = 'button'; b2.textContent = 'Chart Deal';
         b2.style.cssText = 'background:var(--yellow);color:#1a1300;border:none;border-radius:4px;padding:4px 8px;font-size:10px;cursor:pointer;font-family:var(--font);white-space:nowrap';
         b2.onclick = function() { proofOpenChart(e); };
+        td.appendChild(b1); td.appendChild(b2);
+        tr.appendChild(td);
+    }
+    // 30/12/2026 'proof-chart-buttons-all' (Mas Budi: "pada 4 menu proof ini dikasih tombol Open Chart dan Chart Deal"):
+    // panel 2 (percobaan performa), 3 (B6 bayangan) dan 4 (FlushRebound-4h bayangan) ikut punya dua tombol seperti panel 1.
+    // Chart Deal = candle 4h dari 60 candle sebelum deal dibuka sampai sekarang (atau sampai deal tutup bila waktunya diketahui).
+    function proofNormWib(t) {
+        t = String(t || '').replace('T', ' ');
+        if (t.length === 16) t += ':00';
+        return t.substring(0, 19);
+    }
+    function proofAddMinWib(t, m) {
+        var x = proofNormWib(t);
+        if (!x) return '';
+        var d = new Date(x.replace(' ', 'T') + 'Z');
+        if (isNaN(d.getTime())) return x;
+        d = new Date(d.getTime() + m * 60000);
+        function q(n) { return (n < 10 ? '0' : '') + n; }
+        return d.getUTCFullYear() + '-' + q(d.getUTCMonth() + 1) + '-' + q(d.getUTCDate()) + ' ' + q(d.getUTCHours()) + ':' + q(d.getUTCMinutes()) + ':' + q(d.getUTCSeconds());
+    }
+    function proofOpenChartDeal(o) {
+        var modal = document.getElementById('deal-chart-modal');
+        var titleEl = document.getElementById('deal-chart-title');
+        var legendEl = document.getElementById('deal-chart-legend');
+        var bodyEl = document.getElementById('deal-chart-body');
+        if (!modal || !titleEl || !legendEl || !bodyEl || typeof renderDealCandleSVG !== 'function') return;
+        titleEl.textContent = String(o.symbol).replace('USDT', '/USDT') + ' \u2014 ' + (o.title || '');
+        legendEl.textContent = '';
+        function msg(t, c) {
+            bodyEl.textContent = '';
+            var dv = document.createElement('div');
+            dv.style.cssText = 'color:' + c + ';padding:30px;text-align:center';
+            dv.textContent = t;
+            bodyEl.appendChild(dv);
+        }
+        msg('Memuat candle dari Binance...', 'var(--muted)');
+        modal.style.display = 'flex';
+        var nowWib = new Date(Date.now() + 7 * 3600 * 1000);
+        function p2(n) { return (n < 10 ? '0' : '') + n; }
+        var nowStr = nowWib.getUTCFullYear() + '-' + p2(nowWib.getUTCMonth() + 1) + '-' + p2(nowWib.getUTCDate()) + ' ' +
+            p2(nowWib.getUTCHours()) + ':' + p2(nowWib.getUTCMinutes()) + ':' + p2(nowWib.getUTCSeconds());
+        var closeStr = o.close_wib ? proofNormWib(o.close_wib) : nowStr;
+        var qs = 'symbol=' + encodeURIComponent(o.symbol) + '&open_time=' + encodeURIComponent(proofNormWib(o.open_wib)) +
+            '&close_time=' + encodeURIComponent(closeStr) + '&strategy=trend_confirm_4h';
+        fetch('/api/deal_chart?' + qs, {credentials: 'same-origin'}).then(function(r) { return r.json(); }).then(function(d) {
+            if (!d.ok) { msg('Gagal memuat chart: ' + (d.error || '?'), 'var(--red)'); return; }
+            var cs = d.candles || [];
+            var base = parseFloat(o.base) || 0;
+            if (!base) {
+                for (var i = 0; i < cs.length; i++) { if (cs[i].t + 4 * 3600 * 1000 > d.open_ms) { base = cs[i].o; break; } }
+            }
+            var last = cs.length ? cs[cs.length - 1].c : base;
+            bodyEl.innerHTML = renderDealCandleSVG(cs, d.open_ms, d.close_ms, base, base, last, 'SEKARANG');
+            var x = proofPctVal(base, last);
+            legendEl.innerHTML = '<span style="color:#58a6ff">\u25CF Harga saat deal dibuka</span> ' + fmtPriceJs(base) +
+                ' &nbsp; <span style="color:' + (last >= base ? '#3fb950' : '#f85149') + '">\u25CF Harga sekarang</span> ' + fmtPriceJs(last) + ' (' + proofPctText(x) + ', belum termasuk fee)' +
+                '<br>Candle ' + (d.interval || '-') + ' \u2014 jam ditampilkan WIB.';
+        }).catch(function(err) { msg('Gagal memuat chart: ' + err, 'var(--red)'); });
+    }
+    function proofDealBtnCell(tr, o) {
+        var td = document.createElement('td');
+        td.style.padding = '4px 6px';
+        var b1 = document.createElement('button');
+        b1.type = 'button'; b1.textContent = 'Open Chart';
+        b1.style.cssText = 'background:#2962ff;color:#fff;border:none;border-radius:4px;padding:4px 8px;font-size:10px;cursor:pointer;font-family:var(--font);white-space:nowrap;margin-right:4px';
+        b1.onclick = function() { if (typeof openTradingViewChart === 'function') openTradingViewChart(o.symbol, 'trend_confirm_4h'); };
+        var b2 = document.createElement('button');
+        b2.type = 'button'; b2.textContent = 'Chart Deal';
+        b2.style.cssText = 'background:var(--yellow);color:#1a1300;border:none;border-radius:4px;padding:4px 8px;font-size:10px;cursor:pointer;font-family:var(--font);white-space:nowrap';
+        b2.onclick = function() { proofOpenChartDeal(o); };
         td.appendChild(b1); td.appendChild(b2);
         tr.appendChild(td);
     }

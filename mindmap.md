@@ -121,6 +121,10 @@
 
 ## Riwayat Patch
 
+### 30/12/2026 proof-chart-buttons-all
+Panel 2, 3 dan 4 di tab PROOF (percobaan performa, B6 bayangan, FlushRebound-4h bayangan) kini punya kolom Grafik dengan tombol Open Chart dan Chart Deal seperti panel 1. Chart Deal memakai /api/deal_chart (candle 4h). Baris B6 membawa harga masuk (entry). Hanya tampilan, tanpa order. Rollback: tag PRE-proof-chart-buttons-all. Commit: (hash menyusul)
+
+
 ### 30/12/2026 flush-shadow (pengamatan bayangan strategi baru FlushRebound-4h, TANPA order)
 - Strategi calon baru FlushRebound-4h (bukan Front Liners, masuk dan keluar satu paket) diamati sebagai bayangan: candle 4 jam tutup dengan Stoch %K(14 mentah) di bawah 20, 35 < RSI14 < 55, RVOL di atas 1,5, badan turun 4% atau lebih; beli bayangan di harga buka menit ke-3; keluar bayangan target 10%, hard stop live TrenKonfirmasi-4h (tier ATR x 1,5, batas 10,8%), atau 24 jam; biaya 0,2%. Dicatat juga hasil bila beli di ask saat cek dan dengan slippage 0,1% per sisi.
 - Batas: 20 deal atau 14 hari, paling banyak 5 sinyal per candle; sesudah semua selesai, laporan lengkap Telegram dan email sekali. Tab PROOF panel 4 menampilkan tabelnya. Saklar FLUSH_SHADOW=0. Berkas: flush_shadow.json di DATA_DIR. Dipanggil dari check_auto_sell_crossing (flush_shadow_tick).
