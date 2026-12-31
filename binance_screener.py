@@ -437,7 +437,7 @@ def _candle_seconds_for_strategy(strat: str) -> float:
     if strat == 'reversal':
         return REVERSAL_SECONDS_PER_CANDLE
     if strat in ('brkX2_4h', 'brkX2_crossema', 'hunting_4h', 'akum_entry_a', 'akum_entry_b', 'trend_confirm_4h',
-                 'panic_bounce_4h', 'wyckoff_spring_4h', 'hammer_cap_4h', 'quickbull_4h', 'turnpoint_4h', 'tc4h_v2',
+                 'panic_bounce_4h', 'wyckoff_spring_4h', 'hammer_cap_4h', 'quickbull_4h', 'turnpoint_4h', 'tc4h_v2', 'tc4h_intr',
                  'tg_calm_4h', 'tg_bear_4h', 'tg_surge_4h'):   # 18/11/2026: PB4H was missing, Wyckoff-Spring-4h new; 28/11/2026 Hammer-Kapitulasi-4h; 29/11/2026 top-gainer strategies
         return STRAT4H_SECONDS
     if strat == 'kb1d':
@@ -929,6 +929,12 @@ TRENDCONFIRM_BB_PCT_SECONDARY= 0.65      # syarat SEKUNDER (skor/ranking, bukan 
 # (batas 0,95 hampir tidak mengubah hasil). Matikan dengan TC4H_BBP_MAX_ENABLED = False.
 TC4H_BBP_MAX_ENABLED = True
 TC4H_BBP_MAX = 0.90
+# 01/01/2027 'tc4h-close-live' (Mas Budi: "candle tutup JADI LIVE dan intrabar jadi PT"): TrenKonfirmasi-4h Real/Live memindai SESUDAH candle 4 jam tutup (>= 2 menit) dan membaca candle yang sudah tutup,
+# dengan batas BB%b 0,95 (uji 141 koin 2022-2026: untung hilang 5,1% dibanding intrabar, rugi turun 8,7%, net minus 11,6 menjadi 525,6). Cara intrabar lama (batas BB%b 0,90) berjalan sebagai PT (key 'tc4h_intr').
+# TC4H_CLOSE_MODE=0 mengembalikan cara intrabar lama sebagai Live dan mematikan PT-nya.
+TC4H_CLOSE_MODE = os.environ.get('TC4H_CLOSE_MODE', '1') != '0'
+TC4H_BBP_MAX_CLOSE = float(os.environ.get('TC4H_BBP_MAX_CLOSE', '0.95') or 0.95)
+TC4H_INTR_KEY = 'tc4h_intr'
 _tc4h_bbp_logged = set()   # (symbol, candle_open_ms) yang sudah dicatat diblokir (supaya log tidak berulang tiap 10 menit)
 # 27/09/2026 (KEPUTUSAN Mas Budi, setelah backtest simulasi portofolio 2022-2026: 175 pair, 38.262 sinyal, batas 3 slot,
 # antrean sinyal 4 jam, modal $30/deal): GERBANG WAJIB ATR% > 2.4 (ATR% = ATR14/close*100 candle 4h sinyal, definisi sama
@@ -2680,6 +2686,7 @@ STRATEGY_CONFIG_DEFAULTS = {
     "quickbull_4h": {"strategy_enabled": True, "sizing_enabled": True, "base_usd": 6, "add_usd": 0, "cooldown_enabled": True, "ai_call_open": False, "ai_call_close": False, "max_deals": 5, "close_sell_pct": 100},
     # 14/12/2026 TurningPoint-4h (paper only, see TP_* REMARK near thread_turnpoint_scan)
     "turnpoint_4h": {"strategy_enabled": True, "sizing_enabled": True, "base_usd": 6, "add_usd": 0, "cooldown_enabled": True, "ai_call_open": False, "ai_call_close": False, "max_deals": 20, "close_sell_pct": 100},
+    "tc4h_intr": {"strategy_enabled": True, "sizing_enabled": True, "base_usd": 6, "add_usd": 0, "cooldown_enabled": True, "ai_call_open": False, "ai_call_close": False, "max_deals": 10, "close_sell_pct": 100},   # 01/01/2027 TrenKonfirmasi-4h (intrabar) sebagai PT
     "tc4h_v2": {"strategy_enabled": True, "sizing_enabled": True, "base_usd": 6, "add_usd": 0, "cooldown_enabled": True, "ai_call_open": False, "ai_call_close": False, "max_deals": 5, "close_sell_pct": 100},   # 13/12/2026 TrenKonfirmasi-4h v2 (latihan)
     "hammer_cap_4h": {"strategy_enabled": True, "sizing_enabled": True, "base_usd": 6, "add_usd": 0, "cooldown_enabled": True, "ai_call_open": False, "ai_call_close": False, "max_deals": 3, "close_sell_pct": 100},
     # 29/11/2026 top-gainer strategies (see TG_* REMARK near thread_tg_scan): pure rules, no AI, no add fund, flat $6, max 3 each.
@@ -12546,7 +12553,7 @@ def _tc4h_probe_topup_run(sym: str, usd: float, dip_ms: int) -> None:
     if ok:
         log(f"[PROBE] top-up {sym} ${usd:.2f} selesai, harga rata-rata baru {avg:.8g} (hard stop dihitung ulang dari rata-rata oleh monitor)")
         try:
-            send_telegram(f"TrenKonfirmasi-4h | PROBE TOP-UP\n{to_display_pair(sym)}: ditambah ${usd:.2f} (sisa dari modal penuh) setelah turun {TC4H_BTCDOWN_DIP_PCT:g}% lalu pulih di atas harga masuk.\nAverage baru: {_fmt_price(avg)}")
+            send_telegram(f"TrenKonfirmasi-4h (tutup) | PROBE TOP-UP\n{to_display_pair(sym)}: ditambah ${usd:.2f} (sisa dari modal penuh) setelah turun {TC4H_BTCDOWN_DIP_PCT:g}% lalu pulih di atas harga masuk.\nAverage baru: {_fmt_price(avg)}")
         except Exception:
             pass
     else:
@@ -16104,6 +16111,7 @@ BB_UPPER_TF_BY_STRATEGY = {
     'hammer_cap_4h': '4h',     # 28/11/2026 Hammer-Kapitulasi-4h (BB arm-early OFF)
     'quickbull_4h': '4h',      # 12/12/2026 QuickBull-4h (BB arm-early OFF)
     'turnpoint_4h': '4h',      # 14/12/2026 TurningPoint-4h (BB arm-early OFF)
+    'tc4h_intr': '4h',         # 01/01/2027 TrenKonfirmasi-4h (intrabar) PT
     'tc4h_v2': '4h',           # 13/12/2026 TrenKonfirmasi-4h v2 (latihan, BB arm-early OFF)
     'tg_calm_4h': '4h', 'tg_bear_4h': '4h', 'tg_surge_4h': '4h',   # 29/11/2026 top-gainer strategies (BB arm-early OFF)
     'kb1d': '1d',          # 09/11/2026 KeltnerBreak-1D (live ATR on the daily candle; BB arm-early is OFF for it)
@@ -16861,10 +16869,10 @@ heartbeat_gen_window_start        = None
 # Catatan review hard-stop TC4h & jual-sebagian->Earn cuma ikut di notif pertama tiap hari.
 HB_STRAT_LABEL = {
     'brkX2': 'KeltnerBreak-12h', 'brkX2_closed': 'KeltnerBreak-12h', 'brkX2_intrabar': 'KeltnerBreak-12h',
-    'brkX2_12h_closed': 'KeltnerBreak-12h', 'brkX2_4h': 'brkX2-4h', 'trend_confirm_4h': 'TrenKonfirmasi-4h',
+    'brkX2_12h_closed': 'KeltnerBreak-12h', 'brkX2_4h': 'brkX2-4h', 'trend_confirm_4h': 'TrenKonfirmasi-4h (tutup)',
     'reversal': 'Reversal-8h', 'brkX2_crossema': 'CrossEMA-4h', 'hunting_4h': 'Hunting-4h',
     'akum_entry_a': 'Akumulasi-4h A', 'akum_entry_b': 'Akumulasi-4h B', 'mombreak_1h': 'MomentumBreak-1h',
-    'decouple_4h': 'Decouple-4h', 'kb1d': 'KeltnerBreak-1D', 'panic_bounce_4h': 'PanicBounce-4h', 'wyckoff_spring_4h': 'Wyckoff-Spring-4h', 'hammer_cap_4h': 'Hammer-Kapitulasi-4h', 'quickbull_4h': 'QuickBull-4h', 'turnpoint_4h': 'TurningPoint-4h', 'tc4h_v2': 'TrenKonfirmasi-4h v2', 'tg_calm_4h': 'TG-CalmOverbought-4h', 'tg_bear_4h': 'TG-BearQuiet-4h', 'tg_surge_4h': 'TG-BTCSurge-4h', 'dipbuy_universe': 'Dip-Buy Universe',
+    'decouple_4h': 'Decouple-4h', 'kb1d': 'KeltnerBreak-1D', 'panic_bounce_4h': 'PanicBounce-4h', 'wyckoff_spring_4h': 'Wyckoff-Spring-4h', 'hammer_cap_4h': 'Hammer-Kapitulasi-4h', 'quickbull_4h': 'QuickBull-4h', 'turnpoint_4h': 'TurningPoint-4h', 'tc4h_v2': 'TrenKonfirmasi-4h v2', 'tc4h_intr': 'TrenKonfirmasi-4h (intrabar)', 'tg_calm_4h': 'TG-CalmOverbought-4h', 'tg_bear_4h': 'TG-BearQuiet-4h', 'tg_surge_4h': 'TG-BTCSurge-4h', 'dipbuy_universe': 'Dip-Buy Universe',
     'bbsnap_4h': 'BBSnap-4h', 'bbsnap_8h': 'BBSnap-8h', 'topgainers_4h': 'Top Gainers-4h',
 }
 _hb_daily_notes_date = [None]
@@ -19552,8 +19560,8 @@ def thread2_monitor():
                 'reversal': 'Reversal Doji+HA (8h)', 'brkX2_4h': 'Momentum brkX2-4h (4h)',
                 'brkX2_crossema': 'CrossEMA-4h', 'hunting_4h': 'Hunting-4h',
                 'akum_entry_a': 'Akumulasi-4h Entry A', 'akum_entry_b': 'Akumulasi-4h Entry B',
-                'trend_confirm_4h': 'TrenKonfirmasi-4h', 'mombreak_1h': 'MomentumBreak-1h',
-                'decouple_4h': 'Decouple-4h', 'kb1d': 'KeltnerBreak-1D', 'panic_bounce_4h': 'PanicBounce-4h', 'wyckoff_spring_4h': 'Wyckoff-Spring-4h', 'hammer_cap_4h': 'Hammer-Kapitulasi-4h', 'quickbull_4h': 'QuickBull-4h', 'turnpoint_4h': 'TurningPoint-4h', 'tc4h_v2': 'TrenKonfirmasi-4h v2', 'tg_calm_4h': 'TG-CalmOverbought-4h', 'tg_bear_4h': 'TG-BearQuiet-4h', 'tg_surge_4h': 'TG-BTCSurge-4h',
+                'trend_confirm_4h': 'TrenKonfirmasi-4h (tutup)', 'mombreak_1h': 'MomentumBreak-1h',
+                'decouple_4h': 'Decouple-4h', 'kb1d': 'KeltnerBreak-1D', 'panic_bounce_4h': 'PanicBounce-4h', 'wyckoff_spring_4h': 'Wyckoff-Spring-4h', 'hammer_cap_4h': 'Hammer-Kapitulasi-4h', 'quickbull_4h': 'QuickBull-4h', 'turnpoint_4h': 'TurningPoint-4h', 'tc4h_v2': 'TrenKonfirmasi-4h v2', 'tc4h_intr': 'TrenKonfirmasi-4h (intrabar)', 'tg_calm_4h': 'TG-CalmOverbought-4h', 'tg_bear_4h': 'TG-BearQuiet-4h', 'tg_surge_4h': 'TG-BTCSurge-4h',
                 'rvolbreak_1h': 'RVOLBreak-1h', 'dipbuy_universe': 'Dip-Buy Universe',
                 'bbsnap_4h': 'BBSnap-4h', 'bbsnap_8h': 'BBSnap-8h', 'topgainers_4h': 'Top Gainers-4h',
             }
@@ -21527,6 +21535,8 @@ def run_thread_crossema():
 # intrabar live-cross spt CrossEMA-4h) -- lebih mirip pola thread1d_scan_4h.
 # ══════════════════════════════════════════════════════════════════════════════
 _trendconfirm_last_candle_ts: dict = {}
+# Start as "this 4h candle already evaluated": after a restart the first closed-candle scan waits for the NEXT 4h close (same idea as _tc4h_v2_last_candle).
+_tc4h_close_last_candle = [(int(time.time()) // STRAT4H_SECONDS) * STRAT4H_SECONDS * 1000]
 
 # REMARK 24/09/2026 (Tahap 1/3 eksplorasi filter diferensial/integral, permintaan Mas Budi --
 # BELUM diterapkan di check_trendconfirm_entry() di bawah, cuma temuan backtest tersimpan):
@@ -21678,7 +21688,7 @@ def thread_trendconfirm_scan():
     # 13/12/2026 V4: Gate0 hard-block dipakai lagi (BTCUSDT HTF 12H DAN 1D candle tertutup terakhir keduanya hijau), seperti sebelum 31/10/2026.
     if TC4H_V4_MODE:
         _tc4h_gate_ok = trendconfirm4h_btc_gate_ok()
-        _notify_btc_gate_transition('trend_confirm_4h', 'TrenKonfirmasi-4h', _tc4h_gate_ok, 'BTCUSDT HTF 12H DAN 1D candle tertutup terakhir keduanya hijau')
+        _notify_btc_gate_transition('trend_confirm_4h', 'TrenKonfirmasi-4h (tutup)', _tc4h_gate_ok, 'BTCUSDT HTF 12H DAN 1D candle tertutup terakhir keduanya hijau')
         if not _tc4h_gate_ok:
             log(f"[T_TRENDCONFIRM] Gate0: syarat BTC (HTF 12H+1D) belum lolos, scan dibatalkan periode ini.")
             return
@@ -21698,6 +21708,10 @@ def thread_trendconfirm_scan():
     now_ms = int(time.time() * 1000)
     sec4h  = STRAT4H_SECONDS
     candle_open_ms = (now_ms // (sec4h * 1000)) * (sec4h * 1000)
+    _tc4h_close = bool(TC4H_CLOSE_MODE)   # 01/01/2027 'tc4h-close-live'
+    if _tc4h_close and (_tc4h_close_last_candle[0] == candle_open_ms or now_ms - candle_open_ms < 120_000):
+        return
+    _bbp_lim = TC4H_BBP_MAX_CLOSE if _tc4h_close else TC4H_BBP_MAX
 
     # 22/09/2026: sempat dipasang jendela intrabar di sini (meniru brkX2-4h) untuk hemat biaya
     # AI -- DICABUT 23/09/2026 setelah sweep data riil (lihat komentar TRENDCONFIRM_SCAN_INTERVAL
@@ -21707,6 +21721,8 @@ def thread_trendconfirm_scan():
 
     ticker = get_ticker_24h()
     if not ticker: return
+    if _tc4h_close:
+        _tc4h_close_last_candle[0] = candle_open_ms   # tandai setelah data ticker ada: satu candle tutup dipindai SEKALI
     vol_map = {t["symbol"]: float(t.get("quoteVolume", 0)) for t in ticker}
 
     with active_deals_lock:
@@ -21740,6 +21756,12 @@ def thread_trendconfirm_scan():
             if df is None or len(df) < TRENDCONFIRM_ATR_MEDIAN_WINDOW + 20:
                 count_blocker(scan_blockers_tc, "Data OHLCV kurang", True)
                 continue
+            if _tc4h_close:   # 01/01/2027: baca candle yang SUDAH tutup (buang candle yang sedang berjalan)
+                if int(df['ct'].iloc[-1]) >= now_ms:
+                    df = df.iloc[:-1]
+                if len(df) < TRENDCONFIRM_ATR_MEDIAN_WINDOW + 20 or int(df['ts'].iloc[-1]) != candle_open_ms - sec4h * 1000:
+                    count_blocker(scan_blockers_tc, "Data candle tutup belum lengkap", True)
+                    continue
             df = compute_indicators_4h(df)
             _nm = trendconfirm_near_miss_detail(df)
             if _nm is not None:
@@ -21766,13 +21788,13 @@ def thread_trendconfirm_scan():
             # Dicek SETELAH semua syarat wajib lain (termasuk EMA200 1D) supaya koin yang tercatat "diblokir BB%b" (log dan tab PROOF) benar-benar
             # koin yang HANYA gagal karena BB%b -- bukti filter tidak tercampur koin yang toh ditolak syarat lain.
             _bbp = detail.get('bb_pct')
-            if TC4H_BBP_MAX_ENABLED and _bbp is not None and float(_bbp) > TC4H_BBP_MAX:
-                count_blocker(scan_blockers_tc, f"BB%b > {TC4H_BBP_MAX:g} (filter 25/12)", True)
+            if TC4H_BBP_MAX_ENABLED and _bbp is not None and float(_bbp) > _bbp_lim:
+                count_blocker(scan_blockers_tc, f"BB%b > {_bbp_lim:g} (filter 25/12)", True)
                 _kbb = (sym, candle_open_ms)
                 proof_record_block(sym, candle_open_ms, _bbp, float(df.iloc[-1]['close']), detail)   # 25/12 'proof-tab': log only, never raises
                 if _kbb not in _tc4h_bbp_logged:
                     _tc4h_bbp_logged.add(_kbb)
-                    log(f"  [T_TRENDCONFIRM] {sym} lolos syarat wajib tetapi DIBLOKIR BB%b {float(_bbp):.2f} > {TC4H_BBP_MAX:g} (filter BB%b 25/12/2026)")
+                    log(f"  [T_TRENDCONFIRM] {sym} lolos syarat wajib tetapi DIBLOKIR BB%b {float(_bbp):.2f} > {_bbp_lim:g} (filter BB%b 25/12/2026)")
                 continue
             r = df.iloc[-1]
             if TC4H_BBP_MAX_ENABLED: proof_record_pass(sym, candle_open_ms, _bbp, float(r['close']), detail)   # 25/12 'proof-tab': log only
@@ -21917,7 +21939,7 @@ def thread_trendconfirm_scan():
         trail_arm = get_arm_pct(atrp, 'trend_confirm_4h')
         trail_d   = trailing_dist(atrp)
         msg = (
-            f"TrenKonfirmasi-4h | OPEN LONG\n"
+            f"TrenKonfirmasi-4h (tutup) | OPEN LONG\n"
             f"{now_wib().strftime('%d/%m/%Y %H:%M')} WIB\n"
             f"Pair  : {to_display_pair(sym)}\n"
             f"Harga entry (pasar): {_fmt_price(entry_price)}\n"
@@ -22233,6 +22255,77 @@ def run_thread_tc4h_v2_paper() -> None:
         time.sleep(60)
 
 
+_tc4h_intr_seen: dict = {}
+
+
+def thread_tc4h_intr_pt_scan() -> None:
+    """01/01/2027 'tc4h-close-live': cara INTRABAR lama TrenKonfirmasi-4h sebagai PT (posisi latihan, TIDAK PERNAH order asli).
+    Aturan sama dengan scan live lama: candle yang sedang berjalan, batas BB%b TC4H_BBP_MAX (0,90), tanpa AI dan tanpa sizing."""
+    if not TC4H_CLOSE_MODE or not TRENDCONFIRM_ENABLED or not is_strategy_enabled(TC4H_INTR_KEY):
+        return
+    if TC4H_V4_MODE and not trendconfirm4h_btc_gate_ok():
+        return
+    now_ms = int(time.time() * 1000)
+    candle_open_ms = (now_ms // (STRAT4H_SECONDS * 1000)) * (STRAT4H_SECONDS * 1000)
+    for k in [k for k in _tc4h_intr_seen if k[1] != candle_open_ms]:
+        _tc4h_intr_seen.pop(k, None)
+    ticker = get_ticker_24h()
+    if not ticker:
+        return
+    with _paper_test_lock:
+        pt_open = {p['sym'] for p in _paper_test_state[TC4H_INTR_KEY]['open']}
+    n_scan = n_open = 0
+    for t in ticker:
+        sym = t.get("symbol", "")
+        if not sym.endswith("USDT") or sym in pt_open or sym in SYMBOL_BLACKLIST or is_bstock_symbol(sym):
+            continue
+        if _tc4h_intr_seen.get((sym, candle_open_ms)):
+            continue
+        try:
+            if float(t.get("quoteVolume", 0) or 0) < TRENDCONFIRM_MIN_VOL_USD:
+                continue
+        except (TypeError, ValueError):
+            continue
+        try:
+            n_scan += 1
+            df = get_ohlcv_4h_bx4h_ws(sym, limit=max(TRENDCONFIRM_ATR_MEDIAN_WINDOW + 20, 200))
+            if df is None or len(df) < TRENDCONFIRM_ATR_MEDIAN_WINDOW + 20:
+                continue
+            df = compute_indicators_4h(df)
+            ok, score, detail = check_trendconfirm_entry(df)
+            if not ok:
+                continue
+            pct_ema200_1d, _ = get_pct_vs_ema200_1d(sym)
+            if pct_ema200_1d is not None and pct_ema200_1d < TRENDCONFIRM_EMA200_1D_MIN_PCT:
+                continue
+            _bbp = detail.get('bb_pct')
+            if TC4H_BBP_MAX_ENABLED and _bbp is not None and float(_bbp) > TC4H_BBP_MAX:
+                continue
+            _tc4h_intr_seen[(sym, candle_open_ms)] = True
+            atrp = float(df.iloc[-1]['atr_pct'])
+            with _paper_test_lock:
+                n_before = len(_paper_test_state[TC4H_INTR_KEY]['open'])
+            live_to_paper_open(TC4H_INTR_KEY, sym, atrp)
+            with _paper_test_lock:
+                if len(_paper_test_state[TC4H_INTR_KEY]['open']) > n_before:
+                    n_open += 1
+                    log(f"[T_TC4HINTR] posisi latihan {sym} (intrabar, BB%b {float(_bbp or 0):.2f}, ATR% {atrp:.2f})")
+        except Exception as e:
+            log(f"  [T_TC4HINTR] error {sym}: {e}")
+    if n_open:
+        log(f"[T_TC4HINTR] {n_open} posisi latihan intrabar dibuka (scan {n_scan} koin)")
+
+
+def run_thread_tc4h_intr_pt() -> None:
+    time.sleep(300)
+    while True:
+        try:
+            thread_tc4h_intr_pt_scan()
+        except Exception as e:
+            log(f"WARN T_TC4HINTR error: {e}")
+        time.sleep(TRENDCONFIRM_SCAN_INTERVAL)
+
+
 def run_thread_trendconfirm():
     """Thread T_TRENDCONFIRM: scan TrenKonfirmasi-4h tiap TRENDCONFIRM_SCAN_INTERVAL detik
     (v2 when TC4H_V2_ENABLED: checked every 60 s, acts once per closed 4h candle)."""
@@ -22248,7 +22341,7 @@ def run_thread_trendconfirm():
             thread_trendconfirm_scan()
         except Exception as e:
             log(f"WARN T_TRENDCONFIRM error: {e}")
-        time.sleep(TRENDCONFIRM_SCAN_INTERVAL)
+        time.sleep(60 if TC4H_CLOSE_MODE else TRENDCONFIRM_SCAN_INTERVAL)   # 01/01/2027: mode candle tutup dicek tiap menit, bertindak sekali per candle
 
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -23220,10 +23313,10 @@ PAPER_TEST_FILE = os.path.join(DATA_DIR, "paper_test.json")
 PAPER_TEST_LABELS = {"mombreak_1h": "MomentumBreak-1h",
                       "bbsnap_4h": "BBSnap-4h", "decouple_4h": "Decouple-4h",
                       "rvoltrend_1d": "RVolTrend-1d",
-                      "panic_bounce_4h": "PanicBounce-4h", "hammer_cap_4h": "Hammer-Kapitulasi-4h", "quickbull_4h": "QuickBull-4h", "turnpoint_4h": "TurningPoint-4h", "tc4h_v2": "TrenKonfirmasi-4h v2",
+                      "panic_bounce_4h": "PanicBounce-4h", "hammer_cap_4h": "Hammer-Kapitulasi-4h", "quickbull_4h": "QuickBull-4h", "turnpoint_4h": "TurningPoint-4h", "tc4h_v2": "TrenKonfirmasi-4h v2","tc4h_intr": "TrenKonfirmasi-4h (intrabar)",
                       "wyckoff_spring_4h": "Wyckoff-Spring-4h", "tg_calm_4h": "TG-CalmOverbought-4h",
                       "brkX2_12h_closed": "KeltnerBreak-12h", "kb1d": "KeltnerBreak-1D", "tg_surge_4h": "TG-BTCSurge-4h",
-                      "trend_confirm_4h": "TrenKonfirmasi-4h", "brkX2_4h": "brkX2-4h"}
+                      "trend_confirm_4h": "TrenKonfirmasi-4h (tutup)", "brkX2_4h": "brkX2-4h"}
 # 05/12/2026 'live-to-paper' (Mas Budi: "sampel belum cukup / belum bisa dinilai / lemah ... agar alihkan jadi papertest"):
 # these 4 keep running their LIVE scanners unchanged, but open_deal_with_sizing() records a paper position instead of buying.
 # Their paper exits replicate the live ones (tier stop x K, breakeven where the bot has it, arm + progressive trailing, candle
@@ -23231,7 +23324,7 @@ PAPER_TEST_LABELS = {"mombreak_1h": "MomentumBreak-1h",
 # already open keep being managed by the live monitor; their add-fund checks are switched off. Delete a key here to go live again.
 # 05/12/2026 sore (Mas Budi: "SETUJU"): TrenKonfirmasi-4h (aturan v2) dan TG-CalmOverbought-4h DIKEMBALIKAN KE LIVE
 # 05/12/2026 (Mas Budi: "BAIK"): brkX2-4h dipindah ke paper -- sejak rumus Keltner intrabar (03/10) 4 menang dari 10 deal
-LIVE_TO_PAPER_MAX_DEALS = {'turnpoint_4h': 20}   # 14/12/2026 TurningPoint-4h (latihan): maks 20 posisi bersamaan (Mas Budi); strategi lain 5
+LIVE_TO_PAPER_MAX_DEALS = {'turnpoint_4h': 20, 'tc4h_intr': 10}   # 14/12/2026 TurningPoint-4h (latihan): maks 20 posisi bersamaan (Mas Budi); strategi lain 5
 # 16/12/2026 'three-to-pt' (Mas Budi: "yang Real tapi sama sekali belum ada performance Win" tidak masuk Tahap 2, "main dulu di PT"): KeltnerBreak-12h, KeltnerBreak-1D
 # dan TG-BTCSurge-4h belum punya satu pun deal Real/Live, jadi dialihkan ke latihan (PT) sampai terbukti. Scanner live tetap jalan; deal dicatat sebagai posisi latihan.
 # 17/12/2026 'wyckoff-live-stage2' (Mas Budi: "wyckoff masukkan LIVE dan re-addjust settingan tahap 2"): Wyckoff-Spring-4h leaves the paper list and
@@ -23240,10 +23333,11 @@ LIVE_TO_PAPER_MAX_DEALS = {'turnpoint_4h': 20}   # 14/12/2026 TurningPoint-4h (l
 # 20/12/2026 'pb4h-live-stage2' (Mas Budi: "pindahkan" PanicBounce-4h dari PT ke LIVE): PanicBounce-4h leaves the paper list and trades Real/Live in Tahap 2
 # (base $30, max 3, HTF x2 sizing off, swing add-fund off, ATR band cap 1 deal for ATR >= 6.0%, was 4.5). Open paper positions are closed by the paper exit checker only.
 PAPER_EXIT_ONLY = ('wyckoff_spring_4h', 'panic_bounce_4h')
-LIVE_TO_PAPER = ('hammer_cap_4h', 'brkX2_4h', 'quickbull_4h', 'tc4h_v2', 'brkX2_12h_closed', 'kb1d', 'tg_surge_4h')
+LIVE_TO_PAPER = ('hammer_cap_4h', 'brkX2_4h', 'quickbull_4h', 'tc4h_v2', 'brkX2_12h_closed', 'kb1d', 'tg_surge_4h', 'tc4h_intr')
+PT_EXIT_KEY = {'tc4h_intr': 'trend_confirm_4h'}   # 01/01/2027: PT intrabar memakai aturan keluar Live TrenKonfirmasi-4h (hard stop tier, QuickBear X, batas waktu)
 LIVE_TO_PAPER_HOLD_CANDLES_4H = {'brkX2_12h_closed': 30, 'kb1d': 30, 'tg_surge_4h': 15,   # 16/12/2026: KeltnerBreak-12h 10 candle 12h and KeltnerBreak-1D 5 days = 120 h = 30 x 4h; TG-BTCSurge-4h 15 x 4h
                                  'turnpoint_4h': 15, 'tc4h_v2': 20, 'quickbull_4h': 15, 'panic_bounce_4h': 15, 'hammer_cap_4h': 6, 'wyckoff_spring_4h': 15, 'tg_calm_4h': 15,
-                                 'trend_confirm_4h': TRENDCONFIRM_MAX_HOLD_CANDLES, 'brkX2_4h': STRAT4H_MAX_HOLD_CANDLES}
+                                 'trend_confirm_4h': TRENDCONFIRM_MAX_HOLD_CANDLES, 'tc4h_intr': TRENDCONFIRM_MAX_HOLD_CANDLES, 'brkX2_4h': STRAT4H_MAX_HOLD_CANDLES}
 # 25/10/2026: BBSnap-4h ditarik ke paper juga. 26/10/2026 (permintaan Mas Budi): Decouple-4h
 # JUGA masuk paper test (bukan langsung live) -- target 15 closed sama spt RVolBreak-8h, baru
 # dianalisis bareng keduanya setelah 15-15 terkumpul apakah layak live.
@@ -23252,7 +23346,7 @@ _paper_test_state = {"mombreak_1h": {"open": [], "closed": []},
                       "bbsnap_4h": {"open": [], "closed": []},
                       "decouple_4h": {"open": [], "closed": []},
                       "rvoltrend_1d": {"open": [], "closed": []},
-                      "panic_bounce_4h": {"open": [], "closed": []}, "hammer_cap_4h": {"open": [], "closed": []}, "quickbull_4h": {"open": [], "closed": []}, "turnpoint_4h": {"open": [], "closed": []}, "tc4h_v2": {"open": [], "closed": []},
+                      "panic_bounce_4h": {"open": [], "closed": []}, "hammer_cap_4h": {"open": [], "closed": []}, "quickbull_4h": {"open": [], "closed": []}, "turnpoint_4h": {"open": [], "closed": []}, "tc4h_v2": {"open": [], "closed": []}, "tc4h_intr": {"open": [], "closed": []},
                       "wyckoff_spring_4h": {"open": [], "closed": []}, "tg_calm_4h": {"open": [], "closed": []},
                       "trend_confirm_4h": {"open": [], "closed": []}, "brkX2_4h": {"open": [], "closed": []},
                       "brkX2_12h_closed": {"open": [], "closed": []}, "kb1d": {"open": [], "closed": []}, "tg_surge_4h": {"open": [], "closed": []}}
@@ -23400,6 +23494,8 @@ def live_to_paper_open(strategy: str, symbol: str, atr_pct) -> None:
 
 def live_to_paper_exit_reason(strategy: str, pos: dict, price: float):
     """Exit decision of the live bot applied to a paper position (updates pos['peak'] / pos['armed']). Returns reason or None."""
+    _hold_key = strategy
+    strategy = PT_EXIT_KEY.get(strategy, strategy)   # 01/01/2027: PT intrabar = aturan keluar Live TrenKonfirmasi-4h
     sym, entry = pos['sym'], pos['entry_price']
     atrp = pos.get('atr_pct', 3.0) or 3.0
     opened = pos['opened_ts'] / 1000.0
@@ -23436,7 +23532,7 @@ def live_to_paper_exit_reason(strategy: str, pos: dict, price: float):
         if not has_live:
             if pb4h_ema20_exit_check(sym, pos, entry, opened):
                 return "EMA20 4h"
-    hold_c = LIVE_TO_PAPER_HOLD_CANDLES_4H[strategy]
+    hold_c = LIVE_TO_PAPER_HOLD_CANDLES_4H[_hold_key]
     if time.time() - opened >= hold_c * STRAT4H_SECONDS:
         return f"batas {hold_c} candle 4h"
     return None
@@ -23448,7 +23544,7 @@ MANUAL_OPEN_BY_NAME = {
     "brkX2-4h": ("brkX2_4h", "4h"),
     "TrenKonfirmasi-4h": ("trend_confirm_4h", "4h"), "KeltnerBreak-1D": ("kb1d", "1d"),
     "PanicBounce-4h": ("panic_bounce_4h", "4h"), "Wyckoff-Spring-4h": ("wyckoff_spring_4h", "4h"),
-    "Hammer-Kapitulasi-4h": ("hammer_cap_4h", "4h"), "QuickBull-4h": ("quickbull_4h", "4h"), "TurningPoint-4h": ("turnpoint_4h", "4h"), "TrenKonfirmasi-4h v2": ("tc4h_v2", "4h"), "TG-CalmOverbought-4h": ("tg_calm_4h", "4h"),
+    "Hammer-Kapitulasi-4h": ("hammer_cap_4h", "4h"), "QuickBull-4h": ("quickbull_4h", "4h"), "TurningPoint-4h": ("turnpoint_4h", "4h"), "TrenKonfirmasi-4h v2": ("tc4h_v2", "4h"), "TrenKonfirmasi-4h (intrabar)": ("tc4h_intr", "4h"), "TG-CalmOverbought-4h": ("tg_calm_4h", "4h"),
     "TG-BTCSurge-4h": ("tg_surge_4h", "4h"),
     # the old default branch used the legacy key "brkX2" (split on 09/10/2026, hidden); the live KeltnerBreak-12h is this one
     "KeltnerBreak-12h": ("brkX2_12h_closed", "12h"),
@@ -25223,7 +25319,8 @@ function renderPerfChart(data) {
       // tidak perlu subtitle lagi. Update manual kalau ada strategi yang mode-nya diubah lagi.
       var ENTRY_MODE_LABEL = {
         brkX2_4h: 'Intrabar saja',
-        trend_confirm_4h: 'Closed-candle saja',
+        trend_confirm_4h: 'Candle tutup (BB%b 0,95)',
+        tc4h_intr: 'Intrabar (PT, BB%b 0,90)',
       };
       function togglePhaseRow(key) {
         var det = document.getElementById('perf-phase-' + key);
@@ -25346,7 +25443,7 @@ var SHADOW_LABELS = {
   // masuk paper test (belum pernah live).
   'rvoltrend_1d': 'RVolTrend-1d (paper)',
   // 05/12/2026 live-to-paper
-  'panic_bounce_4h': 'PanicBounce-4h (paper)', 'hammer_cap_4h': 'Hammer-Kapitulasi-4h (paper)', 'quickbull_4h': 'QuickBull-4h (paper)', 'turnpoint_4h': 'TurningPoint-4h (paper)', 'tc4h_v2': 'TrenKonfirmasi-4h v2 (paper)',
+  'panic_bounce_4h': 'PanicBounce-4h (paper)', 'hammer_cap_4h': 'Hammer-Kapitulasi-4h (paper)', 'quickbull_4h': 'QuickBull-4h (paper)', 'turnpoint_4h': 'TurningPoint-4h (paper)', 'tc4h_v2': 'TrenKonfirmasi-4h v2 (paper)', 'tc4h_intr': 'TrenKonfirmasi-4h (intrabar) (paper)',
   'wyckoff_spring_4h': 'Wyckoff-Spring-4h (paper)', 'brkX2_4h': 'brkX2-4h (paper)',
   'brkX2_12h_closed': 'KeltnerBreak-12h (paper)', 'kb1d': 'KeltnerBreak-1D (paper)', 'tg_surge_4h': 'TG-BTCSurge-4h (paper)'
 };
@@ -25512,7 +25609,7 @@ refreshRuleWatchAi();
       <tr id="row-{{ sym }}" data-performance="{{ d.get('performance_score', 0) }}" data-urgency="{{ d.get('urgency_sort', 3999) }}">
         <td class="sym {{ 'profit-pos' if d.get('upnl_usd',0) > 0 else 'profit-neg' }}">{{ sym.replace("USDT","/USDT") }}</td>
         <td style="white-space:nowrap">
-          {% set _sm = {"brkX2":"brkx2-12h","brkX2_closed":"KeltnerBreak-12h CC (arsip)","brkX2_intrabar":"KeltnerBreak-12h Intrabar (arsip)","brkX2_12h_closed":"KeltnerBreak-12h","brkX2_4h":"brkX2-4h","brkX2_crossema":"CrossEMA-4h","reversal":"Reversal-8h","trend_confirm_4h":"TrenKonfirmasi-4h","decouple_4h":"Decouple-4h","dipbuy_universe":"Dip-Buy Universe","mombreak_1h":"MomentumBreak-1h","kb1d":"KeltnerBreak-1D","panic_bounce_4h":"PanicBounce-4h","wyckoff_spring_4h":"Wyckoff-Spring-4h","hammer_cap_4h":"Hammer-Kapitulasi-4h","quickbull_4h":"QuickBull-4h","turnpoint_4h":"TurningPoint-4h","tc4h_v2":"TrenKonfirmasi-4h v2","tg_calm_4h":"TG-CalmOverbought-4h","tg_bear_4h":"TG-BearQuiet-4h","tg_surge_4h":"TG-BTCSurge-4h","rvolbreak_1h":"RVOLBreak-1h","hunting_4h":"Hunting-4h","akum_entry_a":"Akumulasi Entry A","akum_entry_b":"Akumulasi Entry B","bbsnap_4h":"BBSnap-4h","bbsnap_8h":"BBSnap-8h"} %}
+          {% set _sm = {"brkX2":"brkx2-12h","brkX2_closed":"KeltnerBreak-12h CC (arsip)","brkX2_intrabar":"KeltnerBreak-12h Intrabar (arsip)","brkX2_12h_closed":"KeltnerBreak-12h","brkX2_4h":"brkX2-4h","brkX2_crossema":"CrossEMA-4h","reversal":"Reversal-8h","trend_confirm_4h":"TrenKonfirmasi-4h (tutup)","decouple_4h":"Decouple-4h","dipbuy_universe":"Dip-Buy Universe","mombreak_1h":"MomentumBreak-1h","kb1d":"KeltnerBreak-1D","panic_bounce_4h":"PanicBounce-4h","wyckoff_spring_4h":"Wyckoff-Spring-4h","hammer_cap_4h":"Hammer-Kapitulasi-4h","quickbull_4h":"QuickBull-4h","turnpoint_4h":"TurningPoint-4h","tc4h_v2":"TrenKonfirmasi-4h v2","tg_calm_4h":"TG-CalmOverbought-4h","tg_bear_4h":"TG-BearQuiet-4h","tg_surge_4h":"TG-BTCSurge-4h","rvolbreak_1h":"RVOLBreak-1h","hunting_4h":"Hunting-4h","akum_entry_a":"Akumulasi Entry A","akum_entry_b":"Akumulasi Entry B","bbsnap_4h":"BBSnap-4h","bbsnap_8h":"BBSnap-8h"} %}
           <div>{{ _sm.get(d.get("strategy",""),d.get("strategy","-")) }}</div>
           <div style="font-size:9px;color:var(--muted)">{{ d.get("opened_at","")[:16] if d.get("opened_at") else "-" }}</div>
           {# 11/12/2026 (Mas Budi: "Mau"): ATR% + tier saat open, sama seperti kolom ATR%@Open di Closed Deals #}
@@ -25840,7 +25937,7 @@ refreshRuleWatchAi();
 <div class="card" style="margin-bottom:14px"><div class="card-header"><h2>Status konfigurasi sekarang (langsung dari bot)</h2></div><div class="card-body" style="overflow-x:auto"><div id="tahap2-live" style="font-size:11px;color:var(--muted)">Memuat...</div></div></div>
 <script>
 (function(){
-  var KEYS=[['brkX2_12h_closed','KeltnerBreak-12h'],['kb1d','KeltnerBreak-1D'],['trend_confirm_4h','TrenKonfirmasi-4h (V4)'],['tg_surge_4h','TG-BTCSurge-4h'],['tc4h_v2','TrenKonfirmasi-4h v2'],['panic_bounce_4h','PanicBounce-4h'],['wyckoff_spring_4h','Wyckoff-Spring-4h'],['brkX2_4h','brkX2-4h'],['hammer_cap_4h','Hammer-Kapitulasi-4h'],['quickbull_4h','QuickBull-4h']];
+  var KEYS=[['brkX2_12h_closed','KeltnerBreak-12h'],['kb1d','KeltnerBreak-1D'],['trend_confirm_4h','TrenKonfirmasi-4h (tutup)'],['tg_surge_4h','TG-BTCSurge-4h'],['tc4h_v2','TrenKonfirmasi-4h v2'],['tc4h_intr','TrenKonfirmasi-4h (intrabar)'],['panic_bounce_4h','PanicBounce-4h'],['wyckoff_spring_4h','Wyckoff-Spring-4h'],['brkX2_4h','brkX2-4h'],['hammer_cap_4h','Hammer-Kapitulasi-4h'],['quickbull_4h','QuickBull-4h']];
   function yn(v){return v?'ya':'tidak';}
   fetch('/api/strategy_config').then(function(r){return r.json();}).then(function(c){
     var h='<table style="border-collapse:collapse;width:100%;font-size:11px"><thead><tr>';
@@ -26229,7 +26326,7 @@ refreshRuleWatchAi();
       {% for strategi, items in near_miss.items() %}{% if strategi != "Akumulasi-4h" %}
         {# 16/12/2026 'nearmiss-dropdown-count' (Mas Budi: "kasih clue ... ada kandidat sejumlah berapa"): count shown after the name #}
         {% set nm_full = namespace(n=0) %}{% for it in items %}{% if it.total and it.n_pass >= it.total %}{% set nm_full.n = nm_full.n + 1 %}{% endif %}{% endfor %}
-        <option value="strategy-panel-{{ nm_opt_index.value }}">{{ strategi }}{% if items %} &nbsp;&#128993; {{ items|length }} kandidat{% if nm_full.n %} &middot; &#9989; {{ nm_full.n }} lolos penuh{% endif %}{% endif %}</option>
+        <option value="strategy-panel-{{ nm_opt_index.value }}">{{ {'TrenKonfirmasi-4h': 'TrenKonfirmasi-4h (tutup)'}.get(strategi, strategi) }}{% if items %} &nbsp;&#128993; {{ items|length }} kandidat{% if nm_full.n %} &middot; &#9989; {{ nm_full.n }} lolos penuh{% endif %}{% endif %}</option>
       {% set nm_opt_index.value = nm_opt_index.value + 1 %}
       {% endif %}{% endfor %}
       </select>
@@ -26237,7 +26334,7 @@ refreshRuleWatchAi();
     <div class="strategy-tabs" role="tablist" aria-label="Kandidat strategi" style="display:none">
     {% set strategy_tab_index = namespace(value=0) %}
     {% for strategi, items in near_miss.items() %}{% if strategi != "Akumulasi-4h" %}
-    <button type="button" class="strategy-tab{% if strategy_tab_index.value == 0 %} active{% endif %}" role="tab" aria-selected="{{ 'true' if strategy_tab_index.value == 0 else 'false' }}" data-strategy-tab="strategy-panel-{{ strategy_tab_index.value }}" onclick="selectStrategyTab(this)">{{ strategi }}</button>
+    <button type="button" class="strategy-tab{% if strategy_tab_index.value == 0 %} active{% endif %}" role="tab" aria-selected="{{ 'true' if strategy_tab_index.value == 0 else 'false' }}" data-strategy-tab="strategy-panel-{{ strategy_tab_index.value }}" onclick="selectStrategyTab(this)">{{ {'TrenKonfirmasi-4h': 'TrenKonfirmasi-4h (tutup)'}.get(strategi, strategi) }}</button>
     {% set strategy_tab_index.value = strategy_tab_index.value + 1 %}
     {% endif %}{% endfor %}
     </div>
@@ -26247,7 +26344,7 @@ refreshRuleWatchAi();
     <div id="strategy-panel-{{ strategy_panel_index.value }}" class="strategy-panel{% if strategy_panel_index.value == 0 %} active{% endif %}" role="tabpanel">
     <div class="card">
     <div class="card-header" onclick="toggleCard(this)">
-      <h2>{{ strategi }} <span class="card-toggle">&#9660;</span></h2>
+      <h2>{{ {'TrenKonfirmasi-4h': 'TrenKonfirmasi-4h (tutup)'}.get(strategi, strategi) }} <span class="card-toggle">&#9660;</span></h2>
       <span class="scan-time">Scan: {{ last_scan.get(strategi,"-") }}</span>
     </div>
     <div class="card-body">
@@ -26755,11 +26852,11 @@ var SC_LABELS = {
     akum_entry_a: 'Akum-4h Entry A',
     akum_entry_b: 'Akum-4h Entry B',
     hunting_4h: 'Hunting-4h',
-    trend_confirm_4h: 'TrenKonfirmasi-4h',
+    trend_confirm_4h: 'TrenKonfirmasi-4h (tutup)',
     mombreak_1h: 'MomentumBreak-1h',
     decouple_4h: 'Decouple-4h',
     rvolbreak_1h: 'RVOLBreak-1h',
-    kb1d: 'KeltnerBreak-1D', panic_bounce_4h: 'PanicBounce-4h', wyckoff_spring_4h: 'Wyckoff-Spring-4h', hammer_cap_4h: 'Hammer-Kapitulasi-4h', quickbull_4h: 'QuickBull-4h', turnpoint_4h: 'TurningPoint-4h', tc4h_v2: 'TrenKonfirmasi-4h v2', tg_calm_4h: 'TG-CalmOverbought-4h', tg_bear_4h: 'TG-BearQuiet-4h', tg_surge_4h: 'TG-BTCSurge-4h',
+    kb1d: 'KeltnerBreak-1D', panic_bounce_4h: 'PanicBounce-4h', wyckoff_spring_4h: 'Wyckoff-Spring-4h', hammer_cap_4h: 'Hammer-Kapitulasi-4h', quickbull_4h: 'QuickBull-4h', turnpoint_4h: 'TurningPoint-4h', tc4h_v2: 'TrenKonfirmasi-4h v2', tc4h_intr: 'TrenKonfirmasi-4h (intrabar)', tg_calm_4h: 'TG-CalmOverbought-4h', tg_bear_4h: 'TG-BearQuiet-4h', tg_surge_4h: 'TG-BTCSurge-4h',
     dipbuy_universe: 'Dip-Buy Universe',
     bbsnap_4h: 'BBSnap-4h',
     bbsnap_8h: 'BBSnap-8h',
@@ -28209,7 +28306,7 @@ function renderClosedTradesRows() {
     var ctKind = kindSel ? kindSel.value : 'all';
     if (ctKind === 'real') rows = rows.filter(function(r) { return !r.paper; });
     else if (ctKind === 'pt') rows = rows.filter(function(r) { return !!r.paper; });
-    var strat_map = {brkX2:'brkx2-12h',brkX2_12h_closed:'KeltnerBreak-12h',brkX2_closed:'KeltnerBreak-12h CC (arsip)',brkX2_intrabar:'KeltnerBreak-12h Intrabar (arsip)',brkX2_4h:'brkX2-4h',reversal:'Reversal-8h',hunting_4h:'Hunting-4h',brkX2_crossema:'CrossEMA-4h',akum_entry_a:'Akumulasi Entry A',akum_entry_b:'Akumulasi Entry B',trend_confirm_4h:'TrenKonfirmasi-4h',decouple_4h:'Decouple-4h',rvolbreak_1h:'RVOLBreak-1h',kb1d:'KeltnerBreak-1D',panic_bounce_4h:'PanicBounce-4h',wyckoff_spring_4h:'Wyckoff-Spring-4h',hammer_cap_4h:'Hammer-Kapitulasi-4h',quickbull_4h:'QuickBull-4h',turnpoint_4h:'TurningPoint-4h', tc4h_v2: 'TrenKonfirmasi-4h v2',tg_calm_4h:'TG-CalmOverbought-4h',tg_bear_4h:'TG-BearQuiet-4h',tg_surge_4h:'TG-BTCSurge-4h',dipbuy_universe:'Dip-Buy Universe',mombreak_1h:'MomentumBreak-1h',bbsnap_4h:'BBSnap-4h',bbsnap_8h:'BBSnap-8h',topgainers_4h:'Top Gainers-4h'};
+    var strat_map = {brkX2:'brkx2-12h',brkX2_12h_closed:'KeltnerBreak-12h',brkX2_closed:'KeltnerBreak-12h CC (arsip)',brkX2_intrabar:'KeltnerBreak-12h Intrabar (arsip)',brkX2_4h:'brkX2-4h',reversal:'Reversal-8h',hunting_4h:'Hunting-4h',brkX2_crossema:'CrossEMA-4h',akum_entry_a:'Akumulasi Entry A',akum_entry_b:'Akumulasi Entry B',trend_confirm_4h:'TrenKonfirmasi-4h (tutup)',decouple_4h:'Decouple-4h',rvolbreak_1h:'RVOLBreak-1h',kb1d:'KeltnerBreak-1D',panic_bounce_4h:'PanicBounce-4h',wyckoff_spring_4h:'Wyckoff-Spring-4h',hammer_cap_4h:'Hammer-Kapitulasi-4h',quickbull_4h:'QuickBull-4h',turnpoint_4h:'TurningPoint-4h', tc4h_v2: 'TrenKonfirmasi-4h v2', tc4h_intr: 'TrenKonfirmasi-4h (intrabar)',tg_calm_4h:'TG-CalmOverbought-4h',tg_bear_4h:'TG-BearQuiet-4h',tg_surge_4h:'TG-BTCSurge-4h',dipbuy_universe:'Dip-Buy Universe',mombreak_1h:'MomentumBreak-1h',bbsnap_4h:'BBSnap-4h',bbsnap_8h:'BBSnap-8h',topgainers_4h:'Top Gainers-4h'};
     var searchBox = document.getElementById('ct-filter-search');
     var searchTerm = searchBox ? searchBox.value.trim().toUpperCase() : '';
     if (searchTerm) {
@@ -28386,7 +28483,7 @@ function renderDealCandleSVG(candles, openMs, closeMs, basePrice, avgPrice, exit
 function openDealChartModal(i) {
     var r = (window._ctFilteredRows || [])[i];
     if (!r || !r.symbol) return;
-    var strat_map = {brkX2:'brkx2-12h',brkX2_12h_closed:'KeltnerBreak-12h',brkX2_closed:'KeltnerBreak-12h CC (arsip)',brkX2_intrabar:'KeltnerBreak-12h Intrabar (arsip)',brkX2_4h:'brkX2-4h',reversal:'Reversal-8h',hunting_4h:'Hunting-4h',brkX2_crossema:'CrossEMA-4h',akum_entry_a:'Akumulasi Entry A',akum_entry_b:'Akumulasi Entry B',trend_confirm_4h:'TrenKonfirmasi-4h',decouple_4h:'Decouple-4h',rvolbreak_1h:'RVOLBreak-1h',kb1d:'KeltnerBreak-1D',panic_bounce_4h:'PanicBounce-4h',wyckoff_spring_4h:'Wyckoff-Spring-4h',hammer_cap_4h:'Hammer-Kapitulasi-4h',quickbull_4h:'QuickBull-4h',turnpoint_4h:'TurningPoint-4h', tc4h_v2: 'TrenKonfirmasi-4h v2',tg_calm_4h:'TG-CalmOverbought-4h',tg_bear_4h:'TG-BearQuiet-4h',tg_surge_4h:'TG-BTCSurge-4h',dipbuy_universe:'Dip-Buy Universe',mombreak_1h:'MomentumBreak-1h',bbsnap_4h:'BBSnap-4h',bbsnap_8h:'BBSnap-8h',topgainers_4h:'Top Gainers-4h'};
+    var strat_map = {brkX2:'brkx2-12h',brkX2_12h_closed:'KeltnerBreak-12h',brkX2_closed:'KeltnerBreak-12h CC (arsip)',brkX2_intrabar:'KeltnerBreak-12h Intrabar (arsip)',brkX2_4h:'brkX2-4h',reversal:'Reversal-8h',hunting_4h:'Hunting-4h',brkX2_crossema:'CrossEMA-4h',akum_entry_a:'Akumulasi Entry A',akum_entry_b:'Akumulasi Entry B',trend_confirm_4h:'TrenKonfirmasi-4h (tutup)',decouple_4h:'Decouple-4h',rvolbreak_1h:'RVOLBreak-1h',kb1d:'KeltnerBreak-1D',panic_bounce_4h:'PanicBounce-4h',wyckoff_spring_4h:'Wyckoff-Spring-4h',hammer_cap_4h:'Hammer-Kapitulasi-4h',quickbull_4h:'QuickBull-4h',turnpoint_4h:'TurningPoint-4h', tc4h_v2: 'TrenKonfirmasi-4h v2', tc4h_intr: 'TrenKonfirmasi-4h (intrabar)',tg_calm_4h:'TG-CalmOverbought-4h',tg_bear_4h:'TG-BearQuiet-4h',tg_surge_4h:'TG-BTCSurge-4h',dipbuy_universe:'Dip-Buy Universe',mombreak_1h:'MomentumBreak-1h',bbsnap_4h:'BBSnap-4h',bbsnap_8h:'BBSnap-8h',topgainers_4h:'Top Gainers-4h'};
     var modal = document.getElementById('deal-chart-modal');
     var titleEl = document.getElementById('deal-chart-title');
     var legendEl = document.getElementById('deal-chart-legend');
@@ -28514,7 +28611,7 @@ function renderCtSummary(rows) {
     var el = document.getElementById('ct-summary');
     if (!el) return;
     if (!rows.length) { el.innerHTML = ''; return; }
-    var strat_map = {brkX2_12h_closed:'KeltnerBreak-12h',brkX2_4h:'brkX2-4h',reversal:'Reversal-8h',hunting_4h:'Hunting-4h',brkX2_crossema:'CrossEMA-4h',akum_entry_a:'Akumulasi Entry A',akum_entry_b:'Akumulasi Entry B',trend_confirm_4h:'TrenKonfirmasi-4h',decouple_4h:'Decouple-4h',rvolbreak_1h:'RVOLBreak-1h',kb1d:'KeltnerBreak-1D',panic_bounce_4h:'PanicBounce-4h',wyckoff_spring_4h:'Wyckoff-Spring-4h',hammer_cap_4h:'Hammer-Kapitulasi-4h',quickbull_4h:'QuickBull-4h',turnpoint_4h:'TurningPoint-4h', tc4h_v2: 'TrenKonfirmasi-4h v2',tg_calm_4h:'TG-CalmOverbought-4h',tg_bear_4h:'TG-BearQuiet-4h',tg_surge_4h:'TG-BTCSurge-4h',dipbuy_universe:'Dip-Buy Universe',mombreak_1h:'MomentumBreak-1h',bbsnap_4h:'BBSnap-4h',bbsnap_8h:'BBSnap-8h',topgainers_4h:'Top Gainers-4h'};
+    var strat_map = {brkX2_12h_closed:'KeltnerBreak-12h',brkX2_4h:'brkX2-4h',reversal:'Reversal-8h',hunting_4h:'Hunting-4h',brkX2_crossema:'CrossEMA-4h',akum_entry_a:'Akumulasi Entry A',akum_entry_b:'Akumulasi Entry B',trend_confirm_4h:'TrenKonfirmasi-4h (tutup)',decouple_4h:'Decouple-4h',rvolbreak_1h:'RVOLBreak-1h',kb1d:'KeltnerBreak-1D',panic_bounce_4h:'PanicBounce-4h',wyckoff_spring_4h:'Wyckoff-Spring-4h',hammer_cap_4h:'Hammer-Kapitulasi-4h',quickbull_4h:'QuickBull-4h',turnpoint_4h:'TurningPoint-4h', tc4h_v2: 'TrenKonfirmasi-4h v2', tc4h_intr: 'TrenKonfirmasi-4h (intrabar)',tg_calm_4h:'TG-CalmOverbought-4h',tg_bear_4h:'TG-BearQuiet-4h',tg_surge_4h:'TG-BTCSurge-4h',dipbuy_universe:'Dip-Buy Universe',mombreak_1h:'MomentumBreak-1h',bbsnap_4h:'BBSnap-4h',bbsnap_8h:'BBSnap-8h',topgainers_4h:'Top Gainers-4h'};
     // 10/10/2026 (permintaan Mas Budi): KeltnerBreak-12h digabung BALIK jadi SATU kartu lagi (balik
     // seperti sebelum 09/10/2026) -- raw strategy value 'brkX2' (legacy, sebelum split 1-hari),
     // 'brkX2_closed'/'brkX2_intrabar' (era split), DAN 'brkX2_12h_closed' (key baru skrg) SEMUA
@@ -28598,7 +28695,7 @@ function renderCtEquityCurve(rows, label) {
 }
 
 // ── Size-Cut per Strategi (20/10/2026, permintaan Mas Budi) ──────────────────────
-var SC_STRAT_MAP = {brkX2:'brkx2-12h',brkX2_12h_closed:'KeltnerBreak-12h',brkX2_closed:'KeltnerBreak-12h CC (arsip)',brkX2_intrabar:'KeltnerBreak-12h Intrabar (arsip)',brkX2_4h:'brkX2-4h',reversal:'Reversal-8h',hunting_4h:'Hunting-4h',brkX2_crossema:'CrossEMA-4h',akum_entry_a:'Akumulasi Entry A',akum_entry_b:'Akumulasi Entry B',trend_confirm_4h:'TrenKonfirmasi-4h',decouple_4h:'Decouple-4h',rvolbreak_1h:'RVOLBreak-1h',kb1d:'KeltnerBreak-1D',panic_bounce_4h:'PanicBounce-4h',wyckoff_spring_4h:'Wyckoff-Spring-4h',hammer_cap_4h:'Hammer-Kapitulasi-4h',quickbull_4h:'QuickBull-4h',turnpoint_4h:'TurningPoint-4h', tc4h_v2: 'TrenKonfirmasi-4h v2',tg_calm_4h:'TG-CalmOverbought-4h',tg_bear_4h:'TG-BearQuiet-4h',tg_surge_4h:'TG-BTCSurge-4h',dipbuy_universe:'Dip-Buy Universe',mombreak_1h:'MomentumBreak-1h',bbsnap_4h:'BBSnap-4h',bbsnap_8h:'BBSnap-8h',topgainers_4h:'Top Gainers-4h'};
+var SC_STRAT_MAP = {brkX2:'brkx2-12h',brkX2_12h_closed:'KeltnerBreak-12h',brkX2_closed:'KeltnerBreak-12h CC (arsip)',brkX2_intrabar:'KeltnerBreak-12h Intrabar (arsip)',brkX2_4h:'brkX2-4h',reversal:'Reversal-8h',hunting_4h:'Hunting-4h',brkX2_crossema:'CrossEMA-4h',akum_entry_a:'Akumulasi Entry A',akum_entry_b:'Akumulasi Entry B',trend_confirm_4h:'TrenKonfirmasi-4h (tutup)',decouple_4h:'Decouple-4h',rvolbreak_1h:'RVOLBreak-1h',kb1d:'KeltnerBreak-1D',panic_bounce_4h:'PanicBounce-4h',wyckoff_spring_4h:'Wyckoff-Spring-4h',hammer_cap_4h:'Hammer-Kapitulasi-4h',quickbull_4h:'QuickBull-4h',turnpoint_4h:'TurningPoint-4h', tc4h_v2: 'TrenKonfirmasi-4h v2', tc4h_intr: 'TrenKonfirmasi-4h (intrabar)',tg_calm_4h:'TG-CalmOverbought-4h',tg_bear_4h:'TG-BearQuiet-4h',tg_surge_4h:'TG-BTCSurge-4h',dipbuy_universe:'Dip-Buy Universe',mombreak_1h:'MomentumBreak-1h',bbsnap_4h:'BBSnap-4h',bbsnap_8h:'BBSnap-8h',topgainers_4h:'Top Gainers-4h'};
 var SC_CAT_COLOR = {volatil:'#2a78d6', ekstrem:'#1baf7a', st_turun:'#eb6834', lainnya:'#898781'};
 // Klasifikasi Profit (20/10/2026, permintaan Mas Budi): skala diverging rugi->impas->untung,
 // dipetakan dari token --red/--green dashboard yg sudah ada (bukan palet kategori baru) --
@@ -28820,7 +28917,7 @@ function renderSizecutCards(byStrategy) {
 function exportCtCsv() {
     var rows = window._ctFilteredRows || [];
     if (!rows.length) { alert('Tidak ada data untuk di-export.'); return; }
-    var strat_map = {brkX2:'brkx2-12h',brkX2_12h_closed:'KeltnerBreak-12h',brkX2_closed:'KeltnerBreak-12h CC (arsip)',brkX2_intrabar:'KeltnerBreak-12h Intrabar (arsip)',brkX2_4h:'brkX2-4h',reversal:'Reversal-8h',hunting_4h:'Hunting-4h',brkX2_crossema:'CrossEMA-4h',akum_entry_a:'Akumulasi Entry A',akum_entry_b:'Akumulasi Entry B',trend_confirm_4h:'TrenKonfirmasi-4h',decouple_4h:'Decouple-4h',rvolbreak_1h:'RVOLBreak-1h',kb1d:'KeltnerBreak-1D',panic_bounce_4h:'PanicBounce-4h',wyckoff_spring_4h:'Wyckoff-Spring-4h',hammer_cap_4h:'Hammer-Kapitulasi-4h',quickbull_4h:'QuickBull-4h',turnpoint_4h:'TurningPoint-4h', tc4h_v2: 'TrenKonfirmasi-4h v2',tg_calm_4h:'TG-CalmOverbought-4h',tg_bear_4h:'TG-BearQuiet-4h',tg_surge_4h:'TG-BTCSurge-4h',dipbuy_universe:'Dip-Buy Universe',mombreak_1h:'MomentumBreak-1h',bbsnap_4h:'BBSnap-4h',bbsnap_8h:'BBSnap-8h',topgainers_4h:'Top Gainers-4h'};
+    var strat_map = {brkX2:'brkx2-12h',brkX2_12h_closed:'KeltnerBreak-12h',brkX2_closed:'KeltnerBreak-12h CC (arsip)',brkX2_intrabar:'KeltnerBreak-12h Intrabar (arsip)',brkX2_4h:'brkX2-4h',reversal:'Reversal-8h',hunting_4h:'Hunting-4h',brkX2_crossema:'CrossEMA-4h',akum_entry_a:'Akumulasi Entry A',akum_entry_b:'Akumulasi Entry B',trend_confirm_4h:'TrenKonfirmasi-4h (tutup)',decouple_4h:'Decouple-4h',rvolbreak_1h:'RVOLBreak-1h',kb1d:'KeltnerBreak-1D',panic_bounce_4h:'PanicBounce-4h',wyckoff_spring_4h:'Wyckoff-Spring-4h',hammer_cap_4h:'Hammer-Kapitulasi-4h',quickbull_4h:'QuickBull-4h',turnpoint_4h:'TurningPoint-4h', tc4h_v2: 'TrenKonfirmasi-4h v2', tc4h_intr: 'TrenKonfirmasi-4h (intrabar)',tg_calm_4h:'TG-CalmOverbought-4h',tg_bear_4h:'TG-BearQuiet-4h',tg_surge_4h:'TG-BTCSurge-4h',dipbuy_universe:'Dip-Buy Universe',mombreak_1h:'MomentumBreak-1h',bbsnap_4h:'BBSnap-4h',bbsnap_8h:'BBSnap-8h',topgainers_4h:'Top Gainers-4h'};
     var headers = ['Pair','Strategi','Opened','Entry','Closed','Exit','RSI@Open','ATR%@Open','ATR Tier','Profit%','Profit$','Modal','Durasi','Alasan'];
     var csvEsc = function(v) {
         v = String(v === undefined || v === null ? '' : v);
@@ -28901,10 +28998,10 @@ function ctTimeFilterRange() {
 var CT_STRAT_LABELS = {
   brkX2_12h_closed: 'KeltnerBreak-12h', brkX2_4h: 'brkX2-4h', reversal: 'Reversal-8h',
   hunting_4h: 'Hunting-4h', brkX2_crossema: 'CrossEMA-4h', akumulasi: 'Akumulasi-4h',
-  trend_confirm_4h: 'TrenKonfirmasi-4h', mombreak_1h: 'MomentumBreak-1h', decouple_4h: 'Decouple-4h',
+  trend_confirm_4h: 'TrenKonfirmasi-4h (tutup)', mombreak_1h: 'MomentumBreak-1h', decouple_4h: 'Decouple-4h',
   rvolbreak_1h: 'RVOLBreak-1h', dipbuy_universe: 'Dip-Buy Universe',
   bbsnap_4h: 'BBSnap-4h', bbsnap_8h: 'BBSnap-8h', topgainers_4h: 'Top Gainers-4h',
-  kb1d: 'KeltnerBreak-1D', panic_bounce_4h: 'PanicBounce-4h', wyckoff_spring_4h: 'Wyckoff-Spring-4h', hammer_cap_4h: 'Hammer-Kapitulasi-4h', quickbull_4h: 'QuickBull-4h', turnpoint_4h: 'TurningPoint-4h', tc4h_v2: 'TrenKonfirmasi-4h v2', tg_calm_4h: 'TG-CalmOverbought-4h', tg_bear_4h: 'TG-BearQuiet-4h', tg_surge_4h: 'TG-BTCSurge-4h'
+  kb1d: 'KeltnerBreak-1D', panic_bounce_4h: 'PanicBounce-4h', wyckoff_spring_4h: 'Wyckoff-Spring-4h', hammer_cap_4h: 'Hammer-Kapitulasi-4h', quickbull_4h: 'QuickBull-4h', turnpoint_4h: 'TurningPoint-4h', tc4h_v2: 'TrenKonfirmasi-4h v2', tc4h_intr: 'TrenKonfirmasi-4h (intrabar)', tg_calm_4h: 'TG-CalmOverbought-4h', tg_bear_4h: 'TG-BearQuiet-4h', tg_surge_4h: 'TG-BTCSurge-4h'
 };
 function toggleCtStratMenu() {
   var m = document.getElementById('ct-filter-strat-menu');
@@ -30042,7 +30139,7 @@ window.addEventListener('load', function(){ loadBlockedPairs(); });
 var SCAN_BLOCKERS_SCHEDULE = {
     'KeltnerBreak-12h':   'Scan tiap loop (~1-3 menit), tidak dibatasi jendela waktu',
     'brkX2-4h':    'Hanya scan di menit ke-5 s/d 60 tiap candle 4h',
-    'TrenKonfirmasi-4h':  'Scan tiap loop (~1-3 menit), tidak dibatasi jendela waktu',
+    'TrenKonfirmasi-4h':  'Candle tutup: scan sekali sesudah candle 4 jam tutup (menit ke-2 dan seterusnya), 07:00 11:00 15:00 19:00 23:00 03:00 WIB',
     'MomentumBreak-1h':   'Scan tiap ~5 menit (TF 1h), tidak dibatasi jendela waktu'
     // 17/10/2026 (patch "scan-blockers-stale-filter"): 'Hunting-4h' SENGAJA DIHAPUS dari daftar
     // ini -- strategi sudah terminated (is_strategy_enabled('hunting_4h')=False), server-side
@@ -30067,7 +30164,7 @@ function loadScanBlockers() {
             var s = scans[k];
             if (!s) {
                 return '<tr style="border-bottom:1px solid rgba(255,255,255,0.04)">' +
-                    '<td style="padding:5px 8px;font-weight:600;color:var(--muted)">' + k + '</td>' +
+                    '<td style="padding:5px 8px;font-weight:600;color:var(--muted)">' + (k === 'TrenKonfirmasi-4h' ? 'TrenKonfirmasi-4h (tutup)' : k) + '</td>' +
                     '<td style="padding:5px 8px;text-align:right;color:var(--muted)">-</td>' +
                     '<td style="padding:5px 8px;text-align:right;color:var(--muted)">-</td>' +
                     '<td style="padding:5px 8px;color:var(--muted);font-style:italic">Belum pernah ada snapshot scan &mdash; ' + (SCAN_BLOCKERS_SCHEDULE[k] || 'jadwal tidak diketahui') + '</td></tr>';
@@ -30075,7 +30172,7 @@ function loadScanBlockers() {
             var b = s.blockers || {}, names = Object.keys(b).sort(function(a, z){ return (Number(b[z]) || 0) - (Number(b[a]) || 0); });
             var top = names.slice(0, 3).map(function(n){ return n + ': ' + b[n]; }).join(' | ') || 'Tidak ada blocker';
             var resultLabel = k === 'Akumulasi-4h' ? 'hasil detector' : 'kandidat valid';
-            return '<tr style="border-bottom:1px solid rgba(255,255,255,0.04)"><td style="padding:5px 8px;font-weight:600">' + k + '</td><td style="padding:5px 8px;text-align:right">' + s.total_scanned + '</td><td style="padding:5px 8px;text-align:right">' + s.candidates + '<br><small style="color:var(--muted)">' + resultLabel + '</small></td><td style="padding:5px 8px;color:var(--muted)">' + top + '<br><small>Scan: ' + s.scan_time + '</small></td></tr>';
+            return '<tr style="border-bottom:1px solid rgba(255,255,255,0.04)"><td style="padding:5px 8px;font-weight:600">' + (k === 'TrenKonfirmasi-4h' ? 'TrenKonfirmasi-4h (tutup)' : k) + '</td><td style="padding:5px 8px;text-align:right">' + s.total_scanned + '</td><td style="padding:5px 8px;text-align:right">' + s.candidates + '<br><small style="color:var(--muted)">' + resultLabel + '</small></td><td style="padding:5px 8px;color:var(--muted)">' + top + '<br><small>Scan: ' + s.scan_time + '</small></td></tr>';
         }).join('');
         table.style.display = 'table';
         status.textContent = 'Snapshot blocker per scan terakhir. Satu pair dapat gagal pada beberapa indikator. Strategi berjadwal (4h/8h) baru terisi saat window scan-nya aktif.';
@@ -39856,7 +39953,7 @@ def run_web_dashboard():
                 "brkX2_4h": "brkX2-4h", "brkX2_crossema": "CrossEMA-4h",
                 "hunting_4h": "Hunting-4h",
                 "akum_entry_a": "Akumulasi-4h", "akum_entry_b": "Akumulasi-4h",
-                "trend_confirm_4h": "TrenKonfirmasi-4h",
+                "trend_confirm_4h": "TrenKonfirmasi-4h (tutup)",
                 "mombreak_1h": "MomentumBreak-1h",
             }
             strategy_display = _STRAT_DISPLAY.get(strategy, strategy)
@@ -40159,9 +40256,9 @@ def run_web_dashboard():
                     "candles": {"1H": _candles['1h']} if _mombreak_live else None,
                 },
                 "trend_confirm_4h": {
-                    "label": "TrenKonfirmasi-4h",
+                    "label": "TrenKonfirmasi-4h (tutup)",
                     "status": "ok" if _btc_st1d_down is False else "blocked",
-                    "syarat": "TrenKonfirmasi-4h v2 (10/11/2026): BTCUSDT Supertrend(10,3) 1D harus NAIK (gerbang lama 12H/1D hijau sudah dicabut 31/10).",
+                    "syarat": "Dipindai SESUDAH candle 4 jam tutup (candle yang sudah tutup, bukan yang sedang berjalan): BTC HTF 12H dan 1D hijau, ATR% di atas median 100, harga di atas EMA20, RVOL 1,0 atau lebih, RSI di bawah 75, BB%b 0,95 atau kurang. Cara intrabar lama berjalan sebagai PT (TrenKonfirmasi-4h (intrabar)).",
                     "candles": {"1D": _candles['1d']},
                 },
                 # 14/11/2026 'nearmiss-kb1d-pb4h': the 2 newer live strategies were missing from this panel
@@ -40193,6 +40290,11 @@ def run_web_dashboard():
                     "label": "TurningPoint-4h",
                     "status": "ok",
                     "syarat": "Tidak ada gerbang BTC: lima indikator oversold sekaligus (Stoch, RSI, CCI, Williams %R, BB %B) di candle 4h tutup. Strategi latihan.",
+                },
+                "tc4h_intr": {
+                    "label": "TrenKonfirmasi-4h (intrabar)",
+                    "status": "ok",
+                    "syarat": "Cara lama TrenKonfirmasi-4h: memindai candle 4 jam yang SEDANG berjalan (tiap 10 menit), batas BB%b 0,90. Berjalan sebagai PT (latihan, tanpa order asli) sebagai pembanding cara candle tutup.",
                 },
                 "tc4h_v2": {
                     "label": "TrenKonfirmasi-4h v2",
@@ -42771,7 +42873,7 @@ def run_web_dashboard():
                 # tiap entry baca key aslinya sendiri2, konsisten dgn split Strategy Control.
                 ("akum_entry_a", "Akum-4h Entry A"),
                 ("akum_entry_b", "Akum-4h Entry B"),
-                ("trend_confirm_4h", "TrenKonfirmasi-4h"),
+                ("trend_confirm_4h", "TrenKonfirmasi-4h (tutup)"),
                 ("mombreak_1h", "MomentumBreak-1h"),
                 # 10/10/2026 (ketahuan lewat pertanyaan Mas Budi): decouple_4h/rvolbreak_1h/
                 # dipbuy_universe sudah LIVE (order Binance asli) tapi dari awal lupa ditambahkan
@@ -42792,6 +42894,8 @@ def run_web_dashboard():
                 ("quickbull_4h", "QuickBull-4h"),             # 12/12/2026 new strategy (paper)
                 ("turnpoint_4h", "TurningPoint-4h"),          # 14/12/2026 new strategy (paper)
                 ("tc4h_v2", "TrenKonfirmasi-4h v2"),          # 13/12/2026 TrenKonfirmasi-4h v2 (paper)
+                ("tc4h_intr", "TrenKonfirmasi-4h (intrabar)"),   # 01/01/2027 PT
+
                 ("tg_calm_4h", "TG-CalmOverbought-4h"), ("tg_surge_4h", "TG-BTCSurge-4h"),   # 29/11/2026 new strategies
             ]
             # 26/09/2026 (permintaan Mas Budi): "kecepatan closing" PROFIT POSITIF -- tier
@@ -47566,6 +47670,7 @@ if __name__ == '__main__':
             threading.Thread(target=run_thread_quickbull, daemon=True, name="T-QBL").start()   # 12/12/2026 QuickBull-4h (paper)
             threading.Thread(target=run_thread_turnpoint, daemon=True, name="T-TP").start()   # 14/12/2026 TurningPoint-4h (paper)
             threading.Thread(target=run_thread_tc4h_v2_paper, daemon=True, name="T-TC4HV2P").start()   # 13/12/2026 TrenKonfirmasi-4h v2 (paper)
+            threading.Thread(target=run_thread_tc4h_intr_pt, daemon=True, name="T-TC4HINTR").start()   # 01/01/2027 TrenKonfirmasi-4h (intrabar) sebagai PT
         if TG_ENABLED:
             threading.Thread(target=run_thread_tg, daemon=True, name="T-TG").start()   # 29/11/2026 top-gainer strategies
         threading.Thread(target=run_thread_ai_recheck, daemon=True, name="T-AI-RECHECK").start()   # 29/11/2026 cek ulang Anthropic saat DOWN
