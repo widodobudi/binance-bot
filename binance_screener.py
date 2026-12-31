@@ -33955,6 +33955,34 @@ def wk_spring_eval(df) -> dict:
     return out
 
 
+# 01/01/2027 'wk-ltf-1h-red' (Mas Budi SETUJU): Wyckoff-Spring-4h tidak open bila candle 1 jam terakhir sebelum entri MERAH dengan badan >= batas ini
+# (badan = (buka - tutup) / buka x 100). Backtest 484 deal 2022-2026: net 1,3 -> 270,6, PF 1,00 -> 1,42, untung hilang 19,3%, TRAIN dan TEST sama-sama naik.
+# 0 = mati. Data 1 jam tidak terbaca -> TIDAK memblokir (fail-open) supaya strategi tidak mati karena gangguan data.
+WK_LTF_RED_BLOCK_PCT = float(os.environ.get('WK_LTF_RED_BLOCK_PCT', '0.3') or 0)
+
+
+def wk_ltf_red_check(sym: str, candle_open_ms: int) -> tuple:
+    """Return (blocked, body_pct). Looks at the 1h candle that closed exactly at the 4h candle open (the last hour of the signal candle)."""
+    if WK_LTF_RED_BLOCK_PCT <= 0:
+        return False, None
+    try:
+        r = _binance_get("/api/v3/klines", params={'symbol': sym, 'interval': '1h', 'endTime': int(candle_open_ms) - 1, 'limit': 2}, timeout=15)
+        d = r.json() if r is not None else None
+        if not isinstance(d, list) or not d:
+            return False, None
+        k = d[-1]
+        if int(k[0]) != int(candle_open_ms) - 3600_000:
+            return False, None
+        o, c = float(k[1]), float(k[4])
+        if o <= 0:
+            return False, None
+        body = (o - c) / o * 100
+        return body >= WK_LTF_RED_BLOCK_PCT, body
+    except Exception as e:
+        log(f"  [T_WK] cek candle 1 jam {sym} gagal (tidak memblokir): {e}")
+        return False, None
+
+
 def thread_wyckoff_scan(dry_run: bool = False) -> None:
     if not WK_ENABLED or not is_strategy_enabled('wyckoff_spring_4h'):
         return
@@ -34050,6 +34078,10 @@ def thread_wyckoff_scan(dry_run: bool = False) -> None:
         if _wk_skip:
             log(f"[T_WK] {sym} DITOLAK entry-exit-guard: harga {max(_wk_px, signal_price):.6g} = {_wk_ratio:.2f}x support {float(ev.get('support') or 0):.6g} "
                 f"(batas {WK_MAX_ENTRY_SUPPORT_RATIO:g}x) -- tidak open")
+            continue
+        _wk_red, _wk_body = wk_ltf_red_check(sym, candle_open_ms)   # 01/01/2027 'wk-ltf-1h-red'
+        if _wk_red:
+            log(f"[T_WK] {sym} DITOLAK candle 1 jam terakhir merah, badan {_wk_body:.2f}% (batas {WK_LTF_RED_BLOCK_PCT:g}%) -- tidak open")
             continue
         if slippage_cap_skip(sym, 'wyckoff_spring_4h', signal_price, _wk_px, atr_pct=atrp)[0]:   # 28/12/2026 'slippage-cap-1pct'
             continue

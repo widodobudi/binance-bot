@@ -120,6 +120,8 @@
 - Status: usulan strategi baru "KeltnerBreak-1D", tunggu izin Mas Budi
 
 ## Riwayat Patch
+- **wk-ltf-1h-red (01/01/2027, Wyckoff-Spring-4h):** sebelum open, bot membaca candle 1 jam yang tutup tepat saat candle 4 jam sinyal tutup. Bila candle itu MERAH dengan badan 0,3 persen atau lebih (buka dikurangi tutup dibagi buka) maka koin ditolak dengan log '[T_WK] ... DITOLAK candle 1 jam terakhir merah'. Candle merah kecil atau hijau tetap boleh. Backtest 484 deal 2022-2026: net 1,3 menjadi 270,6, PF 1,00 menjadi 1,42, untung hilang 19,3 persen, rugi turun 43 persen, TRAIN dan TEST sama-sama naik. Data 1 jam gagal dibaca = tidak memblokir. Env WK_LTF_RED_BLOCK_PCT (0 = mati). Rollback tag PRE-wk-ltf-1h-red. Commit: (diisi)
+
 
 ### 31/12/2026 loss-debt-reset
 Utang rugi (loss_debt.json, sebelumnya 13,86 USD) direset ke 0 satu kali atas permintaan Mas Budi ("direset saja, tidak ada hutang rugi"). Akibatnya untung deal yang tertutup kembali dikirim penuh ke akun Master sampai ada rugi baru yang menambah utang. Untung yang sudah ditahan di Sub tidak diambil kembali. Rugi baru tetap dibulatkan ke atas dan dicatat seperti biasa. Rollback: tag PRE-loss-debt-reset (atau isi ulang utang lewat berkas data). Commit: 4c4273e
