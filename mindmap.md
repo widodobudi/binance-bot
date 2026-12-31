@@ -122,7 +122,7 @@
 ## Riwayat Patch
 
 ### 31/12/2026 loss-debt-reset
-Utang rugi (loss_debt.json, sebelumnya 13,86 USD) direset ke 0 satu kali atas permintaan Mas Budi ("direset saja, tidak ada hutang rugi"). Akibatnya untung deal yang tertutup kembali dikirim penuh ke akun Master sampai ada rugi baru yang menambah utang. Untung yang sudah ditahan di Sub tidak diambil kembali. Rugi baru tetap dibulatkan ke atas dan dicatat seperti biasa. Rollback: tag PRE-loss-debt-reset (atau isi ulang utang lewat berkas data). Commit: (hash menyusul)
+Utang rugi (loss_debt.json, sebelumnya 13,86 USD) direset ke 0 satu kali atas permintaan Mas Budi ("direset saja, tidak ada hutang rugi"). Akibatnya untung deal yang tertutup kembali dikirim penuh ke akun Master sampai ada rugi baru yang menambah utang. Untung yang sudah ditahan di Sub tidak diambil kembali. Rugi baru tetap dibulatkan ke atas dan dicatat seperti biasa. Rollback: tag PRE-loss-debt-reset (atau isi ulang utang lewat berkas data). Commit: 4c4273e
 
 
 ### 31/12/2026 bankroll-150-optionC
