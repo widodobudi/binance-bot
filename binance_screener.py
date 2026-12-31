@@ -2896,6 +2896,21 @@ def apply_one_time_config_migrations():
                                "old": old_dll2, "new": 18.0}
             changed = True
             log(f"[MIGRASI] daily_loss_limit_usd: {old_dll2} -> 18.0 (sekali jalan, {dll_key2})")
+        # 31/12/2026 'loss-debt-reset' (Mas Budi: "agar direset saja, tidak ada hutang rugi"): the loss-debt ledger (loss_debt.json) is set to 0 ONCE. REMARK old value: $13.86.
+        # Effect: closed-deal profits go to the Master account in full again until new losses add to the debt. Profits already held in Sub stay where they are.
+        ld_key = "loss_debt_reset_20261231"
+        if ld_key not in done:
+            old_ld = loss_debt_get()
+            with _loss_debt_lock:
+                ld = _loss_debt_read()
+                if not ld.get("read_error"):
+                    ld["debt"] = 0.0
+                    ld["log"].append({"t": now_wib().strftime('%Y-%m-%d %H:%M:%S'), "event": "reset", "usd": old_ld, "debt": 0.0,
+                                      "ctx": "direset atas permintaan Mas Budi 31/12/2026 (tidak ada utang rugi)"})
+                    _loss_debt_write(ld)
+            done[ld_key] = {"applied_wib": now_wib().strftime('%Y-%m-%d %H:%M:%S'), "old": old_ld, "new": 0.0}
+            changed = True
+            log(f"[MIGRASI] loss_debt: {old_ld} -> 0.0 (sekali jalan, {ld_key})")
         # 18/11/2026 'rvolbreak8h-purge' (Mas Budi: "buang sama sekali tak ada bekas apapun" + chose
         # (b) "dihapus permanen" for its trade history, after being told the PAJAK tab reads the same file):
         # the strategy code is gone; this PERMANENTLY drops its rows from trades_forwardtest.csv (synced to
