@@ -120,6 +120,8 @@
 - Status: usulan strategi baru "KeltnerBreak-1D", tunggu izin Mas Budi
 
 ## Riwayat Patch
+- **rincian-page (01/01/2027, dashboard):** halaman baru /rincian (tombol RINCIAN) atas permintaan Mas Budi: coin menang serta kalah per kartu, semua deal dengan indikator saat open dan close (dihitung ulang di browser dari candle 4 jam Binance), syarat tiap kartu strategi dan arti indikator. Bagian dapat dibuka serta ditutup. File rincian.html; di balik login dashboard. Tidak menyentuh trading. Rollback tag PRE-rincian-page. Commit: (menyusul)
+
 - **show-all-perf (01/01/2027, kartu Performance):** lanjutan show-all-deals, Mas Budi setuju: hitungan menang/kalah di Performance dihitung dari semua deal yang tersimpan, tanpa tanggal mulai hitung (reset latihan, REAL_COUNT_SINCE_WIB, fase lama KeltnerBreak-12h). Hanya tampilan; counter fase, heartbeat dan aturan trading tidak berubah. Rollback tag PRE-show-all-perf. Commit: fed2eef
 
 - **show-all-deals (01/01/2027, dashboard):** atas perintah Mas Budi ("jangan ada yang disembunyikan, pada semua kartu"; Gerry sedang review) kartu History, ringkasan dan Performance sekarang menampilkan SEMUA deal: hard stop, manual reconcile, baris bertanda patch, strategi yang di-pause, fase lama KeltnerBreak-12h dan Hunting-4h serta deal latihan sebelum reset. Hanya tampilan; aturan trading dan counter fase tidak berubah. Saklar SHOW_ALL_DEALS. Rollback tag PRE-show-all-deals. Commit: 3723315

@@ -24856,6 +24856,7 @@ var b=document.getElementById('theme-toggle-btn');if(b)b.textContent=l?'☾ Gela
   <button type="button" class="dash-tab-btn" data-tab="pajak" onclick="selectDashTab('pajak')" style="background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:6px;padding:6px 14px;font-size:12px;cursor:pointer;font-family:var(--font)">PAJAK</button>
   <button type="button" class="dash-tab-btn" data-tab="tahap2" onclick="selectDashTab('tahap2')" style="background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:6px;padding:6px 14px;font-size:12px;cursor:pointer;font-family:var(--font)">TAHAP 2</button>
   <button type="button" class="dash-tab-btn" data-tab="proof" onclick="selectDashTab('proof');if(window.proofLoad)proofLoad()" style="background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:6px;padding:6px 14px;font-size:12px;cursor:pointer;font-family:var(--font)">PROOF</button>
+  <a href="/rincian" style="background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:6px;padding:6px 14px;font-size:12px;font-family:var(--font);text-decoration:none">RINCIAN</a>
 </div>
 <script>
 function selectDashTab(tab) {
@@ -39209,6 +39210,12 @@ def run_web_dashboard():
 <style>body{background:#0f1117;color:#e2e8f0;font:14px monospace;display:grid;place-items:center;min-height:100vh}form{background:#1a1d2e;border:1px solid #2a2d3e;border-radius:8px;padding:24px;width:min(340px,calc(100% - 40px))}h1{color:#4f9eff;font-size:16px}label{display:block;margin:14px 0 6px;color:#8892a4}input{width:100%;box-sizing:border-box;padding:9px;background:#0f1117;color:#e2e8f0;border:1px solid #2a2d3e;border-radius:4px}button{margin-top:18px;width:100%;padding:9px;background:#4f9eff;border:0;border-radius:4px;font-weight:bold}p{color:#ff4f6a}</style></head>
 <body><form method="post"><h1>TRADING BOT DASHBOARD</h1>{% if error %}<p>{{ error }}</p>{% endif %}<label>Username</label><input name="username" autocomplete="username" required><label>Password</label><input type="password" name="password" autocomplete="current-password" required>{% if totp_enabled %}<label>Authenticator code</label><input name="otp" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required>{% endif %}<button type="submit">LOGIN</button></form></body></html>
 """, error=error, totp_enabled=bool(dashboard_totp_secret))
+
+        # 01/01/2027 'rincian-page' (Mas Budi: "tampilkan bukan di sini tapi di web"): per-deal list with indicators + strategy cards.
+        @app.route("/rincian")
+        def rincian_page():
+            with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "rincian.html"), encoding="utf-8") as f:
+                return f.read()
 
         @app.route("/logout")
         def dashboard_logout():

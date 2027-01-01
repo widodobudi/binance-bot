@@ -1,0 +1,290 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Rincian Deal</title>
+<style>
+  body{background:#0f1117;color:#e2e8f0;font:12px/1.5 ui-monospace,Consolas,monospace;margin:0;padding:16px 20px}
+  a{color:#4f9eff}
+  h1{color:#4f9eff;font-size:16px;margin:0 0 4px}
+  h2{font-size:13px;margin:22px 0 8px;color:#4f9eff}
+  .muted{color:#8892a4}
+  .box{overflow:auto;border:1px solid #2a2d3e;border-radius:6px;background:#1a1d2e}
+  .tall{max-height:72vh}
+  table{border-collapse:collapse;width:100%;font-size:11px}
+  th,td{border:1px solid #2a2d3e;padding:4px 7px;text-align:left;white-space:nowrap;vertical-align:top}
+  th{background:#1f4e78;color:#fff;position:sticky;top:0}
+  td.wrap{white-space:normal;min-width:220px}
+  .up{color:#3ddc84}.down{color:#ff4f6a}
+  details{border:1px solid #2a2d3e;border-radius:6px;background:#151827;margin:8px 0}
+  summary{cursor:pointer;padding:8px 12px;user-select:none}
+  details.sec>summary{font-size:13px;color:#4f9eff;font-weight:bold}
+  details.sec{margin:16px 0}
+  .body{padding:0 12px 12px}
+  button{background:#1a1d2e;color:#e2e8f0;border:1px solid #2a2d3e;border-radius:6px;padding:6px 12px;font:inherit;cursor:pointer;margin-right:6px}
+  select{background:#1a1d2e;color:#e2e8f0;border:1px solid #2a2d3e;border-radius:6px;padding:6px 10px;font:inherit}
+</style>
+</head>
+<body>
+<h1>RINCIAN DEAL DAN KARTU</h1>
+<div><a href="/">&larr; kembali ke dashboard</a></div>
+<div class="muted">Semua deal ditampilkan, termasuk yang kalah.</div>
+
+<div style="margin-top:10px"><button id="openall">Buka semua</button><button id="closeall">Tutup semua</button></div>
+
+<details class="sec" open><summary>1. Coin per kartu (menang serta kalah)</summary><div class="body">
+<div class="muted">Klik nama kartu untuk melihat coinnya. Klik coin untuk melihat semua deal coin itu.</div>
+<div id="sum"></div>
+</div></details>
+
+<details class="sec" open><summary>2. Daftar deal serta indikator saat open dan saat close</summary><div class="body">
+<div style="margin-bottom:8px">Kartu: <select id="card"></select> <span id="prog" class="muted"></span></div>
+<div class="muted" style="margin-bottom:8px">Bot hanya mencatat ATR% dan RSI saat open (kolom "tercatat"). Kolom "open / close" DIHITUNG ULANG dari candle 4 jam Binance pada jam tersebut sehingga bisa sedikit berbeda.</div>
+<div class="box tall"><table id="deals"></table></div>
+</div></details>
+
+<details class="sec"><summary>3. Kartu strategi: syarat masuk serta cara ambil untung</summary><div class="body">
+<div class="muted">Angka per ATR dibaca berurutan: ATR di bawah 1% | 1 sampai 2% | 2 sampai 4% | 4 sampai 7% | 7% ke atas.</div>
+<div id="strat"></div>
+</div></details>
+
+<details class="sec"><summary>4. Arti indikator</summary><div class="body">
+<div class="box"><table id="ind"></table></div>
+</div></details>
+
+<script>
+var T5 = "trailing mulai naik 5 | 7,5 | 10 | 13,75 | 17,5%";
+var T6 = "trailing mulai naik 6 | 9 | 12 | 16,5 | 21%";
+var H11 = "4,4 | 6,05 | 7,7 | 9,9 | 12,1%";
+var STRATS = [
+ ["TrenKonfirmasi-4h (tutup)","Real/Live, 10 USD, 1 slot","Candle 4 jam sudah tutup: ATR min median 100 candle; harga min setinggi EMA20; volume min 1x rata-rata 20; RSI di bawah 75; BB%b maks 0,95; harga tidak lebih dari 10% di bawah EMA200 harian; saringan AI.","Tanpa trailing. Untung diambil saat QuickBear 1% menyala (3 candle 3 menit turun).","6 | 8,25 | 10,5 | 10,8 | 10,8%","Batas 15 candle 4 jam; AI boleh menutup."],
+ ["TrenKonfirmasi-4h (intrabar)","Latihan (PT)","Sama dengan (tutup) tetapi dibaca pada candle yang belum tutup; BB%b maks 0,90.","ambang latihan 1 | 1,5 | 2 | 2,75 | 3,5%",H11,"Mesin latihan."],
+ ["TrenKonfirmasi-4h v2","Latihan (PT)","Candle tutup tembus Keltner atas (EMA20 + 2x ATR10); RSI di bawah 65; volume di bawah 3x; Supertrend harian koin serta BTC naik; ATR di bawah 7%.",T6,H11,"Batas 20 candle 4 jam."],
+ ["TG-CalmOverbought-4h","Real/Live, 25 USD, 2 slot","10 besar kenaikan 24 jam (min 5%); RSI min 78; volume di bawah 2,2x; sumbu atas min 21% rentang candle. Koin berisiko (naik 7 hari min 60% atau ATR min 6%) tidak langsung dibeli.",T5,H11,"QuickBear 3%; batas 15 candle."],
+ ["TG-BTCSurge-4h","Latihan (PT)","10 besar kenaikan 24 jam (min 5%); Supertrend harian BTC naik; BTC naik min 5% dalam 7 hari; ATR di bawah 3,2%.",T5,H11,"QuickBear 3%; batas 15 candle."],
+ ["Wyckoff-Spring-4h","Real/Live, 10 USD, 2 slot","Supertrend harian BTC turun; sesudah turun min 20% harga mendatar 60 candle (tinggi maks 30%); spring tembus support maks 3% lalu tutup hijau; candle uji hijau di atas support; ATR di bawah 7%; harga maks 1,25x support; candle 1 jam terakhir tidak merah berbadan 0,3% ke atas.","trailing mulai naik 5,5 | 8,25 | 11 | 15,12 | 19,25%",H11,"Impas +0,5% sesudah pernah naik 5%; QuickBear 3%; batas 15 candle."],
+ ["PanicBounce-4h","Real/Live, 20 USD, 3 slot","Supertrend harian BTC turun; BTC turun min 10% dalam 7 hari; koin turun min 8% dalam 24 jam; RSI candle sebelumnya di bawah 25; tutup hijau kembali di atas pita bawah Bollinger; ATR di bawah 7%.",T5,H11,"QuickBear 5%; batas 15 candle."],
+ ["brkX2-4h","Latihan (PT) sejak 05/12/2026","Menit 5 sampai 60 candle 4 jam: Supertrend naik; MACD histogram tidak negatif; ATR 2 sampai di bawah 7%; volume 0,25 sampai 5x; volume 24 jam min 2 juta USD; Stoch%K di bawah 89; RSI di atas 40 serta di bawah 70; naik dari open candle maks 3%; harga min 5% di atas EMA20; saringan candle 12 jam. Ini aturan sekarang; deal lama memakai aturan versi saat itu.","trailing mulai naik 1 | 1,5 | 2 | 2,75 | 3,5%","1,2 | 1,65 | 2,1 | 2,7 | 3,3%","Impas +0,1% sesudah pernah untung 1%; batas 15 candle."],
+ ["Hammer-Kapitulasi-4h","Latihan (PT)","Candle 4 jam tutup hijau; sumbu bawah lebih dari 1,5x badan; volume lebih dari 3x; RSI di bawah 36; ATR di bawah 9%; volume 24 jam min 2 juta USD.",T5,"4 | 5,5 | 7 | 9 | 11%","QuickBear 4%; batas 6 candle (24 jam)."],
+ ["QuickBull-4h","Latihan (PT)","Koin sudah lama turun: RSI maks 35; harga min 25% di bawah EMA200 serta min 22,5% di bawah EMA50; 7 hari turun min 32,1%; ATR 0,8 sampai 15%. Dibeli saat muncul candle kecil naik beruntun.",T5,H11,"QuickBear 3%; batas 15 candle."],
+ ["KeltnerBreak-12h","Latihan (PT)","Candle 12 jam tutup baru saja tembus Keltner atas (EMA20 + 2x ATR10), ditambah gerbang BTC.",T6,H11,"Batas waktu candle 12 jam."],
+ ["KeltnerBreak-1D","Latihan (PT)","Candle harian baru tembus Keltner atas, tidak lebih dari 3% di atasnya; ATR di bawah 7%; Supertrend harian BTC naik.",T6,H11,"QuickBear 5%; batas 5 hari."],
+ ["Hunting-4h","Dihentikan sejak 03/10/2026","Dihentikan karena tidak terbukti untung; tinggal riwayatnya.","-","-","-"]
+];
+var INDS = [
+ ["RSI14","Kekuatan naik dibanding turun, 0 sampai 100.","14 candle 4 jam (cara Wilder)"],
+ ["ATR%","Besar ayunan harga.","Rata-rata rentang 14 candle dibagi harga"],
+ ["Volume x","Ramai atau sepi.","Volume candle berjalan dibagi rata-rata 20 candle (awal candle angkanya kecil)"],
+ ["BB%b","Posisi harga di pita Bollinger.","0 = pita bawah, 1 = pita atas (20 candle, 2 simpangan baku)"],
+ ["Jarak EMA20 %","Jauh dekatnya dari rata-rata.","Harga dibagi EMA20 dikurangi 1"],
+ ["Stoch %K","Posisi harga dalam rentang 14 candle.","(harga - terendah) / (tertinggi - terendah), dihaluskan 3"],
+ ["MACD hist","Arah momentum.","MACD 12-26 dikurangi sinyal 9; ditulis + atau -"],
+ ["Supertrend","Arah tren.","Supertrend 10 x 3 candle 4 jam"]
+];
+var NAMES = {brkX2_4h:"brkX2-4h",trend_confirm_4h:"TrenKonfirmasi-4h (tutup)",tg_calm_4h:"TG-CalmOverbought-4h",tg_surge_4h:"TG-BTCSurge-4h",tg_bear_4h:"TG-BearQuiet-4h",wyckoff_spring_4h:"Wyckoff-Spring-4h",panic_bounce_4h:"PanicBounce-4h",hammer_cap_4h:"Hammer-Kapitulasi-4h",quickbull_4h:"QuickBull-4h",hunting_4h:"Hunting-4h",tc4h_v2:"TrenKonfirmasi-4h v2",tc4h_intr:"TrenKonfirmasi-4h (intrabar)",brkX2_12h_closed:"KeltnerBreak-12h",brkX2:"KeltnerBreak-12h",brkX2_closed:"KeltnerBreak-12h",brkX2_intrabar:"KeltnerBreak-12h",kb1d:"KeltnerBreak-1D"};
+
+var ALL = [], CACHE = {}, RUN = 0;
+try { CACHE = JSON.parse(localStorage.getItem("rincian_ind_v1") || "{}"); } catch (e) {}
+
+function cell(tr, text, cls, tag) {
+  var c = document.createElement(tag || "td");
+  c.textContent = (text === null || text === undefined || text === "") ? "-" : text;
+  if (cls) c.className = cls;
+  tr.appendChild(c);
+  return c;
+}
+function fill(id, head, rows, wrapCols) {
+  var t = typeof id === "string" ? document.getElementById(id) : id; t.textContent = "";
+  var h = t.insertRow(); head.forEach(function (x) { cell(h, x, "", "th"); });
+  rows.forEach(function (r) {
+    var tr = t.insertRow();
+    r.forEach(function (v, i) { cell(tr, v, wrapCols && wrapCols.indexOf(i) >= 0 ? "wrap" : ""); });
+  });
+}
+function num(v, n) {
+  if (v === null || v === undefined || v === "" || isNaN(v)) return "-";
+  return Number(v).toFixed(n === undefined ? 2 : n).replace(".", ",");
+}
+function cardName(d) { return (NAMES[d.strategy] || d.strategy) + (d.paper ? " [latihan]" : ""); }
+
+/* ---------- indicators (4h candles, computed in the browser) ---------- */
+function ema(a, n) {
+  var k = 2 / (n + 1), out = [], e = a[0];
+  for (var i = 0; i < a.length; i++) { e = i ? a[i] * k + e * (1 - k) : a[0]; out.push(e); }
+  return out;
+}
+function rma(a, n) {
+  var out = [], e = a[0];
+  for (var i = 0; i < a.length; i++) { e = i ? a[i] / n + e * (1 - 1 / n) : a[0]; out.push(e); }
+  return out;
+}
+function mean(a) { return a.reduce(function (s, x) { return s + x; }, 0) / a.length; }
+function indicators(k) {
+  var o = k.map(function (x) { return +x[1]; }), h = k.map(function (x) { return +x[2]; }),
+      l = k.map(function (x) { return +x[3]; }), c = k.map(function (x) { return +x[4]; }),
+      v = k.map(function (x) { return +x[5]; }), n = c.length, i;
+  if (n < 35) return null;
+  var up = [0], dn = [0], tr = [h[0] - l[0]];
+  for (i = 1; i < n; i++) {
+    up.push(Math.max(c[i] - c[i - 1], 0)); dn.push(Math.max(c[i - 1] - c[i], 0));
+    tr.push(Math.max(h[i] - l[i], Math.abs(h[i] - c[i - 1]), Math.abs(l[i] - c[i - 1])));
+  }
+  var au = rma(up.slice(1), 14), ad = rma(dn.slice(1), 14), rsi = 100 - 100 / (1 + au[au.length - 1] / ad[ad.length - 1]);
+  var atr = rma(tr, 14)[n - 1] / c[n - 1] * 100;
+  var e12 = ema(c, 12), e26 = ema(c, 26), macd = e12.map(function (x, j) { return x - e26[j]; });
+  var hist = macd[n - 1] - ema(macd.slice(25), 9).pop();
+  var ks = [];
+  for (i = n - 3; i < n; i++) {
+    var hh = Math.max.apply(null, h.slice(i - 13, i + 1)), ll = Math.min.apply(null, l.slice(i - 13, i + 1));
+    ks.push(100 * (c[i] - ll) / (hh - ll));
+  }
+  var w = c.slice(n - 20), ma = mean(w), sd = Math.sqrt(mean(w.map(function (x) { return (x - ma) * (x - ma); })));
+  var a = rma(tr, 10), st = 1, pu = (h[0] + l[0]) / 2 + 3 * a[0], pd = (h[0] + l[0]) / 2 - 3 * a[0];
+  for (i = 1; i < n; i++) {
+    var nu = (h[i] + l[i]) / 2 + 3 * a[i], nd = (h[i] + l[i]) / 2 - 3 * a[i];
+    if (c[i] > pu) st = 1; else if (c[i] < pd) st = -1; else {
+      if (st > 0 && nd < pd) nd = pd;
+      if (st < 0 && nu > pu) nu = pu;
+    }
+    pu = nu; pd = nd;
+  }
+  return [rsi, atr, v[n - 1] / mean(v.slice(n - 20)), (c[n - 1] - (ma - 2 * sd)) / (4 * sd),
+          (c[n - 1] / ema(c, 20)[n - 1] - 1) * 100, mean(ks), hist > 0 ? "+" : "-", st > 0 ? "naik" : "turun"];
+}
+function klines(sym, q) {
+  return fetch("https://data-api.binance.vision/api/v3/klines?symbol=" + encodeURIComponent(sym) + "&" + q)
+    .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); });
+}
+function snapshot(sym, when) {
+  if (!when) return Promise.resolve(null);
+  var ms = Date.parse(when.slice(0, 16).replace(" ", "T") + ":00+07:00");
+  if (isNaN(ms)) return Promise.resolve(null);
+  var key = sym + "|" + ms;
+  if (key in CACHE) return Promise.resolve(CACHE[key]);
+  var open = Math.floor(ms / 14400000) * 14400000;
+  return Promise.all([klines(sym, "interval=4h&limit=500&endTime=" + (open - 1)),
+                      klines(sym, "interval=1m&limit=240&startTime=" + open + "&endTime=" + ms)])
+    .then(function (res) {
+      var rows = res[0], m = res[1];
+      if (m.length) rows.push([open, m[0][1], Math.max.apply(null, m.map(function (x) { return +x[2]; })),
+        Math.min.apply(null, m.map(function (x) { return +x[3]; })), m[m.length - 1][4],
+        m.reduce(function (s, x) { return s + (+x[5]); }, 0)]);
+      var ind = indicators(rows);
+      CACHE[key] = ind;
+      return ind;
+    }).catch(function () { return null; });
+}
+
+/* ---------- page ---------- */
+var COLS = [["RSI", 0], ["ATR%", 1], ["Volume x", 2], ["BB%b", 2], ["Jarak EMA20 %", 2], ["Stoch %K", 0], ["MACD hist", null], ["Supertrend", null]];
+function pair(a, b, i) {
+  var f = function (s) { return !s ? "-" : (COLS[i][1] === null ? s[i] : num(s[i], COLS[i][1])); };
+  return f(a) + " / " + f(b);
+}
+function folder(parent, title, build) {
+  var d = document.createElement("details"), sm = document.createElement("summary"), body = document.createElement("div");
+  sm.textContent = title; body.className = "body";
+  d.appendChild(sm); d.appendChild(body); parent.appendChild(d);
+  var built = false;
+  d.addEventListener("toggle", function () { if (d.open && !built) { built = true; build(body); } });
+  return d;
+}
+function tableIn(parent, head, rows, wrapCols) {
+  var box = document.createElement("div"), t = document.createElement("table");
+  box.className = "box"; box.appendChild(t); parent.appendChild(box);
+  fill(t, head, rows, wrapCols);
+}
+function renderSummary() {
+  var g = {};
+  ALL.forEach(function (d) {
+    var k = cardName(d), c = d.symbol.replace("/USDT", "");
+    g[k] = g[k] || { n: 0, w: 0, l: 0, coins: {} };
+    var x = g[k];
+    x.n++; if (d.profit_pct > 0) x.w++; else x.l++;
+    (x.coins[c] = x.coins[c] || []).push(d);
+  });
+  var root = document.getElementById("sum"); root.textContent = "";
+  Object.keys(g).sort(function (a, b) { return g[b].n - g[a].n; }).forEach(function (k) {
+    var x = g[k];
+    folder(root, k + " \u2014 " + x.n + " deal: " + x.w + " menang, " + x.l + " kalah", function (body) {
+      var names = Object.keys(x.coins).sort();
+      var wins = function (c) { return x.coins[c].filter(function (d) { return d.profit_pct > 0; }).length; };
+      [["Coin yang pernah kalah", names.filter(function (c) { return wins(c) < x.coins[c].length; })],
+       ["Coin yang selalu menang", names.filter(function (c) { return wins(c) === x.coins[c].length; })]].forEach(function (grp) {
+        folder(body, grp[0] + " (" + grp[1].length + " coin)", function (inner) {
+          grp[1].forEach(function (c) {
+            var ds = x.coins[c], w = wins(c), sum = ds.reduce(function (t, d) { return t + d.profit_pct; }, 0);
+            folder(inner, c + " \u2014 " + w + " menang, " + (ds.length - w) + " kalah, jumlah hasil " + num(sum) + "%", function (rows) {
+              tableIn(rows, ["Open (WIB)", "Close (WIB)", "Harga beli", "Harga jual", "Hasil %", "Alasan close"],
+                ds.map(function (d) { return [d.open_time, d.close_time, d.entry_price, d.exit_price, num(d.profit_pct), d.exit_reason]; }), [5]);
+            });
+          });
+        });
+      });
+    });
+  });
+  var sel = document.getElementById("card");
+  sel.textContent = "";
+  Object.keys(g).sort(function (a, b) { return g[b].n - g[a].n; }).concat(["Semua kartu"]).forEach(function (k) {
+    var o = document.createElement("option"); o.value = k; o.textContent = k + (g[k] ? " (" + g[k].n + " deal)" : ""); sel.appendChild(o);
+  });
+  sel.value = g["brkX2-4h"] ? "brkX2-4h" : "Semua kartu";
+  sel.onchange = renderDeals;
+}
+function renderDeals() {
+  var run = ++RUN, want = document.getElementById("card").value;
+  var rows = ALL.filter(function (d) { return want === "Semua kartu" || cardName(d) === want; })
+    .sort(function (a, b) { return (a.close_time || "") < (b.close_time || "") ? -1 : 1; });
+  var t = document.getElementById("deals"); t.textContent = "";
+  var h = t.insertRow();
+  ["No", "Kartu", "Coin", "Open (WIB)", "Close (WIB)", "Harga beli", "Harga jual", "Hasil %", "Hasil USD", "Alasan close", "ATR% tercatat", "RSI tercatat"]
+    .concat(COLS.map(function (c) { return c[0] + " open / close"; })).forEach(function (x) { cell(h, x, "", "th"); });
+  var jobs = rows.map(function (d, i) {
+    var tr = t.insertRow(), cls = d.profit_pct > 0 ? "up" : "down";
+    var when = function (s) { return s ? s.slice(8, 10) + "/" + s.slice(5, 7) + " " + s.slice(11, 16) : ""; };
+    [i + 1, cardName(d), d.symbol.replace("/USDT", ""), when(d.open_time), when(d.close_time), d.entry_price, d.exit_price].forEach(function (v) { cell(tr, v); });
+    cell(tr, num(d.profit_pct), cls); cell(tr, d.profit_usd === null ? "-" : num(d.profit_usd), cls);
+    var why = cell(tr, String(d.exit_reason || "").slice(0, 60)); why.title = d.exit_reason || "";
+    cell(tr, d.atr_pct); cell(tr, d.rsi_open);
+    var tds = COLS.map(function () { return cell(tr, "..."); });
+    return { d: d, tds: tds };
+  });
+  var next = 0, done = 0, prog = document.getElementById("prog");
+  prog.textContent = "menghitung indikator 0/" + jobs.length;
+  function worker() {
+    if (run !== RUN || next >= jobs.length) return Promise.resolve();
+    var j = jobs[next++], sym = j.d.symbol.replace("/", "");
+    return Promise.all([snapshot(sym, j.d.open_time), snapshot(sym, j.d.close_time)]).then(function (s) {
+      j.tds.forEach(function (td, i) { td.textContent = pair(s[0], s[1], i); });
+      done++;
+      if (run === RUN) prog.textContent = done < jobs.length ? "menghitung indikator " + done + "/" + jobs.length : jobs.length + " deal";
+      if (done % 25 === 0 || done === jobs.length) { try { localStorage.setItem("rincian_ind_v1", JSON.stringify(CACHE)); } catch (e) {} }
+      return worker();
+    });
+  }
+  for (var w = 0; w < 3; w++) worker();
+}
+
+STRATS.forEach(function (r) {
+  folder(document.getElementById("strat"), r[0] + " \u2014 " + r[1], function (body) {
+    tableIn(body, ["Hal", "Keterangan"], [["Syarat masuk", r[2]], ["Mulai ambil untung (per ATR)", r[3]], ["Hard stop (per ATR)", r[4]], ["Keluar lainnya", r[5]]], [1]);
+  });
+});
+function setAll(open, tries) {
+  var list = document.querySelectorAll("details");
+  list.forEach(function (d) { d.open = open; });
+  // bagian dalam baru dibuat saat dibuka: ulangi sampai tingkat terdalam
+  if (open && (tries || 0) < 3) setTimeout(function () { setAll(true, (tries || 0) + 1); }, 60);
+}
+document.getElementById("openall").onclick = function () { setAll(true); };
+document.getElementById("closeall").onclick = function () { setAll(false); };
+fill("ind", ["Indikator", "Arti", "Cara hitung"], INDS);
+fetch("/api/closed_trades").then(function (r) { return r.json(); }).then(function (d) {
+  ALL = (d.trades || []).concat(d.paper_trades || []);
+  ALL.forEach(function (x) { x.symbol = x.symbol || ""; x.profit_pct = Number(x.profit_pct) || 0; });
+  renderSummary(); renderDeals();
+}).catch(function (e) { document.getElementById("prog").textContent = "data gagal dimuat: " + e; });
+</script>
+</body>
+</html>
