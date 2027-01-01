@@ -120,6 +120,8 @@
 - Status: usulan strategi baru "KeltnerBreak-1D", tunggu izin Mas Budi
 
 ## Riwayat Patch
+- **show-all-perf (01/01/2027, kartu Performance):** lanjutan show-all-deals, Mas Budi setuju: hitungan menang/kalah di Performance dihitung dari semua deal yang tersimpan, tanpa tanggal mulai hitung (reset latihan, REAL_COUNT_SINCE_WIB, fase lama KeltnerBreak-12h). Hanya tampilan; counter fase, heartbeat dan aturan trading tidak berubah. Rollback tag PRE-show-all-perf. Commit: (menyusul)
+
 - **show-all-deals (01/01/2027, dashboard):** atas perintah Mas Budi ("jangan ada yang disembunyikan, pada semua kartu"; Gerry sedang review) kartu History, ringkasan dan Performance sekarang menampilkan SEMUA deal: hard stop, manual reconcile, baris bertanda patch, strategi yang di-pause, fase lama KeltnerBreak-12h dan Hunting-4h serta deal latihan sebelum reset. Hanya tampilan; aturan trading dan counter fase tidak berubah. Saklar SHOW_ALL_DEALS. Rollback tag PRE-show-all-deals. Commit: 3723315
 
 - **tc4h-close-labels (01/01/2027):** sisa label lama di menu Tahap 2, Tools, Proof, dan pilihan aturan diganti 'TrenKonfirmasi-4h (tutup)'. Ambang BB%b yang dicatat tab Proof dan pemeriksaan closecheck kini mengikuti batas live (0,95 mode candle tutup, sebelumnya tercatat 0,90). Rollback tag PRE-tc4h-close-labels. Commit: b123b63

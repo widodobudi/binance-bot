@@ -5574,7 +5574,7 @@ def _row_profit_usd(row: dict, pct: float) -> float:
 REAL_COUNT_SINCE_WIB = {'wyckoff_spring_4h': '2026-12-17 17:46:00', 'panic_bounce_4h': '2026-12-20 20:15:00'}
 
 
-def csv_progress(strategy: str = None, offset: int = 0, until: int = None, since_open_wib: str = None):
+def csv_progress(strategy: str = None, offset: int = 0, until: int = None, since_open_wib: str = None, all_rows: bool = False):
     """Baca CSV, hitung trade SELESAI (CLOSED), berapa menang/kalah, total profit%.
     Jika strategy diberikan ('brkX2'/'reversal'), hanya hitung trade strategi itu.
     Baris lama tanpa kolom strategy dianggap 'brkX2' (kompatibilitas).
@@ -5614,7 +5614,8 @@ def csv_progress(strategy: str = None, offset: int = 0, until: int = None, since
                 closed = [r for r in closed if r.get('strategy') in ('brkX2_12h_closed', 'brkX2_closed', 'brkX2_intrabar') or (r.get('strategy') or 'brkX2') == 'brkX2']
             else:
                 closed = [r for r in closed if (r.get('strategy') or 'brkX2') == strategy]
-        if not since_open_wib and strategy in REAL_COUNT_SINCE_WIB:
+        # 01/01/2027 'show-all-perf': all_rows=True (Performance card) ignores the counting start date.
+        if not all_rows and not since_open_wib and strategy in REAL_COUNT_SINCE_WIB:
             since_open_wib = REAL_COUNT_SINCE_WIB[strategy]
         if since_open_wib:
             closed = [r for r in closed if str(r.get('open_time_wib') or '').strip() >= since_open_wib]
@@ -42920,12 +42921,13 @@ def run_web_dashboard():
                 if key in PAUSED_HIDDEN_STRATEGIES and not show_paused:
                     hidden_paused_labels.append(label)
                     continue
-                p = csv_progress(key)
+                p = csv_progress(key, all_rows=SHOW_ALL_DEALS)
                 if key in PAPER_EXIT_ONLY:
                     # 17/12/2026 'wk-live-incl-pt' (Mas Budi: "saya lebih suka LIVE nya tetap pakai 4W/0L"): the Real/Live row continues the
                     # paper record: paper deals (counted since its last reset, $6 base) + Real/Live deals opened since REAL_COUNT_SINCE_WIB.
                     with _paper_test_lock:
-                        _pc = paper_effective_closed(key, list(_paper_test_state.get(key, {}).get('closed', [])))
+                        _pc = list(_paper_test_state.get(key, {}).get('closed', []))
+                        if not SHOW_ALL_DEALS: _pc = paper_effective_closed(key, _pc)
                     _pp = [float(c.get('pct', 0) or 0) for c in _pc]
                     p = dict(p or {"n": 0, "win": 0, "loss": 0, "total_pct": 0.0, "total_usd": 0.0, "usd_list": []})
                     p["n"] = int(p.get("n", 0)) + len(_pp)
@@ -42943,7 +42945,7 @@ def run_web_dashboard():
                 paper_tag = ""   # 05/12/2026 menu-dedup: baris latihan dibuat terpisah di bawah
                 active = is_strategy_enabled(key) and key not in get_terminated_strategies()
                 if key == "brkX2_12h_closed":   # 17/11/2026 'kb12h-perf-rules-now' (Mas Budi: "B")
-                    full = csv_progress(key, offset=FWDTEST_BRKX2_PHASE_OFFSET) or {"n": 0, "win": 0, "loss": 0, "total_pct": 0.0}
+                    full = csv_progress(key, offset=0 if SHOW_ALL_DEALS else FWDTEST_BRKX2_PHASE_OFFSET) or {"n": 0, "win": 0, "loss": 0, "total_pct": 0.0}
                     rows.append(_perf_row(f"{key}_all", "KeltnerBreak-12h (semua riwayat)", full, r, []))
                     p = r = kb12h_perf_rules_now()
                     label = "KeltnerBreak-12h (aturan sekarang)"
@@ -42974,13 +42976,14 @@ def run_web_dashboard():
             for key in LIVE_TO_PAPER:
                 with _paper_test_lock:
                     st_ = _paper_test_state.get(key, {"open": [], "closed": []})
-                    closed_, n_open = paper_effective_closed(key, list(st_['closed'])), len(st_['open'])
+                    closed_, n_open = list(st_['closed']), len(st_['open'])
+                    if not SHOW_ALL_DEALS: closed_ = paper_effective_closed(key, closed_)
                 pcts = [float(c.get('pct', 0) or 0) for c in closed_]
                 wins = sum(1 for v in pcts if v > 0)
                 speed = _hb_speed_stats_from_wins(_hb_closed_wins(closed_)) or {}
                 pr = _perf_row(key, PAPER_TEST_LABELS[key], {"n": len(pcts), "win": wins, "loss": len(pcts) - wins,
                                "total_pct": sum(pcts), "total_usd": sum(pcts) * 6 / 100, "usd_list": pcts}, speed, [])
-                pr["open"] = n_open; pr["paper"] = True; pr["target"] = PAPER_TEST_TARGET; pr["reset_note"] = paper_reset_text(key) or (("Dihitung hanya dari deal yang ditutup sejak " + PAPER_COUNT_SINCE_WIB[key][:10] + " (perubahan aturan terakhir). Data lama tidak dihapus.") if key in PAPER_COUNT_SINCE_WIB else "")   # 05/12/2026 counter latihan
+                pr["open"] = n_open; pr["paper"] = True; pr["target"] = PAPER_TEST_TARGET; pr["reset_note"] = "" if SHOW_ALL_DEALS else paper_reset_text(key) or (("Dihitung hanya dari deal yang ditutup sejak " + PAPER_COUNT_SINCE_WIB[key][:10] + " (perubahan aturan terakhir). Data lama tidak dihapus.") if key in PAPER_COUNT_SINCE_WIB else "")   # 05/12/2026 counter latihan
                 for row in rows:
                     if row["key"] == key:
                         row["key"] = f"{key}_asli"; row["parent"] = key
