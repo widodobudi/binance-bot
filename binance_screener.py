@@ -3602,6 +3602,9 @@ def total_max_deals_all_strategies() -> int:
 # (Closed Trades + kartu Performance per Strategi). Data tetap ada di CSV / counter fase / batas rugi harian; tampil lagi kalau
 # strategi dipilih eksplisit di filter Closed Trades atau ?show_paused=1. Satu sumber kebenaran utk kedua endpoint.
 PAUSED_HIDDEN_STRATEGIES = ('turnpoint_4h', 'bbsnap_8h', 'dipbuy_universe', 'brkX2_crossema', 'reversal', 'akum_entry_a', 'akum_entry_b', 'hunting_4h', 'rvolbreak_1h', 'mombreak_1h', 'bbsnap_4h', 'decouple_4h', 'topgainers_4h', 'tg_bear_4h')
+# 01/01/2027 'show-all-deals' (Mas Budi: "JANGAN ADA YANG DISEMBUNYIKAN ... PADA SEMUA KARTU"): the dashboard cards show every
+# deal (hard stop, manual reconcile, patched rows, paused strategies, old phases, paper deals before a reset). Display only.
+SHOW_ALL_DEALS = True
 # 03/12/2026 (Mas Budi: "MATIKAN DAN PERMANEN DESTROY DATA JUGA"): tg_bear_4h TERMINATED -- see TG_BEAR_TERMINATED REMARK near thread_tg_scan.
 # 27/10/2026 (permintaan Mas Budi, "setuju dan hilangkan semua closed deals dan strateginya
 # pada semua menu"): topgainers_4h TERMINATE -- lihat REMARK lengkap di TOPGAINERS_ENABLED.
@@ -28626,7 +28629,7 @@ function renderCtSummary(rows) {
     // 13/10/2026 (permintaan Mas Budi): rvolbreak_1h disembunyikan dari kartu ringkasan ini
     // (data/CSV/log TETAP utuh, cuma kartunya nggak dirender di sini) -- strategi itu sudah
     // diterminate penuh 12/10/2026, diganti rvolbreak_8h.
-    var CT_SUMMARY_HIDE = {rvolbreak_1h: true};
+    var CT_SUMMARY_HIDE = {};   // 01/01/2027 show-all-deals
     var groups = {};
     rows.forEach(function(r) {
         var key = r.strategy || 'brkX2';
@@ -42911,7 +42914,7 @@ def run_web_dashboard():
             rows = []
             # 29/09/2026 (permintaan Mas Budi): strategi yang di-PAUSE (PAUSED_HIDDEN_STRATEGIES) tidak tampil di kartu ini;
             # muncul lagi dgn ?show_paused=1. Nama-namanya dikirim di "hidden_paused" utk catatan kecil di bawah kartu.
-            show_paused = request.args.get("show_paused", "") in ("1", "true", "True")
+            show_paused = SHOW_ALL_DEALS or request.args.get("show_paused", "") in ("1", "true", "True")
             hidden_paused_labels = []
             for key, label in defs:
                 if key in PAUSED_HIDDEN_STRATEGIES and not show_paused:
@@ -43074,6 +43077,8 @@ def run_web_dashboard():
                     'brkX2_12h_closed': FWDTEST_BRKX2_PHASE_OFFSET,
                     'hunting_4h': HUNTING_FWDTEST_PHASE_OFFSET,
                 }
+                if SHOW_ALL_DEALS:
+                    phase_offsets = {}
                 # 28/10/2026 (permintaan Mas Budi): filter Strategi di Closed Trades sekarang checkbox
                 # multi-pilih, bukan dropdown satu pilihan -- frontend kirim "strategy=a,b,c" dipisah
                 # koma. Tiap key difoldkan sama persis dgn cabang "Semua strategi" di bawah (akumulasi ->
@@ -43125,7 +43130,7 @@ def run_web_dashboard():
                 # cek SALAH SATU dari strategy_filters sudah cukup -- rows sudah dibatasi ke strategi yg
                 # dipilih di atas, jadi tidak ada risiko strategi paused lain ikut lolos), atau ?show_paused=1.
                 paused_hidden_strategies = PAUSED_HIDDEN_STRATEGIES
-                show_paused = request.args.get("show_paused", "") in ("1", "true", "True")
+                show_paused = SHOW_ALL_DEALS or request.args.get("show_paused", "") in ("1", "true", "True")
                 hidden_paused = 0
                 if not show_paused and not any(f in paused_hidden_strategies for f in strategy_filters):
                     _before = len(rows)
@@ -43138,7 +43143,7 @@ def run_web_dashboard():
                 def _is_hardstop_row(r):
                     er = (r.get('exit_reason') or '').lower()
                     return er.startswith('hard stop volatilitas') or '[hold:' in er
-                show_hardstop = (request.args.get("show_hardstop", "") in ("1", "true", "True")
+                show_hardstop = (SHOW_ALL_DEALS or request.args.get("show_hardstop", "") in ("1", "true", "True")
                                  or reason_filter == "Hard Stop")
                 hidden_hardstop = 0
                 if exclude_hardstop or not show_hardstop:
@@ -43152,7 +43157,7 @@ def run_web_dashboard():
                 # "Manual Reconcile" atau ?show_manual_reconcile=1.
                 def _is_manual_reconcile_row(r):
                     return (r.get('exit_reason') or '').strip().lower().startswith('manual reconcile')
-                show_manual_reconcile = (request.args.get("show_manual_reconcile", "") in ("1", "true", "True")
+                show_manual_reconcile = (SHOW_ALL_DEALS or request.args.get("show_manual_reconcile", "") in ("1", "true", "True")
                                           or reason_filter == "Manual Reconcile")
                 hidden_manual_reconcile = 0
                 if not show_manual_reconcile:
@@ -43257,7 +43262,7 @@ def run_web_dashboard():
                             or _known_fixed_strat_open.get((_sy, (r.get('open_time_wib') or '')[:16]), ''))
                 def _fixed_note_of(r):
                     return _known_fixed.get(((r.get('symbol') or ''), (r.get('close_time_wib') or '')[:16]), '')
-                show_hidden = request.args.get("show_hidden", "") in ("1", "true", "True")
+                show_hidden = SHOW_ALL_DEALS or request.args.get("show_hidden", "") in ("1", "true", "True")
                 hidden_patched_rows = []
                 if not show_hidden:
                     _kept = []
@@ -43365,7 +43370,7 @@ def run_web_dashboard():
                         "profit_usd":   p_usd,
                         "base_usd":     base,
                         "exit_reason":  r.get('exit_reason','') + (
-                            f" [DISEMBUNYIKAN DI TAMPILAN NORMAL -- {_patched_hidden[_patched_key(r)]}]"
+                            f" [CATATAN -- {_patched_hidden[_patched_key(r)]}]"
                             if show_hidden and _patched_key(r) in _patched_hidden else ""),
                         "reason_category": categorize_exit_reason(r.get('exit_reason','')),
                         "duration":     dur,
@@ -43387,7 +43392,7 @@ def run_web_dashboard():
                     for _pk, _pcl in _pt_snap.items():
                         if strategy_filters and _pk not in strategy_filters:
                             continue
-                        for c in paper_effective_closed(_pk, _pcl):
+                        for c in (_pcl if SHOW_ALL_DEALS else paper_effective_closed(_pk, _pcl)):
                             _sym = to_display_pair(c.get('sym', ''))
                             _ct = c.get('closed_at', '') or ''
                             _ot = c.get('opened_at', '') or ''
