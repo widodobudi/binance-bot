@@ -120,6 +120,8 @@
 - Status: usulan strategi baru "KeltnerBreak-1D", tunggu izin Mas Budi
 
 ## Riwayat Patch
+
+- **revert-robot-dashboard (01/01/2027)**: show-all-deals (3723315), show-all-perf (fed2eef) dan rincian-page (fedebb9) DIBATALKAN atas perintah Mas Budi. Permintaannya untuk Robot Trading App, bukan pacific-grace. Kode kembali sama dengan sebelum 3723315.
 - **rincian-page (01/01/2027, dashboard):** halaman baru /rincian (tombol RINCIAN) atas permintaan Mas Budi: coin menang serta kalah per kartu, semua deal dengan indikator saat open dan close (dihitung ulang di browser dari candle 4 jam Binance), syarat tiap kartu strategi dan arti indikator. Bagian dapat dibuka serta ditutup. File rincian.html; di balik login dashboard. Tidak menyentuh trading. Rollback tag PRE-rincian-page. Commit: fedebb9
 
 - **show-all-perf (01/01/2027, kartu Performance):** lanjutan show-all-deals, Mas Budi setuju: hitungan menang/kalah di Performance dihitung dari semua deal yang tersimpan, tanpa tanggal mulai hitung (reset latihan, REAL_COUNT_SINCE_WIB, fase lama KeltnerBreak-12h). Hanya tampilan; counter fase, heartbeat dan aturan trading tidak berubah. Rollback tag PRE-show-all-perf. Commit: fed2eef
