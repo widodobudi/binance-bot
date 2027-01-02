@@ -121,7 +121,7 @@
 
 ## Riwayat Patch
 
-- 02/01/2027 `strategies-fixed-label`: label FIXED pada nama TrenKonfirmasi-4h (tutup) di tab Strategies (dropdown, tombol, judul). Hanya tampilan. Commit: HASH
+- 02/01/2027 `strategies-fixed-label`: label FIXED pada nama TrenKonfirmasi-4h (tutup) di tab Strategies (dropdown, tombol, judul). Hanya tampilan. Commit: ca86246
 
 - 02/01/2027 `tc4h-btcdown-block`: TrenKonfirmasi-4h Live tidak open saat Supertrend 1D BTC turun, kecuali BTC naik 1,5% atau lebih dalam 3 candle harian tertutup (modal penuh). Menggantikan probe. Uji 725 deal: net 189,7 (sebelumnya 28,7), total rugi turun 19%, total untung turun 5%. Lencana FIXED di MON. Rollback: tag PRE-tc4h-btcdown-block. Commit: ef6b75a
 
