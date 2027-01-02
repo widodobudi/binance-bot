@@ -26377,7 +26377,7 @@ refreshRuleWatchAi();
       {% for strategi, items in near_miss.items() %}{% if strategi != "Akumulasi-4h" %}
         {# 16/12/2026 'nearmiss-dropdown-count' (Mas Budi: "kasih clue ... ada kandidat sejumlah berapa"): count shown after the name #}
         {% set nm_full = namespace(n=0) %}{% for it in items %}{% if it.total and it.n_pass >= it.total %}{% set nm_full.n = nm_full.n + 1 %}{% endif %}{% endfor %}
-        <option value="strategy-panel-{{ nm_opt_index.value }}">{{ {'TrenKonfirmasi-4h': 'TrenKonfirmasi-4h (tutup)'}.get(strategi, strategi) }}{% if items %} &nbsp;&#128993; {{ items|length }} kandidat{% if nm_full.n %} &middot; &#9989; {{ nm_full.n }} lolos penuh{% endif %}{% endif %}</option>
+        <option value="strategy-panel-{{ nm_opt_index.value }}">{{ {'TrenKonfirmasi-4h': 'TrenKonfirmasi-4h (tutup)'}.get(strategi, strategi) }}{% if strategi == 'TrenKonfirmasi-4h' %} &#10003; FIXED{% endif %}{% if items %} &nbsp;&#128993; {{ items|length }} kandidat{% if nm_full.n %} &middot; &#9989; {{ nm_full.n }} lolos penuh{% endif %}{% endif %}</option>
       {% set nm_opt_index.value = nm_opt_index.value + 1 %}
       {% endif %}{% endfor %}
       </select>
@@ -26385,7 +26385,7 @@ refreshRuleWatchAi();
     <div class="strategy-tabs" role="tablist" aria-label="Kandidat strategi" style="display:none">
     {% set strategy_tab_index = namespace(value=0) %}
     {% for strategi, items in near_miss.items() %}{% if strategi != "Akumulasi-4h" %}
-    <button type="button" class="strategy-tab{% if strategy_tab_index.value == 0 %} active{% endif %}" role="tab" aria-selected="{{ 'true' if strategy_tab_index.value == 0 else 'false' }}" data-strategy-tab="strategy-panel-{{ strategy_tab_index.value }}" onclick="selectStrategyTab(this)">{{ {'TrenKonfirmasi-4h': 'TrenKonfirmasi-4h (tutup)'}.get(strategi, strategi) }}</button>
+    <button type="button" class="strategy-tab{% if strategy_tab_index.value == 0 %} active{% endif %}" role="tab" aria-selected="{{ 'true' if strategy_tab_index.value == 0 else 'false' }}" data-strategy-tab="strategy-panel-{{ strategy_tab_index.value }}" onclick="selectStrategyTab(this)">{{ {'TrenKonfirmasi-4h': 'TrenKonfirmasi-4h (tutup)'}.get(strategi, strategi) }}{% if strategi == 'TrenKonfirmasi-4h' %} <span style="color:var(--green);font-size:9px;font-weight:600;border:1px solid var(--green);border-radius:3px;padding:0 3px;cursor:help" title="TrenKonfirmasi-4h kini tidak open saat tren harian BTC turun kecuali BTC naik 1,5% atau lebih dalam 3 hari (live 02/01/2027)">&#10003; FIXED</span>{% endif %}</button>
     {% set strategy_tab_index.value = strategy_tab_index.value + 1 %}
     {% endif %}{% endfor %}
     </div>
@@ -26395,7 +26395,7 @@ refreshRuleWatchAi();
     <div id="strategy-panel-{{ strategy_panel_index.value }}" class="strategy-panel{% if strategy_panel_index.value == 0 %} active{% endif %}" role="tabpanel">
     <div class="card">
     <div class="card-header" onclick="toggleCard(this)">
-      <h2>{{ {'TrenKonfirmasi-4h': 'TrenKonfirmasi-4h (tutup)'}.get(strategi, strategi) }} <span class="card-toggle">&#9660;</span></h2>
+      <h2>{{ {'TrenKonfirmasi-4h': 'TrenKonfirmasi-4h (tutup)'}.get(strategi, strategi) }}{% if strategi == 'TrenKonfirmasi-4h' %} <span style="color:var(--green);font-size:9px;font-weight:600;border:1px solid var(--green);border-radius:3px;padding:0 3px;cursor:help" title="TrenKonfirmasi-4h kini tidak open saat tren harian BTC turun kecuali BTC naik 1,5% atau lebih dalam 3 hari (live 02/01/2027)">&#10003; FIXED</span>{% endif %} <span class="card-toggle">&#9660;</span></h2>
       <span class="scan-time">Scan: {{ last_scan.get(strategi,"-") }}</span>
     </div>
     <div class="card-body">
