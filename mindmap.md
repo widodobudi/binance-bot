@@ -121,7 +121,7 @@
 
 ## Riwayat Patch
 
-- 02/01/2027 `tc4h-probe-6usd`: probe TrenKonfirmasi-4h saat Supertrend 1D BTC turun dari 6,60 USD menjadi 6 USD (minimal Binance 5 USDT; 6 masih bisa dijual di hard stop 10,8%). Commit: HASH
+- 02/01/2027 `tc4h-probe-6usd`: probe TrenKonfirmasi-4h saat Supertrend 1D BTC turun dari 6,60 USD menjadi 6 USD (minimal Binance 5 USDT; 6 masih bisa dijual di hard stop 10,8%). Commit: 8186afe
 
 - **revert-robot-dashboard (01/01/2027)**: show-all-deals (3723315), show-all-perf (fed2eef) dan rincian-page (fedebb9) DIBATALKAN atas perintah Mas Budi. Permintaannya untuk Robot Trading App, bukan pacific-grace. Kode kembali sama dengan sebelum 3723315.
 - **rincian-page (01/01/2027, dashboard):** halaman baru /rincian (tombol RINCIAN) atas permintaan Mas Budi: coin menang serta kalah per kartu, semua deal dengan indikator saat open dan close (dihitung ulang di browser dari candle 4 jam Binance), syarat tiap kartu strategi dan arti indikator. Bagian dapat dibuka serta ditutup. File rincian.html; di balik login dashboard. Tidak menyentuh trading. Rollback tag PRE-rincian-page. Commit: fedebb9
