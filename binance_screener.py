@@ -10098,7 +10098,7 @@ def _notional_filters(symbol: str):
         log(f"WARN [NOTIONAL] filter {symbol}: {e}")
         return None
 
-def notional_safe_usd(symbol: str, usd: float):
+def notional_safe_usd(symbol: str, usd: float, drop: float = None):
     """Modal beli yg aman utk `symbol`: `usd` apa adanya kalau cukup, dinaikkan kalau kurang (maks
     NOTIONAL_GUARD_MAX_USD), None kalau butuh lebih dari itu. Gagal baca data -> `usd` apa adanya."""
     import math
@@ -10107,7 +10107,10 @@ def notional_safe_usd(symbol: str, usd: float):
     if not info or price <= 0:
         return usd
     step = info["step"]
-    qty_need = max(info["min_notional"] * NOTIONAL_GUARD_BUFFER / (price * (1 - NOTIONAL_GUARD_DROP)), info["min_qty"])
+    if drop is None:
+        # 02/01/2027 'tc4h-probe-6usd': a BTC-down probe only has to stay sellable down to its own hard stop (10.8%), not 20%
+        drop = TC4H_PROBE_SELLABLE_DROP if symbol in _pending_tc4h_probe else NOTIONAL_GUARD_DROP
+    qty_need = max(info["min_notional"] * NOTIONAL_GUARD_BUFFER / (price * (1 - drop)), info["min_qty"])
     qty_need = math.ceil(qty_need / step - 1e-9) * step
     # +1 step: fee beli dipotong dari koin, sisa pecahannya hilang saat dibulatkan ke bawah ketika jual
     need_usd = math.ceil((qty_need + step) * price * 1.003 * 100) / 100
@@ -12433,6 +12436,8 @@ def ekstrem_supertrend_size_mult(symbol: str, strategy: str, atr_pct: float | No
 # average top-up price only 0.24% above the entry. Switch everything off with TC4H_BTCDOWN_PROBE_ENABLED = False.
 TC4H_BTCDOWN_PROBE_ENABLED = True
 TC4H_BTCDOWN_PROBE_FRAC    = 0.25
+TC4H_PROBE_MIN_USD         = 6.0    # 02/01/2027: smallest probe (Binance min 5 USDT; 6 stays sellable at the 10.8% hard stop)
+TC4H_PROBE_SELLABLE_DROP   = 0.11
 TC4H_BTCDOWN_DIP_PCT       = 1.0
 TC4H_BTCDOWN_WINDOW_MIN    = 240
 TC4H_PROBE_STALE_MS        = 180000   # a reclaim candle that closed more than 3 minutes ago is not acted on (monitor stalled / restart)
@@ -12455,16 +12460,16 @@ def tc4h_probe_plan(symbol: str, full_target: float):
         return None
     if down is not True:
         return None
-    want = round(full_target * TC4H_BTCDOWN_PROBE_FRAC, 2)
+    want = max(round(full_target * TC4H_BTCDOWN_PROBE_FRAC, 2), TC4H_PROBE_MIN_USD)
     try:
-        safe = notional_safe_usd(symbol, want)
+        safe = notional_safe_usd(symbol, want, drop=TC4H_PROBE_SELLABLE_DROP)
     except Exception as e:
         log(f"WARN [T_TRENDCONFIRM] PROBE {symbol}: cek minimal notional gagal ({e}) -- modal penuh")
         return None
     if safe is None or float(safe) >= full_target:
         log(f"[T_TRENDCONFIRM] PROBE {symbol}: BTC Supertrend 1D turun tetapi probe ${want:.2f} tidak mungkin (minimal notional Binance, hasil {safe}) -- dibuka PENUH ${full_target:.2f}")
         return None
-    log(f"[T_TRENDCONFIRM] PROBE {symbol}: BTC Supertrend 1D turun -> buka probe ${float(safe):.2f} ({TC4H_BTCDOWN_PROBE_FRAC*100:g}% dari ${full_target:.2f}); sisa ditambah sekali bila "
+    log(f"[T_TRENDCONFIRM] PROBE {symbol}: BTC Supertrend 1D turun -> buka probe ${float(safe):.2f} ({float(safe) / full_target * 100:.0f}% dari ${full_target:.2f}); sisa ditambah sekali bila "
         f"dalam {TC4H_BTCDOWN_WINDOW_MIN} menit harga turun >= {TC4H_BTCDOWN_DIP_PCT:g}% lalu candle 1 menit tutup di atas harga masuk")
     return float(safe)
 
@@ -12476,7 +12481,9 @@ def tc4h_probe_open_note(symbol: str) -> str:
             d = dict(active_deals.get(symbol) or {})
         if not d.get('probe'):
             return ""
-        return (f"\nPROBE {TC4H_BTCDOWN_PROBE_FRAC*100:g}%: BTC Supertrend 1D turun, modal awal ${float(d.get('target_usd') or 0):.2f} dari ${float(d.get('probe_full_usdt') or 0):.2f}. "
+        _full = float(d.get('probe_full_usdt') or 0)
+        _pct = float(d.get('target_usd') or 0) / _full * 100 if _full > 0 else 0
+        return (f"\nPROBE {_pct:.0f}%: BTC Supertrend 1D turun, modal awal ${float(d.get('target_usd') or 0):.2f} dari ${float(d.get('probe_full_usdt') or 0):.2f}. "
                 f"Sisa ${float(d.get('probe_add_usd') or 0):.2f} ditambah sekali bila dalam {TC4H_BTCDOWN_WINDOW_MIN} menit harga turun {TC4H_BTCDOWN_DIP_PCT:g}% lalu pulih di atas harga masuk")
     except Exception:
         return ""
@@ -25660,7 +25667,7 @@ refreshRuleWatchAi();
           <div class="{{ "profit-pos" if d.get("upnl_usd",0) > 0 else "profit-neg" }}">{{ "%+.2f"|format(d.get("upnl_usd",0)) }} <span style="font-size:12px;color:var(--muted)">(${{ "%.0f"|format(d.get("total_usd_display",0)) }})</span></div>
           <div class="{{ "profit-pos" if d.get("upnl_pct",0) > 0 else "profit-neg" }}">{{ "%+.2f"|format(d.get("upnl_pct",0)) }}%</div>
           {% if d.get("probe") %}
-          <div style="font-size:9px;color:#ff9f43;margin-top:2px" title="Dibuka kecil karena BTC Supertrend 1D turun (probe 25%). Sisa modal ditambah sekali bila harga turun 1% lalu pulih di atas harga masuk dalam 240 menit.">Probe 25%{% if d.get("probe_topup_done") %} (sudah ditambah penuh){% endif %}</div>
+          <div style="font-size:9px;color:#ff9f43;margin-top:2px" title="Dibuka kecil karena BTC Supertrend 1D turun (probe, minimal 6 USD). Sisa modal ditambah sekali bila harga turun 1% lalu pulih di atas harga masuk dalam 240 menit.">Probe (modal kecil){% if d.get("probe_topup_done") %} (sudah ditambah penuh){% endif %}</div>
           {% endif %}
           {% if d.get("size_cut_reason") %}
           <div style="font-size:8px;color:#ff9f43;margin-top:2px;max-width:140px;line-height:1.3;white-space:normal;word-break:break-word" title="Modal base order strategi ini dikecilkan otomatis saat deal dibuka (patch ekstrem-supertrend-sizing) -- bukan base_usd normal.">&#9986; modal dikecilkan: {{ d.get("size_cut_reason") }}</div>
