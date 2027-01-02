@@ -121,6 +121,8 @@
 
 ## Riwayat Patch
 
+- 02/01/2027 `tg-btcdrop-exit`: TG-CalmOverbought-4h menjual deal yang sedang rugi bila BTC turun 3,5% atau lebih dalam 12 jam (candle 1 jam tertutup, dihitung dari jam open, trailing belum aktif, kotak Hold tetap menahan). Uji 339 deal: 11 kena (7 lebih ringan, 4 lebih berat), total untung turun dari 1424,8 ke 1392,3, total rugi turun dari 859,7 ke 834,4, net turun dari 565,1 ke 557,9. Lencana FIXED di DASH dan ZEC 31/12. Matikan: variabel TG_BTCDROP_EXIT=0. Rollback: tag PRE-tg-btcdrop-exit. Commit: a848dfd
+
 - 02/01/2027 `strategies-fixed-label`: label FIXED pada nama TrenKonfirmasi-4h (tutup) di tab Strategies (dropdown, tombol, judul). Hanya tampilan. Commit: ca86246
 
 - 02/01/2027 `tc4h-btcdown-block`: TrenKonfirmasi-4h Live tidak open saat Supertrend 1D BTC turun, kecuali BTC naik 1,5% atau lebih dalam 3 candle harian tertutup (modal penuh). Menggantikan probe. Uji 725 deal: net 189,7 (sebelumnya 28,7), total rugi turun 19%, total untung turun 5%. Lencana FIXED di MON. Rollback: tag PRE-tc4h-btcdown-block. Commit: ef6b75a
