@@ -12434,7 +12434,13 @@ def ekstrem_supertrend_size_mult(symbol: str, strategy: str, atr_pct: float | No
 # QuickBull add-fund is OFF for probe deals (add-fund stays 1x per deal). The 15 x 4h time limit still counts from the first entry; QuickBear works from the average.
 # Backtest (background agent, 1-minute data): arm "R1 D1.0 window 240 min probe 25%" total +125.3 vs hard block +148.9 vs no filter +40.2, 8 of 8 checks passed,
 # average top-up price only 0.24% above the entry. Switch everything off with TC4H_BTCDOWN_PROBE_ENABLED = False.
-TC4H_BTCDOWN_PROBE_ENABLED = True
+TC4H_BTCDOWN_PROBE_ENABLED = False   # 02/01/2027 'tc4h-btcdown-block': replaced by the block rule below
+# 02/01/2027 'tc4h-btcdown-block' (Mas Budi: "SETUJU, TERAPKAN"): while BTC Supertrend 1D is down TrenKonfirmasi-4h Live does not open, EXCEPT when BTC is up
+# TC4H_BTCDOWN_EXC_3D_PCT or more over the last 3 closed daily candles (then full base). 725 deals 2022-2026, full-deal 1-minute test: net 189.7 vs 28.7 before,
+# total loss 19% smaller, total profit 5% smaller (plain block: 148.9 and 21%).
+TC4H_BTCDOWN_BLOCK_ENABLED = True
+TC4H_BTCDOWN_EXC_3D_PCT    = 1.5
+_tc4h_btcdown_log_ts = [0.0]
 TC4H_BTCDOWN_PROBE_FRAC    = 0.25
 TC4H_PROBE_MIN_USD         = 6.0    # 02/01/2027: smallest probe (Binance min 5 USDT; 6 stays sellable at the 10.8% hard stop)
 TC4H_PROBE_SELLABLE_DROP   = 0.11
@@ -12444,6 +12450,25 @@ TC4H_PROBE_STALE_MS        = 180000   # a reclaim candle that closed more than 3
 TC4H_PROBE_MAX_TRIES       = 3        # top-up order attempts (Binance reject / no balance), 5 minutes apart
 _probe_kline_cache: dict = {}
 _probe_kline_lock = threading.Lock()
+
+
+def tc4h_btcdown_block():
+    """(blocked, reason) for a new TrenKonfirmasi-4h Live open. BTC 1D Supertrend unreadable = allowed (as before); BTC down but the 3-day change
+    unreadable = blocked (the safe side for money)."""
+    if not TC4H_BTCDOWN_BLOCK_ENABLED:
+        return False, ''
+    try:
+        if kb12h_ekstrem_st1d_down('BTCUSDT') is not True:
+            return False, ''
+        df = get_ohlcv('BTCUSDT', interval='1d', limit=70)   # get_ohlcv returns None below 60 candles
+        closed = df.iloc[:-1]
+        chg = (float(closed['close'].iloc[-1]) / float(closed['close'].iloc[-4]) - 1.0) * 100.0
+    except Exception as e:
+        return True, f"tren harian BTC turun dan perubahan 3 hari tidak terbaca ({e})"
+    if chg >= TC4H_BTCDOWN_EXC_3D_PCT:
+        return False, f"tren harian BTC turun tetapi BTC naik {chg:.2f}% dalam 3 hari (pengecualian)"
+    word = 'naik' if chg >= 0 else 'turun'
+    return True, f"tren harian BTC turun dan BTC {word} {abs(chg):.2f}% dalam 3 hari (perlu naik {TC4H_BTCDOWN_EXC_3D_PCT:g}% atau lebih)"
 
 
 def tc4h_probe_plan(symbol: str, full_target: float):
@@ -12636,6 +12661,11 @@ def open_deal_with_sizing(symbol: str, score: int, strategy: str = 'brkX2',
             except Exception as e:
                 log(f"WARN [LIVE-TO-PAPER] {symbol} ({strategy}): {e}")
         return False, 0, 0
+    if strategy == 'trend_confirm_4h':
+        _blk, _blk_note = tc4h_btcdown_block()
+        if _blk:
+            log(f"[T_TRENDCONFIRM] BLOKIR BTC {symbol}: {_blk_note}")
+            return False, 0, 0
     # Guard: circuit breaker rugi harian (lintas SEMUA strategi) -- lihat is_daily_loss_limit_breached()
     if is_daily_loss_limit_breached():
         log(f"[RISK] {symbol} ({strategy}) skip open -- batas rugi harian tersulut")
@@ -21717,6 +21747,15 @@ def thread_trendconfirm_scan():
     # ~2,6x lebih banyak trade tanpa kehilangan kualitas. trendconfirm4h_btc_gate_ok()
     # DIPERTAHANKAN (referensi), cuma gak dipanggil lagi di sini. Sizing (base_usd $8 + reclaim
     # EMA20, bisa add-fund berkali-kali kalau kondisi mendukung) TIDAK diubah.
+    _blk, _blk_note = tc4h_btcdown_block()
+    _notify_btc_gate_transition('trend_confirm_4h_btcdown', 'TrenKonfirmasi-4h (tutup)', not _blk,
+                                'Supertrend 1D BTC naik, ATAU BTC naik 1,5% atau lebih dalam 3 candle harian tertutup')
+    if _blk:
+        if time.time() - _tc4h_btcdown_log_ts[0] >= 3600:
+            _tc4h_btcdown_log_ts[0] = time.time()
+            log(f"[T_TRENDCONFIRM] BLOKIR BTC: {_blk_note} -- tidak ada open baru")
+        return
+
     now_ms = int(time.time() * 1000)
     sec4h  = STRAT4H_SECONDS
     candle_open_ms = (now_ms // (sec4h * 1000)) * (sec4h * 1000)
@@ -25622,7 +25661,7 @@ refreshRuleWatchAi();
         <td class="sym {{ 'profit-pos' if d.get('upnl_usd',0) > 0 else 'profit-neg' }}">{{ sym.replace("USDT","/USDT") }}</td>
         <td style="white-space:nowrap">
           {% set _sm = {"brkX2":"brkx2-12h","brkX2_closed":"KeltnerBreak-12h CC (arsip)","brkX2_intrabar":"KeltnerBreak-12h Intrabar (arsip)","brkX2_12h_closed":"KeltnerBreak-12h","brkX2_4h":"brkX2-4h","brkX2_crossema":"CrossEMA-4h","reversal":"Reversal-8h","trend_confirm_4h":"TrenKonfirmasi-4h (tutup)","decouple_4h":"Decouple-4h","dipbuy_universe":"Dip-Buy Universe","mombreak_1h":"MomentumBreak-1h","kb1d":"KeltnerBreak-1D","panic_bounce_4h":"PanicBounce-4h","wyckoff_spring_4h":"Wyckoff-Spring-4h","hammer_cap_4h":"Hammer-Kapitulasi-4h","quickbull_4h":"QuickBull-4h","turnpoint_4h":"TurningPoint-4h","tc4h_v2":"TrenKonfirmasi-4h v2","tg_calm_4h":"TG-CalmOverbought-4h","tg_bear_4h":"TG-BearQuiet-4h","tg_surge_4h":"TG-BTCSurge-4h","rvolbreak_1h":"RVOLBreak-1h","hunting_4h":"Hunting-4h","akum_entry_a":"Akumulasi Entry A","akum_entry_b":"Akumulasi Entry B","bbsnap_4h":"BBSnap-4h","bbsnap_8h":"BBSnap-8h"} %}
-          <div>{{ _sm.get(d.get("strategy",""),d.get("strategy","-")) }}</div>
+          <div>{{ _sm.get(d.get("strategy",""),d.get("strategy","-")) }}{% if sym == "MONUSDT" and (d.get("opened_at") or "")[:16] == "2026-12-31 10:43" %} <span style="color:var(--green);font-size:9px;font-weight:600;border:1px solid var(--green);border-radius:3px;padding:0 3px;cursor:help" title="Sudah di-fix: TrenKonfirmasi-4h kini tidak open saat tren harian BTC turun kecuali BTC naik 1,5% atau lebih dalam 3 hari (live 02/01/2027)">&#10003; FIXED</span>{% endif %}</div>
           <div style="font-size:9px;color:var(--muted)">{{ d.get("opened_at","")[:16] if d.get("opened_at") else "-" }}</div>
           {# 11/12/2026 (Mas Budi: "Mau"): ATR% + tier saat open, sama seperti kolom ATR%@Open di Closed Deals #}
           {% set _atr = d.get("atr_pct") | float(0) %}
@@ -43228,7 +43267,8 @@ def run_web_dashboard():
                 # 28/12/2026 (Mas Budi: "agar ditambahkan Fixed pada strategi terkait"): BMT/USDT TrenKonfirmasi-4h, tier Ekstrem (ATR 7,32%), dibuka dengan modal PENUH 35,22 USD.
                 _WHY_FIX_TC4H_EKSTREM = ("SEBAGIAN: TrenKonfirmasi-4h tier Ekstrem (ATR 7% ke atas) kini dibuka dengan SEPARUH base dan base turun dari 30 ke 20 USD (live 28/12/2026): modal deal seperti BMT menjadi "
                                          "sekitar 10 USD, rugi hard stop sekitar 1,1 USD (bukan 3,83). Deal tetap terbuka (lolos gerbang BB%b 0,71), jadi kerugian kecil masih bisa terjadi")
-                _known_fixed_strat_open = {('PUMP/USDT', '2026-12-25 08:41'): _WHY_FIX_TC4H_BBP}
+                _known_fixed_strat_open = {('PUMP/USDT', '2026-12-25 08:41'): _WHY_FIX_TC4H_BBP,
+                                           ('MON/USDT', '2026-12-31 10:43'): "TrenKonfirmasi-4h kini tidak open saat tren harian BTC turun kecuali BTC naik 1,5% atau lebih dalam 3 hari; saat MON dibuka BTC hanya naik 1,46% (live 02/01/2027)"}
                 _known_fixed_strat = {('RESOLV/USDT', '2026-12-20 15:15'): _WHY_FIX_WK_SUPPORT_CAP,
                                       ('HOME/USDT', '2026-12-22 19:08'): _WHY_FIX_TG_RISK,
                                       ('VIRTUAL/USDT', '2026-12-21 15:27'): _WHY_FIX_TG_RISK_NOT_COVERED,

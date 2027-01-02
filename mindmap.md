@@ -121,6 +121,8 @@
 
 ## Riwayat Patch
 
+- 02/01/2027 `tc4h-btcdown-block`: TrenKonfirmasi-4h Live tidak open saat Supertrend 1D BTC turun, kecuali BTC naik 1,5% atau lebih dalam 3 candle harian tertutup (modal penuh). Menggantikan probe. Uji 725 deal: net 189,7 (sebelumnya 28,7), total rugi turun 19%, total untung turun 5%. Lencana FIXED di MON. Rollback: tag PRE-tc4h-btcdown-block. Commit: HASH
+
 - 02/01/2027 `tc4h-probe-6usd`: probe TrenKonfirmasi-4h saat Supertrend 1D BTC turun dari 6,60 USD menjadi 6 USD (minimal Binance 5 USDT; 6 masih bisa dijual di hard stop 10,8%). Commit: 8186afe
 
 - **revert-robot-dashboard (01/01/2027)**: show-all-deals (3723315), show-all-perf (fed2eef) dan rincian-page (fedebb9) DIBATALKAN atas perintah Mas Budi. Permintaannya untuk Robot Trading App, bukan pacific-grace. Kode kembali sama dengan sebelum 3723315.
