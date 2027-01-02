@@ -18948,6 +18948,7 @@ def thread2_monitor():
         btc_dump_exit_triggered=False
         _be_forced_close=False   # 06/10/2026: penutupan impas brkX2-4h (lewati gerbang AI close)
         _crowd_forced_close=False   # 21/11/2026 crowd-bounce-close (lewati gerbang AI close)
+        _btcdrop_forced_close=False   # 02/01/2027 tg-btcdrop-exit
         _ema20_forced_close=False   # 23/11/2026 pb4h-ema20-exit (lewati gerbang AI close)
         _qb_forced_close=False   # 03/12/2026 QuickBear (lewati gerbang AI close; selalu untung bersih)
         # TP custom: tutup otomatis begitu U/PnL bersih (net -0.2% fee) sudah >= target $ per deal
@@ -19494,6 +19495,13 @@ def thread2_monitor():
             if _qb_reason:
                 do_close = True; _qb_forced_close = True
                 reason = _qb_reason
+        # 02/01/2027 tg-btcdrop-exit (see the REMARK at TG_BTCDROP_EXIT_ENABLED): losing and not trailing, BTC fell sharply
+        if (not do_close and TG_BTCDROP_EXIT_ENABLED and strat in TG_BTCDROP_STRATS and not armed and _qb_opened_epoch(d) > 0 and entry > 0 and 0 < price < entry):
+            _btc_chg = tg_btcdrop_change(_qb_opened_epoch(d))
+            if _btc_chg is not None:
+                do_close = True; _btcdrop_forced_close = True
+                reason = (f"BTC turun cepat: BTC {_btc_chg:.2f}% dalam {TG_BTCDROP_HOURS} jam (batas {TG_BTCDROP_PCT:g}%) dan deal sedang rugi "
+                          f"({(price / entry - 1) * 100:.2f}%)")
         # simpan peak/armed/last_price
         with active_deals_lock:
             if sym in active_deals:
@@ -19511,7 +19519,7 @@ def thread2_monitor():
             if not get_deal_override(sym, 'auto_close', True):
                 log(f"[T2] {sym} close di-skip (auto_close=OFF via dashboard)")
                 continue
-            if (HOLD_KEEPS_ACTIVE_ENABLED and (hard_stop_triggered or (timeout_triggered and prof_from_entry < 0))
+            if (HOLD_KEEPS_ACTIVE_ENABLED and (hard_stop_triggered or _btcdrop_forced_close or (timeout_triggered and prof_from_entry < 0))
                     and get_deal_override(sym, 'hold_no_sell', HOLD_NO_SELL_DEFAULT)):
                 _hk = hold_keep_decide(sym, d, price)
                 if _hk['action'] == 'keep':
@@ -19543,7 +19551,7 @@ def thread2_monitor():
             # notifikasi Telegram + boros API call AI utk keputusan yg pada dasarnya sama
             # berulang-ulang. Generik lintas SEMUA strategi (bukan cuma trend_confirm_4h),
             # krn ini bug pemborosan, bukan pilihan desain per-strategi.
-            if not _ai_override_bypassed and not _tier_forced_close and not _be_forced_close and not _crowd_forced_close and not _ema20_forced_close and not _qb_forced_close and get_deal_override(sym, 'ai_call', is_ai_call_close_enabled(strat)):
+            if not _ai_override_bypassed and not _tier_forced_close and not _be_forced_close and not _crowd_forced_close and not _ema20_forced_close and not _qb_forced_close and not _btcdrop_forced_close and get_deal_override(sym, 'ai_call', is_ai_call_close_enabled(strat)):
                 _close_ai_hold_until = float(d.get('close_ai_hold_until', 0) or 0)
                 if time.time() < _close_ai_hold_until:
                     log(f"[T2] {sym} CLOSE di-hold (cooldown AI {(_close_ai_hold_until - time.time())/60:.1f} menit lagi, reason: {reason})")
@@ -34010,6 +34018,42 @@ PB4H_EMA20_LEN = 20
 PB4H_EMA20_RETRY_SEC = 45
 
 
+# 02/01/2027 'tg-btcdrop-exit' (Mas Budi: "OK SAYA pilih BTC turun 3,5% dalam 12 jam"): a Live TG-CalmOverbought-4h deal that is LOSING and not yet trailing
+# is sold once BTC has fallen 3.5% or more over 12 hours (closed 1h candles). The trigger is sticky from the hour that closed at the entry onwards (it is
+# recomputed from candles, so a restart does not lose it). The Hold checkbox is respected like for the hard stop. Backtest 339 deals (same sticky rule):
+# net 565.1 -> 557.9 points, total loss 859.7 -> 834.4, total profit 1424.8 -> 1392.3; 11 deals touched, 3 of them would have been winners.
+# It is insurance against a sharp BTC fall, not a proven edge (3.5% was picked among many variants). Railway variable TG_BTCDROP_EXIT=0 switches it off.
+TG_BTCDROP_EXIT_ENABLED = os.environ.get('TG_BTCDROP_EXIT', '1').strip().lower() not in ('0', 'false', 'no', 'off')
+TG_BTCDROP_PCT = 3.5
+TG_BTCDROP_HOURS = 12
+TG_BTCDROP_STRATS = ('tg_calm_4h',)
+_tg_btcdrop_cache = [0.0, None]   # [fetched_at, [(close_time_sec, close)]]
+
+
+def tg_btcdrop_change(opened_ts: float):
+    """First BTC change (percent over TG_BTCDROP_HOURS closed 1h candles) at or below -TG_BTCDROP_PCT since the hour closing at the entry, else None.
+    None also when the data cannot be read (no sale on missing data)."""
+    try:
+        now = time.time()
+        if now - _tg_btcdrop_cache[0] > 60 or not _tg_btcdrop_cache[1]:
+            df = get_ohlcv('BTCUSDT', '1h', limit=200)
+            if df is None:
+                return None
+            _tg_btcdrop_cache[1] = [(int(t) // 1000 + 3600, float(c)) for t, c in zip(df['ts'], df['close'])]
+            _tg_btcdrop_cache[0] = now
+        rows = [r for r in _tg_btcdrop_cache[1] if r[0] <= now]
+        first = (int(opened_ts) // 3600) * 3600
+        for j in range(TG_BTCDROP_HOURS, len(rows)):
+            if rows[j][0] >= first:
+                chg = (rows[j][1] / rows[j - TG_BTCDROP_HOURS][1] - 1) * 100
+                if chg <= -TG_BTCDROP_PCT:
+                    return chg
+        return None
+    except Exception as e:
+        log(f"WARN [TG-BTCDROP] gagal baca BTC 1h: {e}")
+        return None
+
+
 def pb4h_ema20_exit_check(sym: str, d: dict, entry: float, opened_ts: float):
     """Return a close reason when the last CLOSED 4h candle (closed after the deal opened) is above EMA20 and above entry,
     else None. One successful evaluation per 4h candle per deal; a failed data read is retried after PB4H_EMA20_RETRY_SEC."""
@@ -39549,6 +39593,7 @@ def run_web_dashboard():
                     f"Scan tiap candle 4h tutup (+2 menit). Koin harus masuk top-{TG_TOP_N} kenaikan 24 jam dan naik >= {TG_MIN_R24:g}%, lalu: "
                     f"RSI14 >= {TG_CALM_RSI_MIN:g}, volume < {TG_CALM_RVOL_MAX:g}x rata-rata, sumbu atas >= {TG_CALM_UW_MIN:g}% dari range candle. "
                     f"Exit: stop tier x1.1, trailing aktif di {TG_ARM_MULT_BY_STRAT['tg_calm_4h']:g}x ambang tier, tahan maks {TG_MAX_HOLD_BY_STRAT['tg_calm_4h']} candle 4h (60 jam). "
+                    f"Deal rugi dijual bila BTC turun {TG_BTCDROP_PCT:g}% atau lebih dalam {TG_BTCDROP_HOURS} jam. "
                     f"Scan terakhir: {_scan_status_text.get('TG-CalmOverbought-4h', 'belum ada sejak restart')}"
                 ),
                 "TG-BearQuiet-4h": (
@@ -43267,7 +43312,10 @@ def run_web_dashboard():
                 # 28/12/2026 (Mas Budi: "agar ditambahkan Fixed pada strategi terkait"): BMT/USDT TrenKonfirmasi-4h, tier Ekstrem (ATR 7,32%), dibuka dengan modal PENUH 35,22 USD.
                 _WHY_FIX_TC4H_EKSTREM = ("SEBAGIAN: TrenKonfirmasi-4h tier Ekstrem (ATR 7% ke atas) kini dibuka dengan SEPARUH base dan base turun dari 30 ke 20 USD (live 28/12/2026): modal deal seperti BMT menjadi "
                                          "sekitar 10 USD, rugi hard stop sekitar 1,1 USD (bukan 3,83). Deal tetap terbuka (lolos gerbang BB%b 0,71), jadi kerugian kecil masih bisa terjadi")
+                _WHY_FIX_TG_BTCDROP = "TG-Calm kini menjual deal yang sedang rugi bila BTC turun 3,5% atau lebih dalam 12 jam (live 02/01/2027); perkiraan hasil deal ini menjadi lebih ringan"
                 _known_fixed_strat_open = {('PUMP/USDT', '2026-12-25 08:41'): _WHY_FIX_TC4H_BBP,
+                                           ('DASH/USDT', '2026-12-31 15:02'): _WHY_FIX_TG_BTCDROP,
+                                           ('ZEC/USDT', '2026-12-31 19:02'): _WHY_FIX_TG_BTCDROP,
                                            ('MON/USDT', '2026-12-31 10:43'): "TrenKonfirmasi-4h kini tidak open saat tren harian BTC turun kecuali BTC naik 1,5% atau lebih dalam 3 hari; saat MON dibuka BTC hanya naik 1,46% (live 02/01/2027)"}
                 _known_fixed_strat = {('RESOLV/USDT', '2026-12-20 15:15'): _WHY_FIX_WK_SUPPORT_CAP,
                                       ('HOME/USDT', '2026-12-22 19:08'): _WHY_FIX_TG_RISK,
